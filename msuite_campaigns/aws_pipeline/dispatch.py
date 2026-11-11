@@ -22,6 +22,8 @@ import frappe
 from frappe import _
 
 from msuite_campaigns.aws_pipeline import client, manifest
+from msuite_core.constants import EMAIL_OAUTH_PROVIDERS, EmailBulkEngine
+
 
 # Rows flipped per UPDATE. Chunked only because MySQL's max_allowed_packet
 # caps a single IN list, not for throughput — 100k rows is 100 statements.
@@ -158,23 +160,47 @@ def is_ready(channel: str = "") -> bool:
 def get_min_recipient_threshold() -> int:
 	"""Return the threshold under which bulk campaigns route via Frappe Standard engine.
 
-	If the provider includes a custom threshold in plan_data or settings, that takes precedence.
+	Delegates to plan_enforcer.get_aws_min_recipient_threshold() which reads the
+	provider-pushed aws_min_recipient_threshold in plan_data.
 	Defaults to 0 (no minimum threshold).
+
+	:return: Threshold integer (0 means no minimum threshold).
+	:raises: None.
+	:side effects: None.
 	"""
 	try:
 		from msuite_core.services.plans import plan_enforcer
 
-		plan_data = plan_enforcer.get_plan_data()
-		if plan_data:
-			custom = plan_data.get("aws_min_recipient_threshold")
-			if custom is not None:
-				return int(custom)
-			bulk_feature = plan_data.get("features", {}).get("bulk_messaging", {})
-			if isinstance(bulk_feature, dict) and bulk_feature.get("aws_min_recipient_threshold") is not None:
-				return int(bulk_feature["aws_min_recipient_threshold"])
+		return plan_enforcer.get_aws_min_recipient_threshold()
 	except Exception:
-		pass
-	return 0
+		return 0
+
+
+def _get_email_account_provider(email_account: object) -> str | None:
+	"""Look up the provider type for an Email Account.
+
+	Handles string account name (via db / cache) as well as account document
+	or dictionary objects in tests.
+
+	:param email_account: Email Account name, doc, or dict.
+	:return: Provider string (e.g., 'Gmail OAuth', 'Outlook OAuth', 'SMTP/IMAP') or None.
+	:raises: None.
+	:side effects: None (cached read).
+	"""
+	if not email_account:
+		return None
+	if hasattr(email_account, "provider"):
+		return getattr(email_account, "provider", None)
+	if isinstance(email_account, dict):
+		return email_account.get("provider")
+	if isinstance(email_account, str):
+		try:
+			return frappe.get_cached_value("Email Account", email_account, "provider") or frappe.db.get_value(
+				"Email Account", email_account, "provider"
+			)
+		except Exception:
+			return None
+	return None
 
 
 def resolve_recipient_count(doc, rows: list | None = None) -> int:
@@ -214,15 +240,47 @@ def resolve_recipient_count(doc, rows: list | None = None) -> int:
 def should_use_aws(doc, rows: list | None = None) -> bool:
 	"""True when this blast should take the AWS path.
 
-	One place for the decision, so the three engines cannot drift. Reads the
-	field with an `AWS` fallback because rows created before the field existed
-	carry NULL, and the intent for those is the current default, not Standard.
+	One place for the decision, so the three engines cannot drift.
+	For Bulk Email Message:
+	  1. pushed engine Relay -> False
+	  2. pushed engine SES -> continue to threshold and is_ready checks, but
+	     return False (with warning logged) if sender Email Account uses Gmail/Outlook OAuth.
+	  3. no pushed engine -> existing behaviour based on doc.delivery_engine.
+	Other doctypes (Bulk WhatsApp Message, Bulk SMS Message) follow existing
+	doc.delivery_engine behaviour.
 
 	If recipient count is <= provider threshold (when set > 0), it routes via
 	Frappe Standard instead of AWS.
+
+	:param doc: Bulk message document or dict (Bulk Email/SMS/WhatsApp Message).
+	:param rows: Optional list of recipient rows or names.
+	:return: True if blast should route to AWS execution plane, False for Standard.
+	:raises: None.
+	:side effects: May update doc delivery_engine to Standard if count <= threshold.
 	"""
-	if (doc.get("delivery_engine") or "AWS") != "AWS":
-		return False
+	doctype = doc.get("doctype") if hasattr(doc, "get") else getattr(doc, "doctype", None)
+	if doctype == "Bulk Email Message":
+		from msuite_core.services.plans import plan_enforcer
+
+		pushed_engine = plan_enforcer.get_email_bulk_engine()
+		if pushed_engine == EmailBulkEngine.RELAY:
+			return False
+		elif pushed_engine == EmailBulkEngine.SES:
+			account_provider = _get_email_account_provider(
+				doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
+			)
+			if account_provider in EMAIL_OAUTH_PROVIDERS:
+				frappe.logger("aws_pipeline").warning(
+					f"aws_pipeline: {doc.doctype} {doc.name} sender Email Account uses {account_provider} "
+					"which cannot verify domain identity in SES — falling back to Relay"
+				)
+				return False
+		else:
+			if (doc.get("delivery_engine") or "AWS") != "AWS":
+				return False
+	else:
+		if (doc.get("delivery_engine") or "AWS") != "AWS":
+			return False
 
 	count = resolve_recipient_count(doc, rows)
 	threshold = get_min_recipient_threshold()
@@ -246,6 +304,7 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 		"configured for it (provider_url / api_key / plan feature) — falling back to Standard"
 	)
 	return False
+
 
 
 def _require_feature(channel: str) -> None:

@@ -19,6 +19,14 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - `Marketing Campaign`: Gated by `campaigns_per_month` (product `CAMPAIGNS`, `period="month"`), limiting new campaigns created per calendar month.
   - `Audience`: Gated by multi-channel feature gate (`bulk_messaging`) and `campaigns_audiences` (product `CAMPAIGNS`, `period="total"`), limiting total active audience lists. Audience member capacity is gated directly on the parent `Audience` by `campaigns_audience_size` (product `CAMPAIGNS`, `period="total"`), counting `members` rows held in document memory to enforce maximum contacts per audience (allowing edits to existing over-cap audiences unless member rows are added).
   - All gates support 80% proactive warnings on prospective writes, fail-open resiliency, and transitional unenforced bypass when features are not in the active plan payload.
+- **AWS Pipeline Engine Routing (`msuite_campaigns.aws_pipeline.dispatch`)**:
+  - Bulk Email routing honours the provider-pushed `email_bulk_engine` in `plan_data`:
+    - `Relay`: Bulk Email Messages route via Standard delivery (connected mailbox relay), overriding document-level `delivery_engine`.
+    - `SES`: Bulk Email Messages route via AWS SES pipeline if the sender `Email Account` uses `SMTP/IMAP`. If the sender `Email Account` uses OAuth (`Gmail OAuth` or `Outlook OAuth`), the engine automatically falls back to Relay with a warning logged (preventing domain verification failures in SES).
+    - Unset / Legacy: Preserves document-level `delivery_engine` (`AWS` or `Standard`).
+  - Recipient count threshold: `get_min_recipient_threshold()` delegates to `plan_enforcer.get_aws_min_recipient_threshold()`. When `count <= threshold` (where threshold > 0), the blast routes via Standard delivery and updates `delivery_engine` on the document to `Standard`. Blasts with `count > threshold` route via AWS when ready.
+  - SMS and WhatsApp bulk message routing remains unaffected by email bulk engine settings.
+
 
 
 #### Campaign Validation & Activity (UAT fixes)
