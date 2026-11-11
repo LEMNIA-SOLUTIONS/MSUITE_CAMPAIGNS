@@ -19,9 +19,9 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from msuite_core.services.plans import plan_enforcer
 
 from msuite_campaigns.aws_pipeline import dispatch
-from msuite_core.services.plans import plan_enforcer
 
 TEST_THRESHOLD_LIMIT = 10
 EXACT_THRESHOLD_COUNT = 10
@@ -63,18 +63,51 @@ class TestEmailEngineRouting(IntegrationTestCase):
 				email_account="ACC-OAUTH",
 				recipients=["r1@example.com", "r2@example.com"],
 			)
-			with patch.object(
-				plan_enforcer,
-				"get_plan_data",
-				return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
-			), patch.object(
-				dispatch,
-				"_get_email_account_provider",
-				return_value=oauth_provider,
-			), patch("frappe.logger") as mock_logger:
+			with (
+				patch.object(
+					plan_enforcer,
+					"get_plan_data",
+					return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+				),
+				patch.object(
+					dispatch,
+					"_get_email_account_provider",
+					return_value=oauth_provider,
+				),
+				patch("frappe.logger") as mock_logger,
+			):
 				self.assertFalse(dispatch.should_use_aws(doc))
 				mock_logger.return_value.warning.assert_called()
 
+	def test_pushed_ses_with_oauth_plain_dict_doc_falls_back_without_raising(self):
+		"""Plain dict doc with pushed SES and OAuth sender must return False without raising.
+
+		:return: None.
+		:raises: AssertionError if routing does not return False.
+		:side effects: Logs warning via frappe.logger.
+		"""
+		dict_doc = {
+			"doctype": "Bulk Email Message",
+			"name": "BEM-DICT-OAUTH",
+			"delivery_engine": "AWS",
+			"email_account": "ACC-OAUTH",
+			"recipients": ["r1@example.com", "r2@example.com"],
+		}
+		with (
+			patch.object(
+				plan_enforcer,
+				"get_plan_data",
+				return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+			),
+			patch.object(
+				dispatch,
+				"_get_email_account_provider",
+				return_value="Gmail OAuth",
+			),
+			patch("frappe.logger") as mock_logger,
+		):
+			self.assertFalse(dispatch.should_use_aws(dict_doc))
+			mock_logger.return_value.warning.assert_called()
 
 	def test_pushed_ses_with_smtp_account_uses_aws_when_ready(self):
 		"""Pushed SES engine routes to AWS (True) when account uses SMTP/IMAP and AWS is ready."""
@@ -85,14 +118,17 @@ class TestEmailEngineRouting(IntegrationTestCase):
 			email_account="ACC-SMTP-VALID",
 			recipients=["r1@example.com", "r2@example.com"],
 		)
-		with patch.object(
-			plan_enforcer,
-			"get_plan_data",
-			return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
-		), patch.object(
-			dispatch,
-			"_get_email_account_provider",
-			return_value="SMTP/IMAP",
+		with (
+			patch.object(
+				plan_enforcer,
+				"get_plan_data",
+				return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+			),
+			patch.object(
+				dispatch,
+				"_get_email_account_provider",
+				return_value="SMTP/IMAP",
+			),
 		):
 			self.assertTrue(dispatch.should_use_aws(doc))
 
@@ -182,17 +218,56 @@ class TestEmailEngineRouting(IntegrationTestCase):
 			email_account="ACC-SMTP-1",
 			recipients=above_recipients,
 		)
-		with patch.object(
-			plan_enforcer,
-			"get_plan_data",
-			return_value={
-				"email_bulk_engine": "SES",
-				"aws_min_recipient_threshold": TEST_THRESHOLD_LIMIT,
-			},
-		), patch.object(
-			dispatch,
-			"_get_email_account_provider",
-			return_value="SMTP/IMAP",
+		with (
+			patch.object(
+				plan_enforcer,
+				"get_plan_data",
+				return_value={
+					"email_bulk_engine": "SES",
+					"aws_min_recipient_threshold": TEST_THRESHOLD_LIMIT,
+				},
+			),
+			patch.object(
+				dispatch,
+				"_get_email_account_provider",
+				return_value="SMTP/IMAP",
+			),
 		):
 			self.assertFalse(dispatch.should_use_aws(doc_equal))
 			self.assertTrue(dispatch.should_use_aws(doc_above))
+
+	def test_get_min_recipient_threshold_logs_warning_on_exception(self):
+		"""Exception in get_min_recipient_threshold logs a warning and returns 0.
+
+		:return: None.
+		:raises: AssertionError if return is non-zero or warning is not logged.
+		:side effects: Logs warning via frappe.logger.
+		"""
+		with (
+			patch(
+				"msuite_core.services.plans.plan_enforcer.get_aws_min_recipient_threshold",
+				side_effect=RuntimeError("threshold lookup failed"),
+			),
+			patch("frappe.logger") as mock_logger,
+		):
+			threshold = dispatch.get_min_recipient_threshold()
+			self.assertEqual(threshold, 0)
+			mock_logger.return_value.warning.assert_called()
+
+	def test_get_email_account_provider_logs_warning_on_exception(self):
+		"""Exception in _get_email_account_provider logs a warning and returns None.
+
+		:return: None.
+		:raises: AssertionError if return is not None or warning is not logged.
+		:side effects: Logs warning via frappe.logger.
+		"""
+		with (
+			patch(
+				"frappe.get_cached_value",
+				side_effect=RuntimeError("db connection failed"),
+			),
+			patch("frappe.logger") as mock_logger,
+		):
+			provider = dispatch._get_email_account_provider("ACC-NONEXISTENT")
+			self.assertIsNone(provider)
+			mock_logger.return_value.warning.assert_called()

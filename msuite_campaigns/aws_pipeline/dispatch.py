@@ -20,10 +20,9 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-
-from msuite_campaigns.aws_pipeline import client, manifest
 from msuite_core.constants import EMAIL_OAUTH_PROVIDERS, EmailBulkEngine
 
+from msuite_campaigns.aws_pipeline import client, manifest
 
 # Rows flipped per UPDATE. Chunked only because MySQL's max_allowed_packet
 # caps a single IN list, not for throughput — 100k rows is 100 statements.
@@ -118,9 +117,7 @@ def _ensure_channel_secret_synced(channel: str, bulk_doc) -> None:
 		if sync:
 			sync(bulk_doc)
 	except Exception as e:
-		frappe.throw(
-			_("Failed to sync {0} credentials for the AWS execution plane: {1}").format(channel, e)
-		)
+		frappe.throw(_("Failed to sync {0} credentials for the AWS execution plane: {1}").format(channel, e))
 
 
 def is_ready(channel: str = "") -> bool:
@@ -166,13 +163,14 @@ def get_min_recipient_threshold() -> int:
 
 	:return: Threshold integer (0 means no minimum threshold).
 	:raises: None.
-	:side effects: None.
+	:side effects: Logs warning on failure.
 	"""
 	try:
 		from msuite_core.services.plans import plan_enforcer
 
 		return plan_enforcer.get_aws_min_recipient_threshold()
-	except Exception:
+	except Exception as exc:
+		frappe.logger("aws_pipeline").warning(f"aws_pipeline: failed to get min recipient threshold: {exc}")
 		return 0
 
 
@@ -185,7 +183,7 @@ def _get_email_account_provider(email_account: object) -> str | None:
 	:param email_account: Email Account name, doc, or dict.
 	:return: Provider string (e.g., 'Gmail OAuth', 'Outlook OAuth', 'SMTP/IMAP') or None.
 	:raises: None.
-	:side effects: None (cached read).
+	:side effects: Logs warning on lookup failure.
 	"""
 	if not email_account:
 		return None
@@ -198,41 +196,64 @@ def _get_email_account_provider(email_account: object) -> str | None:
 			return frappe.get_cached_value("Email Account", email_account, "provider") or frappe.db.get_value(
 				"Email Account", email_account, "provider"
 			)
-		except Exception:
+		except Exception as exc:
+			frappe.logger("aws_pipeline").warning(
+				f"aws_pipeline: failed to get email account provider for '{email_account}': {exc}"
+			)
 			return None
 	return None
 
 
 def resolve_recipient_count(doc, rows: list | None = None) -> int:
-	"""Determine the total sendable recipient count for a bulk message doc."""
+	"""Determine the total sendable recipient count for a bulk message doc.
+
+	:param doc: Bulk message document or dict.
+	:param rows: Optional list of recipient rows or names.
+	:return: Sendable recipient count (int).
+	:raises: None.
+	:side effects: Reads recipient count from DB if not present on doc.
+	"""
 	if rows is not None:
 		return len(rows)
 
-	if doc.doctype == "Bulk WhatsApp Message":
+	doctype = doc.get("doctype") if hasattr(doc, "get") else getattr(doc, "doctype", None)
+	doc_name = doc.get("name") if hasattr(doc, "get") else getattr(doc, "name", None)
+
+	if doctype == "Bulk WhatsApp Message":
 		parent, parenttype = manifest.row_parent(doc)
 		return frappe.db.count("WhatsApp Recipient", {"parent": parent, "parenttype": parenttype})
 
-	elif doc.doctype == "Bulk Email Message":
-		if doc.get("recipients"):
-			return len(doc.get("recipients"))
-		elif doc.get("recipient_list"):
+	elif doctype == "Bulk Email Message":
+		recipients = doc.get("recipients") if hasattr(doc, "get") else getattr(doc, "recipients", None)
+		if recipients:
+			return len(recipients)
+		recipient_list = (
+			doc.get("recipient_list") if hasattr(doc, "get") else getattr(doc, "recipient_list", None)
+		)
+		if recipient_list:
 			count = frappe.db.count(
 				"Email Recipient",
-				{"parent": doc.name, "parenttype": doc.doctype, "unsubscribed": 0},
+				{"parent": doc_name, "parenttype": doctype, "unsubscribed": 0},
 			)
 			if count:
 				return count
-		return int(doc.get("total_recipients") or 0)
+		total = doc.get("total_recipients") if hasattr(doc, "get") else getattr(doc, "total_recipients", 0)
+		return int(total or 0)
 
-	elif doc.doctype == "Bulk SMS Message":
-		if doc.get("recipients"):
-			return len(doc.get("recipients"))
-		elif doc.get("recipient_list"):
+	elif doctype == "Bulk SMS Message":
+		recipients = doc.get("recipients") if hasattr(doc, "get") else getattr(doc, "recipients", None)
+		if recipients:
+			return len(recipients)
+		recipient_list = (
+			doc.get("recipient_list") if hasattr(doc, "get") else getattr(doc, "recipient_list", None)
+		)
+		if recipient_list:
 			return frappe.db.count(
 				"SMS Recipient",
-				{"parent": doc.recipient_list, "parenttype": "SMS Recipient List"},
+				{"parent": recipient_list, "parenttype": "SMS Recipient List"},
 			)
-		return int(doc.get("total_recipients") or 0)
+		total = doc.get("total_recipients") if hasattr(doc, "get") else getattr(doc, "total_recipients", 0)
+		return int(total or 0)
 
 	return 0
 
@@ -245,9 +266,9 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 	  1. pushed engine Relay -> False
 	  2. pushed engine SES -> continue to threshold and is_ready checks, but
 	     return False (with warning logged) if sender Email Account uses Gmail/Outlook OAuth.
-	  3. no pushed engine -> existing behaviour based on doc.delivery_engine.
+	  3. no pushed engine -> existing behaviour based on doc delivery_engine.
 	Other doctypes (Bulk WhatsApp Message, Bulk SMS Message) follow existing
-	doc.delivery_engine behaviour.
+	doc delivery_engine behaviour.
 
 	If recipient count is <= provider threshold (when set > 0), it routes via
 	Frappe Standard instead of AWS.
@@ -259,6 +280,11 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 	:side effects: May update doc delivery_engine to Standard if count <= threshold.
 	"""
 	doctype = doc.get("doctype") if hasattr(doc, "get") else getattr(doc, "doctype", None)
+	doc_name = doc.get("name") if hasattr(doc, "get") else getattr(doc, "name", None)
+	delivery_engine = (
+		doc.get("delivery_engine") if hasattr(doc, "get") else getattr(doc, "delivery_engine", None)
+	) or "AWS"
+
 	if doctype == "Bulk Email Message":
 		from msuite_core.services.plans import plan_enforcer
 
@@ -266,45 +292,43 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 		if pushed_engine == EmailBulkEngine.RELAY:
 			return False
 		elif pushed_engine == EmailBulkEngine.SES:
-			account_provider = _get_email_account_provider(
-				doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
-			)
+			account = doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
+			account_provider = _get_email_account_provider(account)
 			if account_provider in EMAIL_OAUTH_PROVIDERS:
 				frappe.logger("aws_pipeline").warning(
-					f"aws_pipeline: {doc.doctype} {doc.name} sender Email Account uses {account_provider} "
+					f"aws_pipeline: {doctype} {doc_name} sender Email Account uses {account_provider} "
 					"which cannot verify domain identity in SES — falling back to Relay"
 				)
 				return False
 		else:
-			if (doc.get("delivery_engine") or "AWS") != "AWS":
+			if delivery_engine != "AWS":
 				return False
 	else:
-		if (doc.get("delivery_engine") or "AWS") != "AWS":
+		if delivery_engine != "AWS":
 			return False
 
 	count = resolve_recipient_count(doc, rows)
 	threshold = get_min_recipient_threshold()
 	if threshold > 0 and count <= threshold:
 		frappe.logger().info(
-			f"aws_pipeline: {doc.doctype} {doc.name} has {count} recipient(s) "
+			f"aws_pipeline: {doctype} {doc_name} has {count} recipient(s) "
 			f"(<= {threshold}) — routing via Frappe Standard engine"
 		)
-		if getattr(doc, "name", None) and hasattr(doc, "db_set") and doc.get("delivery_engine") == "AWS":
+		if doc_name and hasattr(doc, "db_set") and delivery_engine == "AWS":
 			try:
 				doc.db_set("delivery_engine", "Standard", update_modified=False)
 			except Exception:
 				pass
 		return False
 
-	if is_ready(manifest.spec(doc.doctype)["channel"]):
+	if is_ready(manifest.spec(doctype)["channel"]):
 		return True
 
 	frappe.logger().warning(
-		f"aws_pipeline: {doc.doctype} {doc.name} is set to AWS but this site is not "
+		f"aws_pipeline: {doctype} {doc_name} is set to AWS but this site is not "
 		"configured for it (provider_url / api_key / plan feature) — falling back to Standard"
 	)
 	return False
-
 
 
 def _require_feature(channel: str) -> None:
@@ -336,9 +360,9 @@ def _check_size(body: str, max_bytes) -> None:
 	size = len(body.encode("utf-8"))
 	if size > limit:
 		frappe.throw(
-			_("Manifest is {0} bytes, over the {1} byte limit. Split the blast or use the Standard engine.").format(
-				size, limit
-			)
+			_(
+				"Manifest is {0} bytes, over the {1} byte limit. Split the blast or use the Standard engine."
+			).format(size, limit)
 		)
 
 
