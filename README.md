@@ -26,6 +26,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
     - Unset / Legacy: Preserves document-level `delivery_engine` (`AWS` or `Standard`).
   - Recipient count threshold: `get_min_recipient_threshold()` delegates to `plan_enforcer.get_aws_min_recipient_threshold()`. When `count <= threshold` (where threshold > 0), the blast routes via Standard delivery and updates `delivery_engine` on the document to `Standard`. Blasts with `count > threshold` route via AWS when ready.
   - SMS and WhatsApp bulk message routing remains unaffected by email bulk engine settings.
+  - Rollout note: default engine is `Relay`; set `SES` per client in provider plan data before deploying to high-volume clients.
 
 
 

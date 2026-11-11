@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from msuite_core.constants import EMAIL_OAUTH_PROVIDERS, EmailBulkEngine
 
 from msuite_campaigns.aws_pipeline import client, manifest
+from msuite_core.constants import EMAIL_OAUTH_PROVIDERS, EmailBulkEngine
 
 # Rows flipped per UPDATE. Chunked only because MySQL's max_allowed_packet
 # caps a single IN list, not for throughput — 100k rows is 100 statements.
@@ -117,7 +117,9 @@ def _ensure_channel_secret_synced(channel: str, bulk_doc) -> None:
 		if sync:
 			sync(bulk_doc)
 	except Exception as e:
-		frappe.throw(_("Failed to sync {0} credentials for the AWS execution plane: {1}").format(channel, e))
+		frappe.throw(
+			_("Failed to sync {0} credentials for the AWS execution plane: {1}").format(channel, e)
+		)
 
 
 def is_ready(channel: str = "") -> bool:
@@ -360,9 +362,9 @@ def _check_size(body: str, max_bytes) -> None:
 	size = len(body.encode("utf-8"))
 	if size > limit:
 		frappe.throw(
-			_(
-				"Manifest is {0} bytes, over the {1} byte limit. Split the blast or use the Standard engine."
-			).format(size, limit)
+			_("Manifest is {0} bytes, over the {1} byte limit. Split the blast or use the Standard engine.").format(
+				size, limit
+			)
 		)
 
 
