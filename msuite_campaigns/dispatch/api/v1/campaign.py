@@ -52,7 +52,8 @@ def launch(payload: str = "") -> dict:
 	# perm: authorized via hub.prepare/_authorize
 	"""Non-blocking launch: validate synchronously, atomically claim the launch
 	slot, then enqueue the heavy materialisation + submit work as a
-	deduplicated background job.
+	deduplicated background job, enqueued only after the
+	claim is committed so the worker always sees it.
 
 	Args:
 		payload: JSON string (or dict) with audience, channels, and optional
@@ -85,6 +86,7 @@ def launch(payload: str = "") -> dict:
 		timeout=LAUNCH_JOB_TIMEOUT_SECONDS,
 		job_id=f"{LAUNCH_JOB_ID_PREFIX}{campaign}",
 		deduplicate=True,
+		enqueue_after_commit=True,
 		payload=parsed,
 		campaign=campaign,
 	)

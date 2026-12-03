@@ -209,6 +209,7 @@ class TestLaunchIdempotency(IntegrationTestCase):
 		_, kwargs = mock_enqueue.call_args
 		self.assertEqual(kwargs.get("job_id"), f"campaign_launch_{self.campaign}")
 		self.assertTrue(kwargs.get("deduplicate"))
+		self.assertTrue(kwargs.get("enqueue_after_commit"))
 		self.assertNotIn("job_name", kwargs)
 
 	def test_each_channel_materialized_once_under_double_submit(self):

@@ -373,6 +373,8 @@ def launch_async(payload: dict, campaign: str) -> None:
 		frappe.db.commit()
 	finally:
 		if frappe.db.get_value("Marketing Campaign", campaign, "launch_status") == LAUNCH_STATUS_PREPARING:
+			# Interrupted (e.g. job timeout): drop half-written work, then record the failure.
+			frappe.db.rollback()
 			frappe.db.set_value(
 				"Marketing Campaign",
 				campaign,
