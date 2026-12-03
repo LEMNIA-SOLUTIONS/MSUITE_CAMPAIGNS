@@ -33,6 +33,17 @@ AUDIENCE_DOCTYPE = "Audience"
 # a nominal window rather than a meaningful schedule.
 DEFAULT_WINDOW_DAYS = 30
 
+# Default stale window (seconds) after which an abandoned `Preparing` launch
+# claim may be reclaimed. Overridable via site_config `msuite_launch_claim_stale_seconds`.
+LAUNCH_CLAIM_STALE_SECONDS = 900
+LAUNCH_CLAIM_STALE_CONFIG_KEY = "msuite_launch_claim_stale_seconds"
+LAUNCH_ERROR_MAX_LENGTH = 500
+
+LAUNCH_STATUS_PREPARING = "Preparing"
+LAUNCH_STATUS_LAUNCHED = "Launched"
+LAUNCH_STATUS_FAILED = "Failed"
+LAUNCH_STATUS_PARTIALLY_FAILED = "Partially Failed"
+
 
 def available_channels() -> list[str]:
 	"""Channels installed on this site, in a stable order."""
@@ -84,12 +95,97 @@ def preview(payload: dict) -> dict:
 	}
 
 
+def _launch_claim_stale_seconds() -> int:
+	"""Return the stale window in seconds for an in-flight `Preparing` claim.
+
+	Reads `msuite_launch_claim_stale_seconds` from `frappe.conf` and falls back
+	to `LAUNCH_CLAIM_STALE_SECONDS` when unset, non-numeric, or negative.
+
+	Returns:
+		int: Non-negative stale threshold in seconds.
+	"""
+	raw = frappe.conf.get(LAUNCH_CLAIM_STALE_CONFIG_KEY)
+	if raw is None:
+		return LAUNCH_CLAIM_STALE_SECONDS
+	try:
+		value = int(raw)
+	except (TypeError, ValueError):
+		return LAUNCH_CLAIM_STALE_SECONDS
+	return value if value >= 0 else LAUNCH_CLAIM_STALE_SECONDS
+
+
+def _claim_launch(campaign: str) -> bool:
+	"""Atomically claim the launch slot for a Marketing Campaign.
+
+	Acquires a row-level lock (`FOR UPDATE`) on the Marketing Campaign row.
+	Refuses the claim when `launch_status` is `Launched`, or when it is
+	`Preparing` and its `modified` timestamp is within the stale window.
+	Allows claiming when `launch_status` is empty, `Failed`,
+	`Partially Failed`, or a stale `Preparing` claim.
+
+	Args:
+		campaign: Marketing Campaign document name.
+
+	Returns:
+		bool: `True` if this caller acquired the claim, `False` if a launch is
+			already running or already completed.
+
+	Raises:
+		frappe.DoesNotExistError: If `campaign` does not exist.
+
+	Side effects:
+		Row-locks `tabMarketing Campaign` and sets `launch_status='Preparing'`,
+		`launch_error=''`, updating `modified` on claim acquisition.
+	"""
+	row = frappe.db.get_value(
+		"Marketing Campaign",
+		campaign,
+		["launch_status", "modified"],
+		as_dict=True,
+		for_update=True,
+	)
+	if not row:
+		frappe.throw(_("Marketing Campaign {0} not found.").format(campaign), frappe.DoesNotExistError)
+
+	status = row.get("launch_status") or ""
+	if status == LAUNCH_STATUS_LAUNCHED:
+		return False
+
+	if status == LAUNCH_STATUS_PREPARING and row.get("modified"):
+		age_seconds = (
+			frappe.utils.now_datetime() - frappe.utils.get_datetime(row.get("modified"))
+		).total_seconds()
+		if age_seconds <= _launch_claim_stale_seconds():
+			return False
+
+	frappe.db.set_value(
+		"Marketing Campaign",
+		campaign,
+		{"launch_status": LAUNCH_STATUS_PREPARING, "launch_error": ""},
+		update_modified=True,
+	)
+	return True
+
+
 def prepare(payload: dict) -> dict:
-	"""Fast, synchronous validation + campaign creation.
+	"""Fast, synchronous validation + atomic launch claim.
 
 	Runs inside the web request so the user gets immediate feedback on bad
-	input (missing template, unknown channel, plan gate). Returns everything
-	the background job needs to materialise and submit the blasts.
+	input (missing template, unknown channel, plan gate). Atomically claims
+	the campaign launch slot (`Preparing`) so duplicate concurrent requests
+	cannot enqueue duplicate background jobs.
+
+	Args:
+		payload: Launch payload containing `audience`, `channels`, and optional
+			`marketing_campaign`, `campaign_name`, `start_date`, `end_date`,
+			and `risk_policy`.
+
+	Returns:
+		dict: `{"campaign": str, "audience": str | None, "channels": list[str], "already_running": bool}`.
+
+	Side effects:
+		May insert a Marketing Campaign and row-locks/updates `launch_status`
+		to `Preparing` when claimed.
 	"""
 	channels = _requested_channels(payload)
 	_authorize(payload, channels)
@@ -98,29 +194,36 @@ def prepare(payload: dict) -> dict:
 	_validate_channel_configs(channels, payload)
 	campaign = _resolve_campaign(payload)
 
-	# Stamp the campaign as Preparing so the frontend can poll.
-	frappe.db.set_value(
-		"Marketing Campaign", campaign,
-		{"launch_status": "Preparing", "launch_error": ""},
-		update_modified=False,
-	)
-
+	already_running = not _claim_launch(campaign)
 	return {
 		"campaign": campaign,
 		"audience": payload.get("audience"),
 		"channels": channels,
+		"already_running": already_running,
 	}
 
 
 def launch(payload: dict) -> dict:
-	"""Create and submit one blast per selected channel.
+	"""Create and submit one blast per selected channel synchronously.
 
 	Steps, in order:
 	  1. gate on the plan, once, before any write
 	  2. resolve or create the Marketing Campaign umbrella
-	  3. re-validate the audience (cache-served, so effectively free)
-	  4. materialize + submit each channel, each in its own savepoint
-	  5. link the blasts back onto the campaign
+	  3. atomically claim the launch slot (returns `already_running` if locked/launched)
+	  4. re-validate the audience (cache-served, so effectively free)
+	  5. materialize + submit each channel, each in its own savepoint
+	  6. link the blasts back onto the campaign and settle `launch_status`
+
+	Args:
+		payload: Launch payload dictionary.
+
+	Returns:
+		dict: Launch result summary, or `{"campaign", "audience", "status": "already_running"}`
+			if the campaign is already preparing or launched.
+
+	Side effects:
+		Creates/updates Marketing Campaign and channel blast documents; marks
+		`launch_status='Failed'` if an unexpected exception aborts the run.
 	"""
 	if payload.get("dry_run"):
 		return preview(payload)
@@ -133,60 +236,88 @@ def launch(payload: dict) -> dict:
 	_validate_channel_configs(channels, payload)
 
 	campaign = _resolve_campaign(payload)
+	if not _claim_launch(campaign):
+		return {
+			"campaign": campaign,
+			"audience": audience.name,
+			"status": "already_running",
+		}
 
-	# Cheap because every verdict is cache-served — but an audience imported
-	# weeks ago may carry stale verdicts, and this is the last point at which
-	# a bad address can still be stopped for free.
-	audience.validate_members()
-	audience.reload()
+	try:
+		# Cheap because every verdict is cache-served — but an audience imported
+		# weeks ago may carry stale verdicts, and this is the last point at which
+		# a bad address can still be stopped for free.
+		audience.validate_members()
+		audience.reload()
 
-	results = {}
-	for channel in channels:
-		results[channel] = _launch_one(channel, campaign, audience, payload)
+		results = {}
+		for channel in channels:
+			results[channel] = _launch_one(channel, campaign, audience, payload)
 
-	_link_blasts(campaign, results)
+		_link_blasts(campaign, results)
 
-	queued_total = sum(r.get("queued", 0) for r in results.values())
-	errors = [f"{channel}: {r.get('error')}" for channel, r in results.items() if r.get("error")]
-	statuses = [r.get("status") for r in results.values()]
+		queued_total = sum(r.get("queued", 0) for r in results.values())
+		errors = [f"{channel}: {r.get('error')}" for channel, r in results.items() if r.get("error")]
+		statuses = [r.get("status") for r in results.values()]
 
-	if all(s == "Failed" for s in statuses):
-		launch_status = "Failed"
-		campaign_status = "Failed"
-	elif any(s == "Failed" for s in statuses):
-		launch_status = "Partially Failed"
-		campaign_status = "Partially Failed"
-	else:
-		launch_status = "Launched"
-		campaign_status = "Scheduled" if payload.get("start_date") and frappe.utils.get_datetime(payload["start_date"]) > frappe.utils.now_datetime() else "In Progress"
+		if all(s == "Failed" for s in statuses):
+			launch_status = LAUNCH_STATUS_FAILED
+			campaign_status = "Failed"
+		elif any(s == "Failed" for s in statuses):
+			launch_status = LAUNCH_STATUS_PARTIALLY_FAILED
+			campaign_status = "Partially Failed"
+		else:
+			launch_status = LAUNCH_STATUS_LAUNCHED
+			campaign_status = "Scheduled" if payload.get("start_date") and frappe.utils.get_datetime(payload["start_date"]) > frappe.utils.now_datetime() else "In Progress"
 
-	error_msg = "; ".join(errors)[:500] if errors else ""
+		error_msg = "; ".join(errors)[:LAUNCH_ERROR_MAX_LENGTH] if errors else ""
 
-	frappe.db.set_value(
-		"Marketing Campaign", campaign,
-		{
-			"status": campaign_status,
-			"launch_status": launch_status,
-			"launch_error": error_msg,
+		frappe.db.set_value(
+			"Marketing Campaign", campaign,
+			{
+				"status": campaign_status,
+				"launch_status": launch_status,
+				"launch_error": error_msg,
+				"queued_total": queued_total,
+			},
+			update_modified=False,
+		)
+
+		return {
+			"campaign": campaign,
+			"audience": audience.name,
+			"channels": results,
 			"queued_total": queued_total,
-		},
-		update_modified=False,
-	)
-
-	return {
-		"campaign": campaign,
-		"audience": audience.name,
-		"channels": results,
-		"queued_total": queued_total,
-	}
+		}
+	except Exception as e:
+		frappe.db.set_value(
+			"Marketing Campaign",
+			campaign,
+			{
+				"status": "Failed",
+				"launch_status": LAUNCH_STATUS_FAILED,
+				"launch_error": str(e)[:LAUNCH_ERROR_MAX_LENGTH],
+			},
+			update_modified=False,
+		)
+		raise
 
 
 def launch_async(payload: dict, campaign: str) -> None:
 	"""Background-job entry point: materialise + submit all channels.
 
 	Called by `frappe.enqueue` from the API layer. The campaign already
-	exists (created by `prepare`), so this picks it up and does the heavy
-	work outside the web worker.
+	exists and holds a `Preparing` claim (created by `prepare`). Ensures
+	`launch_status` is settled to `Launched`, `Partially Failed`, or `Failed`
+	even on unexpected failure so the campaign is never left locked.
+
+	Args:
+		payload: Launch payload dictionary.
+		campaign: Marketing Campaign document name.
+
+	Side effects:
+		Materializes/submits channel blasts, updates Marketing Campaign status,
+		and commits or rolls back the database transaction.
 	"""
 	try:
 		channels = _requested_channels(payload)
@@ -206,16 +337,16 @@ def launch_async(payload: dict, campaign: str) -> None:
 		statuses = [r.get("status") for r in results.values()]
 
 		if all(s == "Failed" for s in statuses):
-			launch_status = "Failed"
+			launch_status = LAUNCH_STATUS_FAILED
 			campaign_status = "Failed"
 		elif any(s == "Failed" for s in statuses):
-			launch_status = "Partially Failed"
+			launch_status = LAUNCH_STATUS_PARTIALLY_FAILED
 			campaign_status = "Partially Failed"
 		else:
-			launch_status = "Launched"
+			launch_status = LAUNCH_STATUS_LAUNCHED
 			campaign_status = "Scheduled" if payload.get("start_date") and frappe.utils.get_datetime(payload["start_date"]) > frappe.utils.now_datetime() else "In Progress"
 
-		error_msg = "; ".join(errors)[:500] if errors else ""
+		error_msg = "; ".join(errors)[:LAUNCH_ERROR_MAX_LENGTH] if errors else ""
 
 		frappe.db.set_value(
 			"Marketing Campaign", campaign,
@@ -236,10 +367,23 @@ def launch_async(payload: dict, campaign: str) -> None:
 		)
 		frappe.db.set_value(
 			"Marketing Campaign", campaign,
-			{"status": "Failed", "launch_status": "Failed", "launch_error": str(e)[:500]},
+			{"status": "Failed", "launch_status": LAUNCH_STATUS_FAILED, "launch_error": str(e)[:LAUNCH_ERROR_MAX_LENGTH]},
 			update_modified=False,
 		)
 		frappe.db.commit()
+	finally:
+		if frappe.db.get_value("Marketing Campaign", campaign, "launch_status") == LAUNCH_STATUS_PREPARING:
+			frappe.db.set_value(
+				"Marketing Campaign",
+				campaign,
+				{
+					"status": "Failed",
+					"launch_status": LAUNCH_STATUS_FAILED,
+					"launch_error": "Launch interrupted unexpectedly",
+				},
+				update_modified=False,
+			)
+			frappe.db.commit()
 
 
 def get_launch_status(campaign: str) -> dict:

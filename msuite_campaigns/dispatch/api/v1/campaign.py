@@ -17,6 +17,9 @@ from frappe import _
 
 from msuite_campaigns.dispatch import hub
 
+LAUNCH_JOB_TIMEOUT_SECONDS = 600
+LAUNCH_JOB_ID_PREFIX = "campaign_launch_"
+
 
 def _payload(raw) -> dict:
 	if isinstance(raw, dict):
@@ -47,21 +50,41 @@ def preview(payload: str = "") -> dict:
 @frappe.whitelist()
 def launch(payload: str = "") -> dict:
 	# perm: authorized via hub.prepare/_authorize
-	"""Non-blocking launch: validate synchronously, then enqueue the heavy
-	materialisation + submit work as a background job. Returns instantly
-	with the campaign name so the frontend can poll for status."""
+	"""Non-blocking launch: validate synchronously, atomically claim the launch
+	slot, then enqueue the heavy materialisation + submit work as a
+	deduplicated background job.
+
+	Args:
+		payload: JSON string (or dict) with audience, channels, and optional
+			`marketing_campaign` / `dry_run`.
+
+	Returns:
+		dict: `{"campaign": str, "audience": str | None, "status": "queued" | "already_running"}`
+			or the dry-run preview dict.
+
+	Side effects:
+		Creates/locks Marketing Campaign via `hub.prepare` and enqueues
+		`hub.launch_async` with `job_id` and `deduplicate=True` when claimed.
+	"""
 	parsed = _payload(payload)
 	if parsed.get("dry_run"):
 		return hub.preview(parsed)
 
 	result = hub.prepare(parsed)
 	campaign = result["campaign"]
+	if result.get("already_running"):
+		return {
+			"campaign": campaign,
+			"audience": result["audience"],
+			"status": "already_running",
+		}
 
 	frappe.enqueue(
 		"msuite_campaigns.dispatch.hub.launch_async",
 		queue="long",
-		timeout=600,
-		job_name=f"campaign_launch_{campaign}",
+		timeout=LAUNCH_JOB_TIMEOUT_SECONDS,
+		job_id=f"{LAUNCH_JOB_ID_PREFIX}{campaign}",
+		deduplicate=True,
 		payload=parsed,
 		campaign=campaign,
 	)

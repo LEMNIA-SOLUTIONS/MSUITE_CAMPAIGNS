@@ -340,6 +340,13 @@ bench --site lemnia.localhost run-tests --app msuite_campaigns --module msuite_c
 bench --site lemnia.localhost run-tests --app msuite_campaigns --module msuite_campaigns.tests.test_dispatch_hub
 ```
 
+#### Dispatch Hub Launch Idempotency
+
+- **Launch states (`Marketing Campaign.launch_status`)**: `Preparing`, `Launched`, `Partially Failed`, and `Failed`.
+- **Atomic claim**: `dispatch.hub.prepare` (and `dispatch.hub.launch`) acquires a `FOR UPDATE` row lock on `Marketing Campaign` via `_claim_launch`. Repeat requests while `Preparing` (within the stale window) or `Launched` are refused; `dispatch.api.v1.campaign.launch` returns `{"campaign", "audience", "status": "already_running"}` without enqueueing a duplicate job.
+- **Job deduplication**: `dispatch.api.v1.campaign.launch` enqueues `dispatch.hub.launch_async` with `job_id="campaign_launch_<campaign>"` and `deduplicate=True` (timeout `LAUNCH_JOB_TIMEOUT_SECONDS = 600`).
+- **Crash recovery & stale lock window**: `dispatch.hub.launch_async` marks `launch_status = "Failed"` (with `launch_error`) on error or unexpected exit so failed runs can be re-launched. If a worker dies without settling the row, a `Preparing` claim older than `LAUNCH_CLAIM_STALE_SECONDS` (`900` seconds by default) can be reclaimed. Override via `site_config.json` key `msuite_launch_claim_stale_seconds`.
+
 ### Installation
 
 You can install this app using the [bench](https://github.com/frappe/bench) CLI:
