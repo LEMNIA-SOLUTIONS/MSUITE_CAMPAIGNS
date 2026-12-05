@@ -227,6 +227,8 @@ class TestBroadcastLegacy(IntegrationTestCase):
 
 	def test_repoint_skips_unsubscribes_when_source_broadcast_field_missing(self):
 		"""repoint_legacy_references skips Email Unsubscribe when source_broadcast is missing."""
+		# A row that WOULD be counted if the guard were removed, so the test fails without it.
+		suppress("test_unsub_guard@example.com", source_campaign="BULK-EM-GUARD-001")
 		real_get_meta = frappe.get_meta
 
 		def _fake_get_meta(doctype, *args, **kwargs):

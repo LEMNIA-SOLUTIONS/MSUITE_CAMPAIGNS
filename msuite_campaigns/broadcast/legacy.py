@@ -177,26 +177,30 @@ def repoint_legacy_references(dry_run: bool = True) -> dict:
 								update_modified=False,
 							)
 
-	# 3. Email Unsubscribe.source_broadcast
-	if frappe.get_meta("Email Unsubscribe").has_field("source_broadcast"):
-		unsubs = frappe.db.get_all(
+	# 3. Email Unsubscribe.source_broadcast (custom field, absent on sites without msuite_email's install step)
+	has_source_broadcast = frappe.get_meta("Email Unsubscribe").has_field("source_broadcast")
+	unsubs = (
+		frappe.db.get_all(
 			"Email Unsubscribe",
 			filters={"source_campaign": ["is", "set"]},
 			fields=["name", "source_campaign", "source_broadcast"],
 		)
-		summary["email_unsubscribes"]["checked"] = len(unsubs)
-		for u in unsubs:
-			bc_name = resolve("Bulk Email Message", u.source_campaign)
-			if bc_name and u.source_broadcast != bc_name:
-				summary["email_unsubscribes"]["repointed"] += 1
-				if not dry_run:
-					frappe.db.set_value(
-						"Email Unsubscribe",
-						u.name,
-						"source_broadcast",
-						bc_name,
-						update_modified=False,
-					)
+		if has_source_broadcast
+		else []
+	)
+	summary["email_unsubscribes"]["checked"] = len(unsubs)
+	for u in unsubs:
+		bc_name = resolve("Bulk Email Message", u.source_campaign)
+		if bc_name and u.source_broadcast != bc_name:
+			summary["email_unsubscribes"]["repointed"] += 1
+			if not dry_run:
+				frappe.db.set_value(
+					"Email Unsubscribe",
+					u.name,
+					"source_broadcast",
+					bc_name,
+					update_modified=False,
+				)
 
 	if not dry_run:
 		frappe.db.commit()
