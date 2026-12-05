@@ -20,11 +20,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		self._cleanup_test_data()
-		self.cleanup_broadcasts: list[str] = []
-		self.cleanup_lists: list[str] = []
-		self.cleanup_channel_messages: list[str] = []
-		self.cleanup_campaigns: list[str] = []
-		self.cleanup_unsubscribes: list[str] = []
 
 	def tearDown(self):
 		self._cleanup_test_data()
@@ -56,7 +51,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		bc.flags.ignore_mandatory = True
 		bc.flags.ignore_validate = True
 		bc.insert()
-		self.cleanup_broadcasts.append(bc.name)
 
 		# Test hit on Recipient List
 		rl = frappe.get_doc({
@@ -65,7 +59,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		})
 		rl.flags.ignore_permissions = True
 		rl.insert()
-		self.cleanup_lists.append(rl.name)
 
 		# Resolve hit
 		resolved_bc = legacy.resolve("Bulk WhatsApp Message", "BULK-WA-TEST-001")
@@ -99,7 +92,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		bc.flags.ignore_mandatory = True
 		bc.flags.ignore_validate = True
 		bc.insert()
-		self.cleanup_broadcasts.append(bc.name)
 
 		# Seed Channel Message referencing legacy doc
 		cm = frappe.get_doc({
@@ -114,7 +106,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		cm.flags.ignore_mandatory = True
 		cm.flags.ignore_links = True
 		cm.insert()
-		self.cleanup_channel_messages.append(cm.name)
 
 		# Seed Email Broadcast and Email Unsubscribe
 		email_bc = frappe.get_doc({
@@ -129,7 +120,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		email_bc.flags.ignore_mandatory = True
 		email_bc.flags.ignore_validate = True
 		email_bc.insert()
-		self.cleanup_broadcasts.append(email_bc.name)
 
 		suppress("test_unsub_dry@example.com", source_campaign="BULK-EM-DRY-001")
 		unsub_dry_name = frappe.db.get_value(
@@ -138,7 +128,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 			"name",
 		)
 		self.assertIsNotNone(unsub_dry_name)
-		self.cleanup_unsubscribes.append(unsub_dry_name)
 
 		# Run repoint with dry_run=True
 		res = legacy.repoint_legacy_references(dry_run=True)
@@ -170,7 +159,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		bc.flags.ignore_mandatory = True
 		bc.flags.ignore_validate = True
 		bc.insert()
-		self.cleanup_broadcasts.append(bc.name)
 
 		# Seed Channel Message
 		cm = frappe.get_doc({
@@ -185,7 +173,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		cm.flags.ignore_mandatory = True
 		cm.flags.ignore_links = True
 		cm.insert()
-		self.cleanup_channel_messages.append(cm.name)
 
 		# Seed Email Broadcast
 		email_bc = frappe.get_doc({
@@ -200,7 +187,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 		email_bc.flags.ignore_mandatory = True
 		email_bc.flags.ignore_validate = True
 		email_bc.insert()
-		self.cleanup_broadcasts.append(email_bc.name)
 
 		# Seed core Email Unsubscribe
 		suppress("test_unsub@example.com", source_campaign="BULK-EM-REAL-001")
@@ -210,7 +196,6 @@ class TestBroadcastLegacy(IntegrationTestCase):
 			"name",
 		)
 		self.assertIsNotNone(unsub_name)
-		self.cleanup_unsubscribes.append(unsub_name)
 
 		# Run repoint with dry_run=False
 		res = legacy.repoint_legacy_references(dry_run=False)

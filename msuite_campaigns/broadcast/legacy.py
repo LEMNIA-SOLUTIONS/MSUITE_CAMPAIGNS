@@ -178,7 +178,10 @@ def repoint_legacy_references(dry_run: bool = True) -> dict:
 							)
 
 	# 3. Email Unsubscribe.source_broadcast (custom field, absent on sites without msuite_email's install step)
-	has_source_broadcast = frappe.get_meta("Email Unsubscribe").has_field("source_broadcast")
+	unsubscribe_meta = frappe.get_meta("Email Unsubscribe")
+	has_source_broadcast = unsubscribe_meta.has_field("source_broadcast") and unsubscribe_meta.has_field(
+		"source_campaign"
+	)
 	unsubs = (
 		frappe.db.get_all(
 			"Email Unsubscribe",
