@@ -30,6 +30,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - CSV midnight timestamps (`YYYY-MM-DD 00:00:00`) are normalized to date-only strings (`YYYY-MM-DD`).
 
 - **Campaign Calendar Event Sync (`campaign/doctype/campaign_calendar_event/campaign_calendar_event.py`)**:
+  - Uses `autoname: "hash"` instead of the shared `CCE-.YYYY.-.#####` `tabSeries` counter so concurrent saves do not contend on a single series row; existing `CCE-` events are still updated in place.
   - `on_source_save`, `on_source_delete`, and `backfill_all` re-raise `frappe.QueryDeadlockError` so callers and background job retries do not continue on a rolled-back transaction; non-conflict errors are still logged to `Error Log`.
 - **Unified Broadcast & Legacy Coexistence**:
   - `campaign_bridge` (`broadcast/campaign_bridge.py`): Shared bridge helper for channel adapters (WhatsApp, Email, SMS) providing `has_broadcast_rows` and `unmigrated(legacy_doctype, names)` (R16' legacy coexistence filtering), `rows_for`, `preview_rows` (gating on recipients > 0), `run` (checking Broadcast write permission and channel roles, skipping when 0 queued), `pause`, `resume`, and `stop` backed by `broadcast.hub` lifecycle operations with write permission checks.
