@@ -446,7 +446,7 @@ def _cce_table_exists() -> bool:
 
 
 def on_source_save(doc, method=None):
-	"""Called on after_insert / on_update for all tracked doctypes.
+	"""Called on on_update (which also runs on insert) for all tracked doctypes.
 
 	No-ops gracefully if the Campaign Calendar Event table does not yet
 	exist (i.e. `bench migrate` hasn't been run after this feature was
