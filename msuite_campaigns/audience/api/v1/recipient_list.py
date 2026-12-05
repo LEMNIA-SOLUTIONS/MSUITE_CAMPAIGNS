@@ -487,6 +487,9 @@ def preview_file(file_url: str) -> dict:
 	if not file_url:
 		frappe.throw(_("File URL is required."), frappe.ValidationError)
 
+	from msuite_core.utils.files import require_file_read
+
+	require_file_read(file_url)
 	from msuite_campaigns.audience import validation_import_adapter as import_adapter
 	return import_adapter.preview(file_url)
 
@@ -522,6 +525,9 @@ def parse_file_rows(
 	if not file_url:
 		frappe.throw(_("File URL is required."), frappe.ValidationError)
 
+	from msuite_core.utils.files import require_file_read
+
+	require_file_read(file_url)
 	from msuite_campaigns.audience import validation_import_adapter as import_adapter
 	return import_adapter.rows_from_file(
 		file_url,

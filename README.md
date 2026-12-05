@@ -22,8 +22,10 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - All gates support 80% proactive warnings on prospective writes, fail-open resiliency, and transitional unenforced bypass when features are not in the active plan payload.
 
 
-- **Audience File Import (`validation_import_adapter`)**:
+- **Audience File Import (`validation_import_adapter`, `audience/api/v1/recipient_list.py`)**:
   - Imports audience members from Excel (`.xlsx`/`.xls`) and CSV files via `msuite_core.utils.files`.
+  - `preview_file` and `parse_file_rows` enforce document-level `File` read permission via `require_file_read` before reading private files.
+  - Rejects files exceeding `AUDIENCE_IMPORT_MAX_BYTES` (default 10 MB, `site_config` key `audience_import_max_bytes`) and stops parsing at `AUDIENCE_IMPORT_MAX_ROWS` (default 50,000, `site_config` key `audience_import_max_rows`), both read via `msuite_core.utils.config.get_int_conf`.
   - Formatted Excel date cells (e.g. `dd-mmm-yy`) are preserved as text strings (e.g. `13-Nov-26`) in member `recipient_data` instead of turning into `2026-11-13 00:00:00`.
   - CSV midnight timestamps (`YYYY-MM-DD 00:00:00`) are normalized to date-only strings (`YYYY-MM-DD`).
 

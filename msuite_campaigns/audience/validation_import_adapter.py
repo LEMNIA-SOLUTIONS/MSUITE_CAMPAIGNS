@@ -14,9 +14,18 @@ zero-disruption directive forbids.
 
 from __future__ import annotations
 
+import os
+
 import frappe
 from frappe import _
 
+from msuite_core.constants import (
+	AUDIENCE_IMPORT_MAX_BYTES,
+	AUDIENCE_IMPORT_MAX_BYTES_CONF,
+	AUDIENCE_IMPORT_MAX_ROWS,
+	AUDIENCE_IMPORT_MAX_ROWS_CONF,
+)
+from msuite_core.utils.config import get_int_conf
 from msuite_core.utils.files import detect_column, parse_csv, parse_excel, resolve_file_path
 
 _PHONE_HINTS = (
@@ -61,12 +70,24 @@ _NAME_HINTS = (
 
 
 def _read(file_url: str):
+	"""Resolve, size-check, and parse a CSV or Excel file up to the configured row cap."""
 	path = resolve_file_path(file_url)
+	max_bytes = get_int_conf(AUDIENCE_IMPORT_MAX_BYTES_CONF, AUDIENCE_IMPORT_MAX_BYTES)
+	file_size = os.path.getsize(path)
+	if file_size > max_bytes:
+		frappe.throw(
+			_("File size ({0} bytes) exceeds maximum allowed import size ({1} bytes).").format(
+				file_size, max_bytes
+			),
+			frappe.ValidationError,
+		)
+
+	max_rows = get_int_conf(AUDIENCE_IMPORT_MAX_ROWS_CONF, AUDIENCE_IMPORT_MAX_ROWS)
 	ext = path.rsplit(".", 1)[-1].lower()
 	if ext == "csv":
-		rows, columns = parse_csv(path)
+		rows, columns = parse_csv(path, max_rows=max_rows)
 	elif ext in ("xlsx", "xls"):
-		rows, columns = parse_excel(path)
+		rows, columns = parse_excel(path, max_rows=max_rows)
 	else:
 		frappe.throw(_("Unsupported file type: {0}. Use CSV or Excel (.xlsx/.xls).").format(ext))
 
