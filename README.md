@@ -29,6 +29,8 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - Formatted Excel date cells (e.g. `dd-mmm-yy`) are preserved as text strings (e.g. `13-Nov-26`) in member `recipient_data` instead of turning into `2026-11-13 00:00:00`.
   - CSV midnight timestamps (`YYYY-MM-DD 00:00:00`) are normalized to date-only strings (`YYYY-MM-DD`).
 
+- **Campaign Calendar Event Sync (`campaign/doctype/campaign_calendar_event/campaign_calendar_event.py`)**:
+  - `on_source_save`, `on_source_delete`, and `backfill_all` re-raise `frappe.QueryDeadlockError` so callers and background job retries do not continue on a rolled-back transaction; non-conflict errors are still logged to `Error Log`.
 - **Unified Broadcast & Legacy Coexistence**:
   - `campaign_bridge` (`broadcast/campaign_bridge.py`): Shared bridge helper for channel adapters (WhatsApp, Email, SMS) providing `has_broadcast_rows` and `unmigrated(legacy_doctype, names)` (R16' legacy coexistence filtering), `rows_for`, `preview_rows` (gating on recipients > 0), `run` (checking Broadcast write permission and channel roles, skipping when 0 queued), `pause`, `resume`, and `stop` backed by `broadcast.hub` lifecycle operations with write permission checks.
   - `list_channels(campaign)` (`campaign/api/v1/composer.py`): WhatsApp channel children read from `Broadcast` rows with WhatsApp channel, normalize `is_paused = (channel status == "Paused")` and status directly from child channel rows across both candidate and resolved legacy broadcasts, respect caller permissions and channel roles, and deduplicate against migrated `Bulk WhatsApp Message` records via `broadcast.legacy.resolve`.

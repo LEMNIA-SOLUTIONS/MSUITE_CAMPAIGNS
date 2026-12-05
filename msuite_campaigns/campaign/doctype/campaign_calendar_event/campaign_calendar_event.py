@@ -328,6 +328,19 @@ def backfill_all() -> dict:
 
 	Call once after install / migration:
 	  bench execute msuite_campaigns.campaign.doctype.campaign_calendar_event.campaign_calendar_event.backfill_all
+
+	Args:
+		None.
+
+	Returns:
+		dict: Mapping of doctype to number of source documents processed.
+
+	Raises:
+		frappe.QueryDeadlockError: Re-raised when a database conflict occurs so the
+			caller does not continue on a rolled-back transaction.
+
+	Side effects:
+		Upserts Campaign Calendar Event rows and logs non-conflict errors to Error Log.
 	"""
 	counts = {}
 	for doctype in _SERIALISERS:
@@ -335,6 +348,8 @@ def backfill_all() -> dict:
 		for n in names:
 			try:
 				sync_from_source(doctype, n)
+			except frappe.QueryDeadlockError:
+				raise
 			except Exception as exc:
 				frappe.log_error(
 					title=f"[Calendar Backfill] {doctype}/{n}",
@@ -367,11 +382,27 @@ def on_source_save(doc, method=None):
 	No-ops gracefully if the Campaign Calendar Event table does not yet
 	exist (i.e. `bench migrate` hasn't been run after this feature was
 	deployed).
+
+	Args:
+		doc: Tracked source Document instance.
+		method (str | None): Frappe doc_events hook method name.
+
+	Returns:
+		None.
+
+	Raises:
+		frappe.QueryDeadlockError: Re-raised when a database conflict occurs so the
+			caller does not commit after MariaDB has rolled back the transaction.
+
+	Side effects:
+		Upserts a Campaign Calendar Event row or logs non-conflict errors to Error Log.
 	"""
 	if not _cce_table_exists():
 		return
 	try:
 		sync_from_source(doc.doctype, doc.name)
+	except frappe.QueryDeadlockError:
+		raise
 	except Exception as exc:
 		# Never let a calendar-sync failure block the main doc operation.
 		frappe.log_error(
@@ -385,11 +416,27 @@ def on_source_delete(doc, method=None):
 
 	No-ops gracefully if the Campaign Calendar Event table does not yet
 	exist.
+
+	Args:
+		doc: Tracked source Document instance being deleted.
+		method (str | None): Frappe doc_events hook method name.
+
+	Returns:
+		None.
+
+	Raises:
+		frappe.QueryDeadlockError: Re-raised when a database conflict occurs so the
+			caller does not commit after MariaDB has rolled back the transaction.
+
+	Side effects:
+		Deletes matching Campaign Calendar Event rows or logs non-conflict errors to Error Log.
 	"""
 	if not _cce_table_exists():
 		return
 	try:
 		purge_source(doc.doctype, doc.name)
+	except frappe.QueryDeadlockError:
+		raise
 	except Exception as exc:
 		frappe.log_error(
 			title=f"[Calendar Purge] {doc.doctype}/{doc.name}",
