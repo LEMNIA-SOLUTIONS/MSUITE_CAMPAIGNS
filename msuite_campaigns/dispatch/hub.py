@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
+import time
 
 import frappe
 from frappe import _
@@ -43,7 +45,15 @@ LAUNCH_CLAIM_STALE_CONFIG_KEY = "msuite_launch_claim_stale_seconds"
 LAUNCH_DEDUPE_CACHE_PREFIX = "dispatch_launch_dedupe:"
 LAUNCH_DEDUPE_TTL_SECONDS = 300
 LAUNCH_DEDUPE_TTL_CONFIG_KEY = "msuite_launch_dedupe_ttl_seconds"
+LAUNCH_DEDUPE_LOCK_SECONDS = 10
 LAUNCH_ERROR_MAX_LENGTH = 500
+
+_RELEASE_DEDUPE_LOCK_LUA = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+	return redis.call("del", KEYS[1])
+end
+return 0
+"""
 
 LAUNCH_STATUS_PREPARING = "Preparing"
 LAUNCH_STATUS_LAUNCHED = "Launched"
@@ -139,11 +149,19 @@ def _launch_dedupe_ttl_seconds() -> int:
 	return value if value > 0 else LAUNCH_DEDUPE_TTL_SECONDS
 
 
+def _release_dedupe_lock(lock_key: bytes | str, token: str) -> None:
+	"""Release the nameless launch dedupe lock only if it still holds our token."""
+	try:
+		frappe.cache.eval(_RELEASE_DEDUPE_LOCK_LUA, 1, lock_key, token)
+	except Exception:
+		frappe.logger().warning(f"Failed to release launch dedupe lock {lock_key}", exc_info=True)
+
+
 def _nameless_launch_cache_key(payload: dict) -> str:
 	"""Derive a deterministic cache key for a launch without `marketing_campaign`.
 
 	Hashes the current user together with audience, campaign_name, schedule
-	(`start_date`, `end_date`), and channel/template configuration.
+	(`start_date`, `end_date`), channel/template configuration, and `risk_policy`.
 
 	Args:
 		payload: Launch payload dictionary.
@@ -158,6 +176,7 @@ def _nameless_launch_cache_key(payload: dict) -> str:
 		"start_date": str(payload.get("start_date") or ""),
 		"end_date": str(payload.get("end_date") or ""),
 		"channels": payload.get("channels") or {},
+		"risk_policy": payload.get("risk_policy") or {},
 	}
 	digest = hashlib.sha256(
 		json.dumps(key_parts, sort_keys=True, default=str).encode("utf-8")
@@ -165,7 +184,9 @@ def _nameless_launch_cache_key(payload: dict) -> str:
 	return f"{LAUNCH_DEDUPE_CACHE_PREFIX}{digest}"
 
 
-def _has_claim_ownership(campaign: str, claim_time: str | None = None) -> bool:
+def _has_claim_ownership(
+	campaign: str, claim_time: str | None = None, for_update: bool = False
+) -> bool:
 	"""Check whether this worker still owns the active `Preparing` claim.
 
 	Re-reads `launch_status` and `modified` from `Marketing Campaign`. Returns
@@ -175,6 +196,7 @@ def _has_claim_ownership(campaign: str, claim_time: str | None = None) -> bool:
 	Args:
 		campaign: Marketing Campaign document name.
 		claim_time: Optional `modified` timestamp captured when the claim was acquired.
+		for_update: Whether to acquire a `FOR UPDATE` row lock when reading.
 
 	Returns:
 		bool: `True` if this caller still owns the `Preparing` claim.
@@ -184,6 +206,7 @@ def _has_claim_ownership(campaign: str, claim_time: str | None = None) -> bool:
 		campaign,
 		["launch_status", "modified"],
 		as_dict=True,
+		for_update=for_update,
 	)
 	if not row or row.get("launch_status") != LAUNCH_STATUS_PREPARING:
 		return False
@@ -444,6 +467,11 @@ def launch_async(payload: dict, campaign: str, claim_time: str | None = None) ->
 
 		error_msg = "; ".join(errors)[:LAUNCH_ERROR_MAX_LENGTH] if errors else ""
 
+		if not _has_claim_ownership(campaign, claim_time, for_update=True):
+			claim_lost = True
+			frappe.db.rollback()
+			return
+
 		frappe.db.set_value(
 			"Marketing Campaign", campaign,
 			{
@@ -461,12 +489,13 @@ def launch_async(payload: dict, campaign: str, claim_time: str | None = None) ->
 			title=f"Dispatch hub: async launch failed for {campaign}",
 			message=frappe.get_traceback(),
 		)
-		frappe.db.set_value(
-			"Marketing Campaign", campaign,
-			{"status": "Failed", "launch_status": LAUNCH_STATUS_FAILED, "launch_error": str(e)[:LAUNCH_ERROR_MAX_LENGTH]},
-			update_modified=False,
-		)
-		frappe.db.commit()
+		if not claim_lost and _has_claim_ownership(campaign, claim_time, for_update=True):
+			frappe.db.set_value(
+				"Marketing Campaign", campaign,
+				{"status": "Failed", "launch_status": LAUNCH_STATUS_FAILED, "launch_error": str(e)[:LAUNCH_ERROR_MAX_LENGTH]},
+				update_modified=False,
+			)
+			frappe.db.commit()
 	finally:
 		if not claim_lost and _has_claim_ownership(campaign, claim_time):
 			# Interrupted (e.g. job timeout): drop half-written work, then record the failure.
@@ -606,9 +635,11 @@ def _check_plan(channels: list[str]) -> None:
 def _resolve_campaign(payload: dict) -> str:
 	"""Return an existing Marketing Campaign or create one for a nameless launch.
 
-	When `marketing_campaign` is omitted, derives a per-user payload dedupe key
-	and reuses an existing `Preparing`, just-created, or `Launched` campaign
-	with the same key so double-clicks do not create duplicate campaigns.
+	When `marketing_campaign` is omitted, derives a per-user payload dedupe key,
+	acquires a short token-owned Redis lock keyed by the dedupe key, and reuses
+	an existing `Preparing`, just-created, or `Launched` campaign with the same
+	key. Newly created campaigns are committed before releasing the lock so
+	concurrent callers see the committed row.
 
 	Args:
 		payload: Launch payload dictionary.
@@ -623,44 +654,61 @@ def _resolve_campaign(payload: dict) -> str:
 		return existing
 
 	cache_key = _nameless_launch_cache_key(payload)
-	cached_campaign = frappe.cache.get_value(cache_key)
-	if cached_campaign:
-		row = frappe.db.get_value(
-			"Marketing Campaign",
-			cached_campaign,
-			["name", "launch_status"],
-			as_dict=True,
+	lock_key = frappe.cache.make_key(f"{cache_key}:lock")
+	lock_token = secrets.token_hex(16)
+	deadline = time.monotonic() + LAUNCH_DEDUPE_LOCK_SECONDS
+	acquired = False
+	while time.monotonic() < deadline:
+		if frappe.cache.set(lock_key, lock_token, ex=LAUNCH_DEDUPE_LOCK_SECONDS, nx=True):
+			acquired = True
+			break
+		time.sleep(0.05)
+
+	if not acquired:
+		frappe.throw(_("A campaign launch with these details is already in progress. Please try again."))
+
+	try:
+		cached_campaign = frappe.cache.get_value(cache_key)
+		if cached_campaign:
+			row = frappe.db.get_value(
+				"Marketing Campaign",
+				cached_campaign,
+				["name", "launch_status"],
+				as_dict=True,
+			)
+			if row and (row.get("launch_status") or "") in (
+				"",
+				LAUNCH_STATUS_PREPARING,
+				LAUNCH_STATUS_LAUNCHED,
+			):
+				return row["name"]
+
+		from msuite_campaigns.campaign.doctype.marketing_campaign.marketing_campaign import (
+			make_unique_campaign_name,
 		)
-		if row and (row.get("launch_status") or "") in (
-			"",
-			LAUNCH_STATUS_PREPARING,
-			LAUNCH_STATUS_LAUNCHED,
-		):
-			return row["name"]
 
-	from msuite_campaigns.campaign.doctype.marketing_campaign.marketing_campaign import (
-		make_unique_campaign_name,
-	)
-
-	doc = frappe.new_doc("Marketing Campaign")
-	doc.campaign_name = make_unique_campaign_name(payload.get("campaign_name") or f"Campaign {frappe.utils.now()}")
-	start = payload.get("start_date") or frappe.utils.now_datetime()
-	if payload.get("start_date") and frappe.utils.get_datetime(payload["start_date"]) > frappe.utils.now_datetime():
-		doc.status = "Scheduled"
-	else:
-		doc.status = "In Progress"
-	doc.audience = payload.get("audience")
-	# Marketing Campaign requires start AND end, with end strictly after start.
-	# A launch with no explicit schedule starts now — the campaign is being
-	# fired, not planned — and gets a nominal window so the umbrella stays
-	# In Progress while its blasts drain. The marketer can shorten it afterwards.
-	doc.start_date = start
-	doc.end_date = payload.get("end_date") or frappe.utils.add_to_date(start, days=DEFAULT_WINDOW_DAYS)
-	# perm: authorised in _authorize
-	doc.flags.ignore_permissions = True
-	doc.insert()
-	frappe.cache.set_value(cache_key, doc.name, expires_in_sec=_launch_dedupe_ttl_seconds())
-	return doc.name
+		doc = frappe.new_doc("Marketing Campaign")
+		doc.campaign_name = make_unique_campaign_name(payload.get("campaign_name") or f"Campaign {frappe.utils.now()}")
+		start = payload.get("start_date") or frappe.utils.now_datetime()
+		if payload.get("start_date") and frappe.utils.get_datetime(payload["start_date"]) > frappe.utils.now_datetime():
+			doc.status = "Scheduled"
+		else:
+			doc.status = "In Progress"
+		doc.audience = payload.get("audience")
+		# Marketing Campaign requires start AND end, with end strictly after start.
+		# A launch with no explicit schedule starts now — the campaign is being
+		# fired, not planned — and gets a nominal window so the umbrella stays
+		# In Progress while its blasts drain. The marketer can shorten it afterwards.
+		doc.start_date = start
+		doc.end_date = payload.get("end_date") or frappe.utils.add_to_date(start, days=DEFAULT_WINDOW_DAYS)
+		# perm: authorised in _authorize
+		doc.flags.ignore_permissions = True
+		doc.insert()
+		frappe.db.commit()
+		frappe.cache.set_value(cache_key, doc.name, expires_in_sec=_launch_dedupe_ttl_seconds())
+		return doc.name
+	finally:
+		_release_dedupe_lock(lock_key, lock_token)
 
 
 def _link_blasts(campaign: str, results: dict) -> None:
@@ -751,6 +799,7 @@ def retry_campaign(campaign: str) -> dict:
 	frappe.db.commit()
 
 	out = {}
+	settled = False
 	try:
 		mc = frappe.get_doc("Marketing Campaign", campaign)
 
@@ -829,6 +878,7 @@ def retry_campaign(campaign: str) -> dict:
 				update_modified=False,
 			)
 		frappe.db.commit()
+		settled = True
 	except Exception as e:
 		frappe.db.rollback()
 		frappe.db.set_value(
@@ -842,7 +892,23 @@ def retry_campaign(campaign: str) -> dict:
 			update_modified=False,
 		)
 		frappe.db.commit()
+		settled = True
 		raise
+	finally:
+		if not settled:
+			frappe.db.rollback()
+			if frappe.db.get_value("Marketing Campaign", campaign, "launch_status") == LAUNCH_STATUS_PREPARING:
+				frappe.db.set_value(
+					"Marketing Campaign",
+					campaign,
+					{
+						"launch_error": "Retry interrupted unexpectedly",
+						"launch_status": LAUNCH_STATUS_FAILED,
+						"status": "Failed",
+					},
+					update_modified=False,
+				)
+				frappe.db.commit()
 
 	return {"campaign": campaign, "channels": out}
 

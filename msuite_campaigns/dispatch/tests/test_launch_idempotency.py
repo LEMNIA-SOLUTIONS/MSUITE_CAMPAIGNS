@@ -465,3 +465,167 @@ class TestLaunchIdempotency(IntegrationTestCase):
 			frappe.utils.get_datetime(row.modified),
 			frappe.utils.get_datetime(newer_time),
 		)
+
+	def test_release_dedupe_lock_only_deletes_matching_token(self):
+		"""_release_dedupe_lock deletes the Redis lock only when the token matches."""
+		lock_key = frappe.cache.make_key(f"test_dedupe_lock:{frappe.generate_hash(length=8)}")
+		frappe.cache.set(lock_key, "owner-token", ex=30, nx=True)
+		hub._release_dedupe_lock(lock_key, "wrong-token")
+		self.assertEqual(frappe.cache.get(lock_key), b"owner-token")
+		hub._release_dedupe_lock(lock_key, "owner-token")
+		self.assertIsNone(frappe.cache.get(lock_key))
+
+	def test_nameless_launch_concurrent_threads_create_one_campaign(self):
+		"""Two concurrent threads resolving the same nameless payload create one campaign."""
+		import threading
+
+		user = self._create_real_user("concurrent")
+		frappe.db.commit()
+		unique_tpl = f"TPL-CONC-{frappe.generate_hash(length=8)}"
+		payload = self._nameless_payload(template=unique_tpl)
+		site = frappe.local.site
+		barrier = threading.Barrier(2, timeout=10)
+		results = []
+		errors = []
+		lock = threading.Lock()
+
+		def worker():
+			frappe.init(site=site)
+			frappe.connect()
+			try:
+				frappe.set_user(user)
+				barrier.wait()
+				name = hub._resolve_campaign(payload)
+				with lock:
+					results.append(name)
+			except BaseException as exc:
+				with lock:
+					errors.append(exc)
+			finally:
+				frappe.destroy()
+
+		t1 = threading.Thread(target=worker)
+		t2 = threading.Thread(target=worker)
+		t1.start()
+		t2.start()
+		t1.join(timeout=15)
+		t2.join(timeout=15)
+
+		self.assertEqual(errors, [])
+		self.assertEqual(len(results), 2)
+		self.assertEqual(results[0], results[1])
+
+	def test_nameless_launch_different_risk_policy_creates_two_campaigns(self):
+		"""Two nameless launches differing only in risk_policy create two campaigns."""
+		user = self._create_real_user("risk-policy")
+		frappe.set_user(user)
+		unique_tpl = f"TPL-RISK-{frappe.generate_hash(length=8)}"
+		payload_a = json.dumps(
+			self._nameless_payload(template=unique_tpl, risk_policy={"block_high_risk": True})
+		)
+		payload_b = json.dumps(
+			self._nameless_payload(template=unique_tpl, risk_policy={"block_high_risk": False})
+		)
+		before_count = frappe.db.count("Marketing Campaign")
+
+		with ExitStack() as stack:
+			self._mock_hub_deps(stack)
+			mock_enqueue = stack.enter_context(patch("frappe.enqueue"))
+			first = campaign_api.launch(payload_a)
+			second = campaign_api.launch(payload_b)
+
+		after_count = frappe.db.count("Marketing Campaign")
+		self.assertEqual(after_count - before_count, 2)
+		self.assertEqual(first["status"], "queued")
+		self.assertEqual(second["status"], "queued")
+		self.assertNotEqual(first["campaign"], second["campaign"])
+		self.assertEqual(mock_enqueue.call_count, 2)
+
+	def test_retry_campaign_finally_guard_marks_failed_on_base_exception(self):
+		"""If retry_campaign is interrupted by a BaseException, finally marks it Failed."""
+		frappe.db.set_value(
+			"Marketing Campaign",
+			self.campaign,
+			{"launch_status": "Failed", "launch_error": "prior error"},
+		)
+		with (
+			patch("frappe.get_doc", side_effect=KeyboardInterrupt("simulated timeout")),
+			patch("frappe.db.commit"),
+			patch("frappe.db.rollback"),
+		):
+			with self.assertRaises(KeyboardInterrupt):
+				hub.retry_campaign(self.campaign)
+
+		row = frappe.db.get_value(
+			"Marketing Campaign",
+			self.campaign,
+			["launch_status", "status"],
+			as_dict=True,
+		)
+		self.assertEqual(row.launch_status, "Failed")
+		self.assertEqual(row.status, "Failed")
+
+	def test_launch_async_rechecks_ownership_with_for_update_before_final_write(self):
+		"""launch_async re-checks ownership with for_update=True before writing final status."""
+		payload = self._payload()
+		with ExitStack() as stack:
+			self._mock_hub_deps(stack)
+			prepared = hub.prepare(payload)
+
+		old_claim_time = prepared.get("claim_time")
+		newer_time = frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=10)
+		ownership_calls = []
+		real_has_claim_ownership = hub._has_claim_ownership
+
+		def spy_ownership(campaign, claim_time=None, for_update=False):
+			ownership_calls.append((campaign, claim_time, for_update))
+			return real_has_claim_ownership(campaign, claim_time, for_update=for_update)
+
+		def simulate_takeover(*args, **kwargs):
+			frappe.db.sql(
+				"UPDATE `tabMarketing Campaign` SET modified = %s, launch_status = 'Preparing' WHERE name = %s",
+				(newer_time, self.campaign),
+			)
+
+		with (
+			patch.object(hub, "available_channels", return_value=["whatsapp"]),
+			patch.object(
+				hub,
+				"_load_audience",
+				return_value=frappe._dict(
+					{"name": self.audience, "validate_members": MagicMock(), "reload": MagicMock()}
+				),
+			),
+			patch.object(
+				hub,
+				"_launch_one",
+				return_value={"name": "BLAST-1", "queued": 1, "dropped": 0, "status": "Queued"},
+			),
+			patch.object(hub, "_link_blasts", side_effect=simulate_takeover),
+			patch.object(hub, "_has_claim_ownership", side_effect=spy_ownership),
+			patch("frappe.db.commit"),
+			patch("frappe.db.rollback"),
+		):
+			hub.launch_async(payload, self.campaign, claim_time=old_claim_time)
+
+		self.assertTrue(any(for_update for _, _, for_update in ownership_calls))
+		row = frappe.db.get_value(
+			"Marketing Campaign",
+			self.campaign,
+			["launch_status", "modified"],
+			as_dict=True,
+		)
+		self.assertEqual(row.launch_status, "Preparing")
+		self.assertEqual(
+			frappe.utils.get_datetime(row.modified),
+			frappe.utils.get_datetime(newer_time),
+		)
+
+	def test_release_dedupe_lock_only_deletes_matching_token(self):
+		"""_release_dedupe_lock deletes the Redis lock only when the token matches."""
+		lock_key = frappe.cache.make_key(f"test_dedupe_lock:{frappe.generate_hash(length=8)}")
+		frappe.cache.set(lock_key, "owner-token", ex=30, nx=True)
+		hub._release_dedupe_lock(lock_key, "wrong-token")
+		self.assertEqual(frappe.cache.get(lock_key), b"owner-token")
+		hub._release_dedupe_lock(lock_key, "owner-token")
+		self.assertIsNone(frappe.cache.get(lock_key))
