@@ -10,6 +10,7 @@
   "status",
   "column_break_main",
   "campaign",
+  "reference_doctype",
   "recipient_source",
   "recipient_list",
   "section_schedule",
@@ -23,6 +24,8 @@
   "description",
   "section_channels",
   "channels",
+  "section_template_variables",
+  "template_variable_map",
   "section_products",
   "products",
   "section_legacy",
@@ -46,6 +49,7 @@
    "in_standard_filter": 1,
    "label": "Status",
    "options": "Draft\nScheduled\nQueued\nIn Progress\nPaused\nCompleted\nPartially Failed\nFailed\nCancelled",
+   "read_only": 1,
    "reqd": 1
   },
   {
@@ -57,6 +61,13 @@
    "fieldtype": "Link",
    "label": "Marketing Campaign",
    "options": "Marketing Campaign"
+  },
+  {
+   "description": "DocType the recipients come from. Its fields can be used in Template Variables.",
+   "fieldname": "reference_doctype",
+   "fieldtype": "Link",
+   "label": "Reference Doctype",
+   "options": "DocType"
   },
   {
    "default": "Recipient List",
@@ -137,6 +148,19 @@
    "reqd": 1
   },
   {
+   "depends_on": "reference_doctype",
+   "fieldname": "section_template_variables",
+   "fieldtype": "Section Break",
+   "label": "Template Variables"
+  },
+  {
+   "description": "Map each template placeholder to a field of the Reference Doctype. Saved into every channel's template variables.",
+   "fieldname": "template_variable_map",
+   "fieldtype": "Table",
+   "label": "Template Variables",
+   "options": "Broadcast Template Variable"
+  },
+  {
    "fieldname": "section_products",
    "fieldtype": "Section Break",
    "label": "Products"
@@ -172,7 +196,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-20 00:00:00.000000",
+ "modified": "2026-12-04 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Broadcast",
  "name": "Broadcast",

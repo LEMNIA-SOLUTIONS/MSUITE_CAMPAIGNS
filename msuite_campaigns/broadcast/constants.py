@@ -145,6 +145,8 @@ WRITABLE_BROADCAST_FIELDS: tuple[str, ...] = (
 	"title",
 	"description",
 	"campaign",
+	"reference_doctype",
+	"template_variable_map",
 	"recipient_source",
 	"recipient_list",
 	"scheduled_time",
