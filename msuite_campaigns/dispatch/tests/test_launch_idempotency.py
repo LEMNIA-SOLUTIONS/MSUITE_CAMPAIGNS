@@ -271,3 +271,197 @@ class TestLaunchIdempotency(IntegrationTestCase):
 		self.assertFalse(
 			frappe.db.get_value("Marketing Campaign", self.campaign, "launch_status")
 		)
+
+	def _create_real_user(self, suffix: str) -> str:
+		email = f"h9-test-{suffix}-{frappe.generate_hash(length=6)}@example.com"
+		if not frappe.db.exists("User", email):
+			u = frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": email,
+					"first_name": "H9",
+					"last_name": suffix,
+					"send_welcome_email": 0,
+				}
+			).insert(ignore_permissions=True)
+			u.add_roles("Campaign User")
+		return email
+
+	def _nameless_payload(self, template: str = "T-UNIQ", **overrides) -> dict:
+		data = {
+			"audience": self.audience,
+			"channels": {"whatsapp": {"template": template}},
+		}
+		data.update(overrides)
+		return data
+
+	def test_nameless_launch_dedupes_identical_payloads(self):
+		"""Two quick launch calls with identical nameless payload create one campaign."""
+		user = self._create_real_user("dedupe")
+		frappe.set_user(user)
+		unique_tpl = f"TPL-{frappe.generate_hash(length=8)}"
+		payload = json.dumps(self._nameless_payload(template=unique_tpl))
+		before_count = frappe.db.count("Marketing Campaign")
+
+		with ExitStack() as stack:
+			self._mock_hub_deps(stack)
+			mock_enqueue = stack.enter_context(patch("frappe.enqueue"))
+			first = campaign_api.launch(payload)
+			second = campaign_api.launch(payload)
+
+		after_count = frappe.db.count("Marketing Campaign")
+		self.assertEqual(after_count - before_count, 1)
+		self.assertEqual(first["status"], "queued")
+		self.assertEqual(second["status"], "already_running")
+		self.assertEqual(second["campaign"], first["campaign"])
+		mock_enqueue.assert_called_once()
+
+	def test_nameless_launch_different_payloads_create_two_campaigns(self):
+		"""Two nameless launch calls with different payloads create two distinct campaigns."""
+		user = self._create_real_user("diff")
+		frappe.set_user(user)
+		tpl_a = f"TPL-A-{frappe.generate_hash(length=8)}"
+		tpl_b = f"TPL-B-{frappe.generate_hash(length=8)}"
+		payload_a = json.dumps(self._nameless_payload(template=tpl_a))
+		payload_b = json.dumps(self._nameless_payload(template=tpl_b))
+		before_count = frappe.db.count("Marketing Campaign")
+
+		with ExitStack() as stack:
+			self._mock_hub_deps(stack)
+			mock_enqueue = stack.enter_context(patch("frappe.enqueue"))
+			first = campaign_api.launch(payload_a)
+			second = campaign_api.launch(payload_b)
+
+		after_count = frappe.db.count("Marketing Campaign")
+		self.assertEqual(after_count - before_count, 2)
+		self.assertEqual(first["status"], "queued")
+		self.assertEqual(second["status"], "queued")
+		self.assertNotEqual(first["campaign"], second["campaign"])
+		self.assertEqual(mock_enqueue.call_count, 2)
+
+	def test_nameless_launch_dedupes_per_user(self):
+		"""Identical nameless payloads from two different users create two campaigns."""
+		user_a = self._create_real_user("user-a")
+		user_b = self._create_real_user("user-b")
+		unique_tpl = f"TPL-USR-{frappe.generate_hash(length=8)}"
+		payload = json.dumps(self._nameless_payload(template=unique_tpl))
+		before_count = frappe.db.count("Marketing Campaign")
+
+		with ExitStack() as stack:
+			self._mock_hub_deps(stack)
+			mock_enqueue = stack.enter_context(patch("frappe.enqueue"))
+			frappe.set_user(user_a)
+			first = campaign_api.launch(payload)
+			frappe.set_user(user_b)
+			second = campaign_api.launch(payload)
+
+		after_count = frappe.db.count("Marketing Campaign")
+		self.assertEqual(after_count - before_count, 2)
+		self.assertNotEqual(first["campaign"], second["campaign"])
+		self.assertEqual(mock_enqueue.call_count, 2)
+
+	def test_retry_campaign_during_preparing_returns_already_running(self):
+		"""retry_campaign while Preparing returns already_running and touches no blasts."""
+		frappe.db.set_value(
+			"Marketing Campaign",
+			self.campaign,
+			{"launch_status": "Preparing", "whatsapp_blast": "BWA-FAKE-PREP"},
+		)
+		with (
+			patch("msuite_campaigns.dispatch.materializer.channel_adapter") as mock_adapter,
+			patch("frappe.get_doc") as mock_get_doc,
+			patch("frappe.db.commit"),
+		):
+			res = hub.retry_campaign(self.campaign)
+
+		self.assertEqual(res.get("status"), "already_running")
+		mock_adapter.assert_not_called()
+		mock_get_doc.assert_not_called()
+
+	def test_retry_campaign_after_failed_claims_runs_once_and_ends_launched(self):
+		"""retry_campaign after Failed claims the slot, runs once, and settles to Launched."""
+		frappe.db.set_value(
+			"Marketing Campaign",
+			self.campaign,
+			{"launch_status": "Failed", "launch_error": "transient error"},
+		)
+		mc_doc = frappe.get_doc("Marketing Campaign", self.campaign)
+		mc_doc.whatsapp_blast = "BWA-FAKE-RETRY"
+		blast_doc = frappe._dict(
+			{
+				"doctype": "Bulk WhatsApp Message",
+				"name": "BWA-FAKE-RETRY",
+				"docstatus": 1,
+				"delivery_engine": "Standard",
+				"status": "Failed",
+				"retry_failed": MagicMock(),
+			}
+		)
+
+		def fake_exists(doctype, name=None):
+			if doctype == "DocType":
+				return True
+			if doctype == "Marketing Campaign" and name == self.campaign:
+				return True
+			if doctype == "Bulk WhatsApp Message" and name == "BWA-FAKE-RETRY":
+				return True
+			return False
+
+		def fake_get_doc(doctype, name=None):
+			if doctype == "Marketing Campaign":
+				return mc_doc
+			if doctype == "Bulk WhatsApp Message":
+				return blast_doc
+			raise AssertionError(f"Unexpected get_doc({doctype}, {name})")
+
+		with (
+			patch("frappe.db.exists", side_effect=fake_exists),
+			patch("frappe.get_doc", side_effect=fake_get_doc),
+			patch("frappe.db.commit"),
+		):
+			first = hub.retry_campaign(self.campaign)
+			second = hub.retry_campaign(self.campaign)
+
+		self.assertEqual(first["channels"]["whatsapp"]["outcome"], "retried")
+		blast_doc.retry_failed.assert_called_once()
+		self.assertEqual(
+			frappe.db.get_value("Marketing Campaign", self.campaign, "launch_status"),
+			"Launched",
+		)
+		self.assertEqual(second.get("status"), "already_running")
+
+	def test_launch_async_exits_without_adapter_when_claim_taken_over(self):
+		"""A worker whose Preparing claim was taken over by a newer claimant exits and writes nothing."""
+		payload = self._payload()
+		with ExitStack() as stack:
+			self._mock_hub_deps(stack)
+			prepared = hub.prepare(payload)
+
+		old_claim_time = prepared.get("claim_time")
+		# Simulate stale-window takeover by a newer claimant updating modified
+		newer_time = frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=10)
+		frappe.db.sql(
+			"UPDATE `tabMarketing Campaign` SET modified = %s, launch_status = 'Preparing' WHERE name = %s",
+			(newer_time, self.campaign),
+		)
+
+		with (
+			patch.object(hub, "available_channels", return_value=["whatsapp"]),
+			patch.object(hub, "_launch_one") as mock_launch_one,
+			patch("frappe.db.commit"),
+			patch("frappe.db.rollback"),
+		):
+			hub.launch_async(payload, self.campaign, claim_time=old_claim_time)
+
+		mock_launch_one.assert_not_called()
+		row = frappe.db.get_value(
+			"Marketing Campaign",
+			self.campaign,
+			["launch_status", "modified"],
+			as_dict=True,
+		)
+		self.assertEqual(row.launch_status, "Preparing")
+		self.assertEqual(
+			frappe.utils.get_datetime(row.modified),
+			frappe.utils.get_datetime(newer_time),
+		)

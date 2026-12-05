@@ -48,7 +48,9 @@ class TestRetryCampaignAwsGate(IntegrationTestCase):
 		)
 
 	def _run_retry(self):
-		with patch("frappe.db.exists", return_value=True), patch(
+		with patch("frappe.db.exists", return_value=True), patch.object(
+			hub, "_claim_launch", return_value=True
+		), patch(
 			"frappe.get_doc",
 			side_effect=lambda doctype, name=None: self.mc if doctype == "Marketing Campaign" else self.blast,
 		), patch("frappe.db.set_value"), patch("frappe.db.commit"), patch("frappe.log_error"):
@@ -130,7 +132,9 @@ class TestRetryCampaignAwsGate(IntegrationTestCase):
 		def fake_set_value(doctype, name, values, update_modified=None):
 			set_value_calls.append((doctype, name, values))
 
-		with patch("frappe.db.exists", return_value=True), patch(
+		with patch("frappe.db.exists", return_value=True), patch.object(
+			hub, "_claim_launch", return_value=True
+		), patch(
 			"frappe.get_doc", side_effect=get_doc_mock
 		), patch("frappe.db.set_value", side_effect=fake_set_value), patch(
 			"frappe.db.commit"

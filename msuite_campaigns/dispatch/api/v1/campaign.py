@@ -89,6 +89,7 @@ def launch(payload: str = "") -> dict:
 		enqueue_after_commit=True,
 		payload=parsed,
 		campaign=campaign,
+		claim_time=result.get("claim_time"),
 	)
 
 	return {

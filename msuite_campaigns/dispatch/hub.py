@@ -21,6 +21,9 @@ this file.
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 import frappe
 from frappe import _
 
@@ -37,6 +40,9 @@ DEFAULT_WINDOW_DAYS = 30
 # claim may be reclaimed. Overridable via site_config `msuite_launch_claim_stale_seconds`.
 LAUNCH_CLAIM_STALE_SECONDS = 900
 LAUNCH_CLAIM_STALE_CONFIG_KEY = "msuite_launch_claim_stale_seconds"
+LAUNCH_DEDUPE_CACHE_PREFIX = "dispatch_launch_dedupe:"
+LAUNCH_DEDUPE_TTL_SECONDS = 300
+LAUNCH_DEDUPE_TTL_CONFIG_KEY = "msuite_launch_dedupe_ttl_seconds"
 LAUNCH_ERROR_MAX_LENGTH = 500
 
 LAUNCH_STATUS_PREPARING = "Preparing"
@@ -114,6 +120,81 @@ def _launch_claim_stale_seconds() -> int:
 	return value if value >= 0 else LAUNCH_CLAIM_STALE_SECONDS
 
 
+def _launch_dedupe_ttl_seconds() -> int:
+	"""Return the TTL in seconds for nameless launch deduplication keys.
+
+	Reads `msuite_launch_dedupe_ttl_seconds` from `frappe.conf` and falls back
+	to `LAUNCH_DEDUPE_TTL_SECONDS` when unset, non-numeric, or non-positive.
+
+	Returns:
+		int: Positive TTL in seconds.
+	"""
+	raw = frappe.conf.get(LAUNCH_DEDUPE_TTL_CONFIG_KEY)
+	if raw is None:
+		return LAUNCH_DEDUPE_TTL_SECONDS
+	try:
+		value = int(raw)
+	except (TypeError, ValueError):
+		return LAUNCH_DEDUPE_TTL_SECONDS
+	return value if value > 0 else LAUNCH_DEDUPE_TTL_SECONDS
+
+
+def _nameless_launch_cache_key(payload: dict) -> str:
+	"""Derive a deterministic cache key for a launch without `marketing_campaign`.
+
+	Hashes the current user together with audience, campaign_name, schedule
+	(`start_date`, `end_date`), and channel/template configuration.
+
+	Args:
+		payload: Launch payload dictionary.
+
+	Returns:
+		str: Cache key prefixed with `LAUNCH_DEDUPE_CACHE_PREFIX`.
+	"""
+	key_parts = {
+		"user": frappe.session.user or "",
+		"audience": payload.get("audience") or "",
+		"campaign_name": payload.get("campaign_name") or "",
+		"start_date": str(payload.get("start_date") or ""),
+		"end_date": str(payload.get("end_date") or ""),
+		"channels": payload.get("channels") or {},
+	}
+	digest = hashlib.sha256(
+		json.dumps(key_parts, sort_keys=True, default=str).encode("utf-8")
+	).hexdigest()
+	return f"{LAUNCH_DEDUPE_CACHE_PREFIX}{digest}"
+
+
+def _has_claim_ownership(campaign: str, claim_time: str | None = None) -> bool:
+	"""Check whether this worker still owns the active `Preparing` claim.
+
+	Re-reads `launch_status` and `modified` from `Marketing Campaign`. Returns
+	`False` if the row is missing, no longer `Preparing`, or its `modified`
+	timestamp changed due to a stale-window takeover by a newer claimant.
+
+	Args:
+		campaign: Marketing Campaign document name.
+		claim_time: Optional `modified` timestamp captured when the claim was acquired.
+
+	Returns:
+		bool: `True` if this caller still owns the `Preparing` claim.
+	"""
+	row = frappe.db.get_value(
+		"Marketing Campaign",
+		campaign,
+		["launch_status", "modified"],
+		as_dict=True,
+	)
+	if not row or row.get("launch_status") != LAUNCH_STATUS_PREPARING:
+		return False
+	if claim_time is not None:
+		current_modified = frappe.utils.get_datetime(row.get("modified"))
+		expected_modified = frappe.utils.get_datetime(claim_time)
+		if current_modified != expected_modified:
+			return False
+	return True
+
+
 def _claim_launch(campaign: str) -> bool:
 	"""Atomically claim the launch slot for a Marketing Campaign.
 
@@ -181,7 +262,7 @@ def prepare(payload: dict) -> dict:
 			and `risk_policy`.
 
 	Returns:
-		dict: `{"campaign": str, "audience": str | None, "channels": list[str], "already_running": bool}`.
+		dict: `{"campaign": str, "audience": str | None, "channels": list[str], "already_running": bool, "claim_time": str | None}`.
 
 	Side effects:
 		May insert a Marketing Campaign and row-locks/updates `launch_status`
@@ -194,12 +275,18 @@ def prepare(payload: dict) -> dict:
 	_validate_channel_configs(channels, payload)
 	campaign = _resolve_campaign(payload)
 
-	already_running = not _claim_launch(campaign)
+	claimed = _claim_launch(campaign)
+	claim_time = (
+		str(frappe.db.get_value("Marketing Campaign", campaign, "modified"))
+		if claimed
+		else None
+	)
 	return {
 		"campaign": campaign,
 		"audience": payload.get("audience"),
 		"channels": channels,
-		"already_running": already_running,
+		"already_running": not claimed,
+		"claim_time": claim_time,
 	}
 
 
@@ -303,23 +390,32 @@ def launch(payload: dict) -> dict:
 		raise
 
 
-def launch_async(payload: dict, campaign: str) -> None:
+def launch_async(payload: dict, campaign: str, claim_time: str | None = None) -> None:
 	"""Background-job entry point: materialise + submit all channels.
 
 	Called by `frappe.enqueue` from the API layer. The campaign already
-	exists and holds a `Preparing` claim (created by `prepare`). Ensures
+	exists and holds a `Preparing` claim (created by `prepare`). Before
+	fanning out, verifies that the `Preparing` claim (and `claim_time`, when
+	provided) has not been taken over by a newer claimant. Ensures
 	`launch_status` is settled to `Launched`, `Partially Failed`, or `Failed`
 	even on unexpected failure so the campaign is never left locked.
 
 	Args:
 		payload: Launch payload dictionary.
 		campaign: Marketing Campaign document name.
+		claim_time: Optional `modified` timestamp from `prepare` used to detect
+			stale-window claim takeovers.
 
 	Side effects:
 		Materializes/submits channel blasts, updates Marketing Campaign status,
 		and commits or rolls back the database transaction.
 	"""
+	claim_lost = False
 	try:
+		if not _has_claim_ownership(campaign, claim_time):
+			claim_lost = True
+			return
+
 		channels = _requested_channels(payload)
 		audience = _load_audience(payload)
 
@@ -372,7 +468,7 @@ def launch_async(payload: dict, campaign: str) -> None:
 		)
 		frappe.db.commit()
 	finally:
-		if frappe.db.get_value("Marketing Campaign", campaign, "launch_status") == LAUNCH_STATUS_PREPARING:
+		if not claim_lost and _has_claim_ownership(campaign, claim_time):
 			# Interrupted (e.g. job timeout): drop half-written work, then record the failure.
 			frappe.db.rollback()
 			frappe.db.set_value(
@@ -508,11 +604,39 @@ def _check_plan(channels: list[str]) -> None:
 
 
 def _resolve_campaign(payload: dict) -> str:
+	"""Return an existing Marketing Campaign or create one for a nameless launch.
+
+	When `marketing_campaign` is omitted, derives a per-user payload dedupe key
+	and reuses an existing `Preparing`, just-created, or `Launched` campaign
+	with the same key so double-clicks do not create duplicate campaigns.
+
+	Args:
+		payload: Launch payload dictionary.
+
+	Returns:
+		str: Resolved Marketing Campaign document name.
+	"""
 	existing = payload.get("marketing_campaign")
 	if existing:
 		if not frappe.db.exists("Marketing Campaign", existing):
 			frappe.throw(_("Marketing Campaign {0} not found.").format(existing))
 		return existing
+
+	cache_key = _nameless_launch_cache_key(payload)
+	cached_campaign = frappe.cache.get_value(cache_key)
+	if cached_campaign:
+		row = frappe.db.get_value(
+			"Marketing Campaign",
+			cached_campaign,
+			["name", "launch_status"],
+			as_dict=True,
+		)
+		if row and (row.get("launch_status") or "") in (
+			"",
+			LAUNCH_STATUS_PREPARING,
+			LAUNCH_STATUS_LAUNCHED,
+		):
+			return row["name"]
 
 	from msuite_campaigns.campaign.doctype.marketing_campaign.marketing_campaign import (
 		make_unique_campaign_name,
@@ -535,6 +659,7 @@ def _resolve_campaign(payload: dict) -> str:
 	# perm: authorised in _authorize
 	doc.flags.ignore_permissions = True
 	doc.insert()
+	frappe.cache.set_value(cache_key, doc.name, expires_in_sec=_launch_dedupe_ttl_seconds())
 	return doc.name
 
 
@@ -599,96 +724,125 @@ def fan_out(campaign: str, action: str) -> dict:
 
 
 def retry_campaign(campaign: str) -> dict:
-	"""Recover and re-trigger a failed or partially failed campaign and all child blasts."""
+	"""Recover and re-trigger a failed or partially failed campaign and all child blasts.
+
+	Acquires `_claim_launch(campaign)` first so concurrent retries or retries
+	during an active `Preparing` launch return `{"campaign": campaign, "status": "already_running"}`
+	without touching any blasts. Settles `launch_status` when finished.
+
+	Args:
+		campaign: Marketing Campaign document name.
+
+	Returns:
+		dict: `{"campaign": str, "channels": dict}` or `{"campaign": str, "status": "already_running"}`.
+	"""
 	if not frappe.db.exists("Marketing Campaign", campaign):
 		frappe.throw(_("Marketing Campaign {0} not found.").format(campaign))
 
-	mc = frappe.get_doc("Marketing Campaign", campaign)
-	out = {}
+	if not _claim_launch(campaign):
+		return {"campaign": campaign, "status": "already_running"}
 
-	# Clear launch error upfront
 	frappe.db.set_value(
-		"Marketing Campaign", campaign,
-		{"launch_error": "", "launch_status": "Launched", "status": "In Progress"},
+		"Marketing Campaign",
+		campaign,
+		{"status": "In Progress"},
 		update_modified=False,
 	)
 	frappe.db.commit()
 
-	linked = [
-		("whatsapp", mc.whatsapp_blast, "Bulk WhatsApp Message"),
-		("email", mc.email_blast, "Bulk Email Message"),
-		("sms", mc.sms_blast, "Bulk SMS Message"),
-		("ai_call", mc.get("ai_call_blast"), materializer.CHANNEL_DOCTYPE["ai_call"]),
-	]
+	out = {}
+	try:
+		mc = frappe.get_doc("Marketing Campaign", campaign)
 
-	for ch_key, blast_name, doctype in linked:
-		if not blast_name or not frappe.db.exists("DocType", doctype) or not frappe.db.exists(doctype, blast_name):
-			continue
-		if ch_key in materializer.ADAPTER_BUILT:
-			# Never submitted, so the docstatus branches below do not apply: the adapter's
-			# run starts it if it is not already running and skips it otherwise.
+		linked = [
+			("whatsapp", mc.whatsapp_blast, "Bulk WhatsApp Message"),
+			("email", mc.email_blast, "Bulk Email Message"),
+			("sms", mc.sms_blast, "Bulk SMS Message"),
+			("ai_call", mc.get("ai_call_blast"), materializer.CHANNEL_DOCTYPE["ai_call"]),
+		]
+
+		for ch_key, blast_name, doctype in linked:
+			if not blast_name or not frappe.db.exists("DocType", doctype) or not frappe.db.exists(doctype, blast_name):
+				continue
+			if ch_key in materializer.ADAPTER_BUILT:
+				# Never submitted, so the docstatus branches below do not apply: the adapter's
+				# run starts it if it is not already running and skips it otherwise.
+				try:
+					res = materializer.channel_adapter(ch_key)["run"](blast_name)
+				except Exception as e:
+					frappe.log_error(title=f"Retry failed for {ch_key} ({blast_name})", message=frappe.get_traceback())
+					res = {"outcome": "failed", "message": str(e)[:300]}
+				out[ch_key] = {"outcome": res.get("outcome"), "error": res.get("message") if res.get("outcome") == "failed" else None,
+							   "status": frappe.db.get_value(doctype, blast_name, "status")}
+				continue
 			try:
-				res = materializer.channel_adapter(ch_key)["run"](blast_name)
+				doc = frappe.get_doc(doctype, blast_name)
+				if doc.docstatus == 0:
+					doc.flags.ignore_permissions = True
+					doc.submit()
+					out[ch_key] = {"outcome": "fired", "status": doc.status}
+				elif doc.docstatus == 1:
+					if doc.get("delivery_engine") == "AWS":
+						# "Queued" is this engine's PERMANENT resting status, even on
+						# total success (aws_pipeline/rollup.py: AWS-routed sends
+						# never write per-recipient status back). Treating it, or
+						# "Failed"/"Partially Failed"/"Draft", as retry-eligible means
+						# export_and_enqueue(doc) with no `rows` re-derives the FULL
+						# sendable set every time and resends to 100% of the original
+						# recipients on every retry click. Only a genuine, durably
+						# recorded dispatch failure is safe to retry.
+						if doc.get("status") != "AWS Dispatch Failed":
+							out[ch_key] = {"outcome": "skipped", "status": doc.status}
+							continue
+						from msuite_campaigns.aws_pipeline import dispatch as aws_dispatch
+						try:
+							aws_dispatch.export_and_enqueue(doc)
+						except Exception:
+							doc.db_set("status", "AWS Dispatch Failed", update_modified=False)
+							raise
+						doc.db_set("status", "Queued", update_modified=False)
+						out[ch_key] = {"outcome": "fired", "status": "Queued"}
+					elif hasattr(doc, "retry_failed"):
+						doc.retry_failed()
+						out[ch_key] = {"outcome": "retried", "status": doc.status}
+					elif hasattr(doc, "queue_messages"):
+						doc.db_set("status", "Queued", update_modified=False)
+						doc.queue_messages()
+						out[ch_key] = {"outcome": "fired", "status": "Queued"}
 			except Exception as e:
 				frappe.log_error(title=f"Retry failed for {ch_key} ({blast_name})", message=frappe.get_traceback())
-				res = {"outcome": "failed", "message": str(e)[:300]}
-			out[ch_key] = {"outcome": res.get("outcome"), "error": res.get("message") if res.get("outcome") == "failed" else None,
-						   "status": frappe.db.get_value(doctype, blast_name, "status")}
-			continue
-		try:
-			doc = frappe.get_doc(doctype, blast_name)
-			if doc.docstatus == 0:
-				doc.flags.ignore_permissions = True
-				doc.submit()
-				out[ch_key] = {"outcome": "fired", "status": doc.status}
-			elif doc.docstatus == 1:
-				if doc.get("delivery_engine") == "AWS":
-					# "Queued" is this engine's PERMANENT resting status, even on
-					# total success (aws_pipeline/rollup.py: AWS-routed sends
-					# never write per-recipient status back). Treating it, or
-					# "Failed"/"Partially Failed"/"Draft", as retry-eligible means
-					# export_and_enqueue(doc) with no `rows` re-derives the FULL
-					# sendable set every time and resends to 100% of the original
-					# recipients on every retry click. Only a genuine, durably
-					# recorded dispatch failure is safe to retry.
-					if doc.get("status") != "AWS Dispatch Failed":
-						out[ch_key] = {"outcome": "skipped", "status": doc.status}
-						continue
-					from msuite_campaigns.aws_pipeline import dispatch as aws_dispatch
-					try:
-						aws_dispatch.export_and_enqueue(doc)
-					except Exception:
-						doc.db_set("status", "AWS Dispatch Failed", update_modified=False)
-						raise
-					doc.db_set("status", "Queued", update_modified=False)
-					out[ch_key] = {"outcome": "fired", "status": "Queued"}
-				elif hasattr(doc, "retry_failed"):
-					doc.retry_failed()
-					out[ch_key] = {"outcome": "retried", "status": doc.status}
-				elif hasattr(doc, "queue_messages"):
-					doc.db_set("status", "Queued", update_modified=False)
-					doc.queue_messages()
-					out[ch_key] = {"outcome": "fired", "status": "Queued"}
-		except Exception as e:
-			frappe.log_error(title=f"Retry failed for {ch_key} ({blast_name})", message=frappe.get_traceback())
-			out[ch_key] = {"outcome": "failed", "error": str(e)[:300]}
+				out[ch_key] = {"outcome": "failed", "error": str(e)[:300]}
 
-	# Settle status based on results
-	has_errors = any(r.get("outcome") == "failed" for r in out.values())
-	if has_errors:
-		errors = [f"{ch}: {r.get('error')}" for ch, r in out.items() if r.get("error")]
+		# Settle status based on results
+		has_errors = any(r.get("outcome") == "failed" for r in out.values())
+		if has_errors:
+			errors = [f"{ch}: {r.get('error')}" for ch, r in out.items() if r.get("error")]
+			frappe.db.set_value(
+				"Marketing Campaign", campaign,
+				{"launch_error": "; ".join(errors)[:LAUNCH_ERROR_MAX_LENGTH], "launch_status": LAUNCH_STATUS_PARTIALLY_FAILED, "status": "Partially Failed"},
+				update_modified=False,
+			)
+		else:
+			frappe.db.set_value(
+				"Marketing Campaign", campaign,
+				{"launch_error": "", "launch_status": LAUNCH_STATUS_LAUNCHED, "status": "In Progress"},
+				update_modified=False,
+			)
+		frappe.db.commit()
+	except Exception as e:
+		frappe.db.rollback()
 		frappe.db.set_value(
-			"Marketing Campaign", campaign,
-			{"launch_error": "; ".join(errors)[:500], "launch_status": "Partially Failed", "status": "Partially Failed"},
+			"Marketing Campaign",
+			campaign,
+			{
+				"launch_error": str(e)[:LAUNCH_ERROR_MAX_LENGTH],
+				"launch_status": LAUNCH_STATUS_FAILED,
+				"status": "Failed",
+			},
 			update_modified=False,
 		)
-	else:
-		frappe.db.set_value(
-			"Marketing Campaign", campaign,
-			{"launch_error": "", "launch_status": "Launched", "status": "In Progress"},
-			update_modified=False,
-		)
-	frappe.db.commit()
+		frappe.db.commit()
+		raise
 
 	return {"campaign": campaign, "channels": out}
 
