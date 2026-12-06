@@ -540,17 +540,25 @@ class TestRecipientListApi(IntegrationTestCase):
 		"""preview_file, parse_file_rows, and import_contacts handle file parsing adapter calls."""
 		frappe.set_user(self.user_mgr)
 		rl = self._create_recipient_list("FileImportRL")
+		# require_file_read needs a real File the caller owns; adapters stay mocked.
+		upload = frappe.get_doc({
+			"doctype": "File",
+			"file_name": "recipient-import-test.csv",
+			"content": "Phone,Email\n9876543210,file@example.com\n",
+			"is_private": 1,
+		}).insert()
+		file_url = upload.file_url
 
 		with patch("msuite_campaigns.audience.validation_import_adapter.preview", return_value={"columns": ["Phone", "Email"]}):
-			prev = rl_api.preview_file("/files/mock.csv")
+			prev = rl_api.preview_file(file_url)
 			self.assertEqual(prev["columns"], ["Phone", "Email"])
 
 		mock_rows = [{"raw_phone": "9876543210", "raw_email": "file@example.com"}]
 		with patch("msuite_campaigns.audience.validation_import_adapter.rows_from_file", return_value=mock_rows):
-			parsed = rl_api.parse_file_rows("/files/mock.csv")
+			parsed = rl_api.parse_file_rows(file_url)
 			self.assertEqual(len(parsed), 1)
 
-			imp = rl_api.import_contacts(rl.name, "/files/mock.csv", validate_now=1)
+			imp = rl_api.import_contacts(rl.name, file_url, validate_now=1)
 			self.assertEqual(imp["added"], 1)
 
 		rl.reload()
