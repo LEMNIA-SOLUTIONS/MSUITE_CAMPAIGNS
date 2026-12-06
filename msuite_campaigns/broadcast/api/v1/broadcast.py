@@ -830,7 +830,7 @@ def save_broadcast(
 	return {"name": b_doc.name, "status": b_doc.status, "results": results}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def launch_broadcast(name: str, individual_rows: str = "[]") -> dict:
 	"""Launch a Broadcast via hub.launch or lifecycle.launch.
 
@@ -868,7 +868,7 @@ def launch_broadcast(name: str, individual_rows: str = "[]") -> dict:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pause_broadcast(name: str, channel: str = "") -> dict:
 	"""Pause running channel rows on a Broadcast.
 
@@ -893,7 +893,7 @@ def pause_broadcast(name: str, channel: str = "") -> dict:
 	return hub.pause(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def resume_broadcast(name: str, channel: str = "") -> dict:
 	"""Resume paused channel rows on a Broadcast.
 
@@ -944,7 +944,7 @@ def cancel_broadcast(name: str, channel: str = "") -> dict:
 	return hub.cancel(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_failed_broadcast(name: str, channel: str = "") -> dict:
 	"""Retry Failed or Partially Failed channel rows on a Broadcast.
 
@@ -1535,7 +1535,7 @@ AI_CALL_CONFIG_WHITELIST: tuple[str, ...] = (
 )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def launch_ai_call_broadcast(payload: str = "") -> dict:
 	"""Launch an AI calling broadcast for a recipient list via registered campaign adapter.
 

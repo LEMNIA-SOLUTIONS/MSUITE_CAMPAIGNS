@@ -28,42 +28,42 @@ def preview_campaign_run(campaign: str) -> dict:
 	return lifecycle.preview_campaign_run(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def run_campaign(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return lifecycle.run_campaign(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pause_campaign(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return lifecycle.pause_campaign(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def resume_campaign(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return lifecycle.resume_campaign(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_campaign(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return lifecycle.stop_campaign(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def complete_campaign(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return lifecycle.complete_campaign(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def archive_campaign(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)

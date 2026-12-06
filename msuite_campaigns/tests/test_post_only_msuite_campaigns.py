@@ -56,6 +56,25 @@ POST_ONLY_ENDPOINTS: tuple[str, ...] = (
 	"msuite_campaigns.campaign.api.v1.links.link_ad_campaign",
 	"msuite_campaigns.campaign.api.v1.links.unlink_ad_campaign",
 	"msuite_campaigns.dispatch.api.v1.campaign.launch",
+	# D3b: action endpoints missed by first sweep
+	"msuite_campaigns.broadcast.api.v1.broadcast.launch_broadcast",
+	"msuite_campaigns.broadcast.api.v1.broadcast.pause_broadcast",
+	"msuite_campaigns.broadcast.api.v1.broadcast.resume_broadcast",
+	"msuite_campaigns.broadcast.api.v1.broadcast.retry_failed_broadcast",
+	"msuite_campaigns.broadcast.api.v1.broadcast.launch_ai_call_broadcast",
+	"msuite_campaigns.campaign.api.runner.run_campaign",
+	"msuite_campaigns.campaign.api.runner.pause_campaign",
+	"msuite_campaigns.campaign.api.runner.resume_campaign",
+	"msuite_campaigns.campaign.api.runner.stop_campaign",
+	"msuite_campaigns.campaign.api.runner.complete_campaign",
+	"msuite_campaigns.campaign.api.runner.archive_campaign",
+	"msuite_campaigns.campaign.api.v1.composer.bulk_pause_campaigns",
+	"msuite_campaigns.campaign.api.v1.composer.bulk_resume_campaigns",
+	"msuite_campaigns.campaign.rollup.refresh_campaign_insights",
+	"msuite_campaigns.dispatch.api.v1.campaign.pause_all",
+	"msuite_campaigns.dispatch.api.v1.campaign.resume_all",
+	"msuite_campaigns.dispatch.api.v1.campaign.stop_all",
+	"msuite_campaigns.dispatch.api.v1.campaign.retry_all",
 )
 
 

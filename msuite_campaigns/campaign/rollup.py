@@ -25,7 +25,7 @@ def check_campaign_setup(campaign: str) -> dict:
 	return analytics.check_campaign_setup(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def refresh_campaign_insights(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "read", doc=campaign):
 		frappe.throw("Not permitted", frappe.PermissionError)

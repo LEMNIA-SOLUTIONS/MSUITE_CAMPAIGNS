@@ -50,7 +50,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - `import_csv_to_campaign` (`campaign/api/bulk_import.py`) requires `Social Post` create permission before creating the Social Post.
   - `dispatch.hub._authorize` (`dispatch/hub.py`) requires `Marketing Campaign` create permission when `marketing_campaign` is omitted.
   - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`.
-- **POST-only mutating endpoints**: All 47 mutating whitelisted endpoints require `POST` (`methods=["POST"]`), guarded by `msuite_campaigns/tests/test_post_only_msuite_campaigns.py`.
+- **POST-only mutating endpoints**: All 65 mutating/action whitelisted endpoints require `POST` (`methods=["POST"]`), guarded by `msuite_campaigns/tests/test_post_only_msuite_campaigns.py`.
 
 ### Recipient Lists and Broadcasts
 

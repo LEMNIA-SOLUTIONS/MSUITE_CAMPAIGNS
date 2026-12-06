@@ -1410,7 +1410,7 @@ def bulk_duplicate_campaigns(names: str, duplicate_children: int = 0) -> list[di
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_pause_campaigns(names: str) -> list[dict]:
 	# perm: delegated to runner.pause_campaign
 	import json
@@ -1428,7 +1428,7 @@ def bulk_pause_campaigns(names: str) -> list[dict]:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_resume_campaigns(names: str) -> list[dict]:
 	# perm: delegated to runner.resume_campaign
 	import json

@@ -113,28 +113,28 @@ def get_unified_progress(campaign: str) -> dict:
 	return hub.unified_progress(campaign)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pause_all(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return hub.fan_out(campaign, "pause")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def resume_all(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return hub.fan_out(campaign, "resume")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_all(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return hub.fan_out(campaign, "stop")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_all(campaign: str) -> dict:
 	if not frappe.has_permission("Marketing Campaign", "write", doc=campaign):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
