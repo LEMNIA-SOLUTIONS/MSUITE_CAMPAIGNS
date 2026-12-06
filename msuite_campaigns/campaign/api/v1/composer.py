@@ -801,6 +801,17 @@ def _check_duplicate_permissions(name: str, duplicate_children: int) -> None:
 		_check_child_permissions("Broadcast", broadcast_names, "read", check_create=True)
 
 
+def _check_ad_descendant_delete_permissions(ad_campaigns: list[str]) -> None:
+	"""Verify delete permission on the Ad Sets and Ads that an Ad Campaign delete removes."""
+	if not frappe.db.exists("DocType", "Ad Set"):
+		return
+	ad_sets = frappe.get_all("Ad Set", filters={"ad_campaign": ["in", ad_campaigns]}, pluck="name")
+	_check_child_permissions("Ad Set", ad_sets, "delete")
+	if ad_sets and frappe.db.exists("DocType", "Ad"):
+		ads = frappe.get_all("Ad", filters={"ad_set": ["in", ad_sets]}, pluck="name")
+		_check_child_permissions("Ad", ads, "delete")
+
+
 def _check_delete_permissions(name: str, cascade: int) -> None:
 	"""Verify delete permissions on the campaign and, when cascading, all child assets."""
 	frappe.has_permission("Marketing Campaign", "delete", doc=name, throw=True)
@@ -818,6 +829,9 @@ def _check_delete_permissions(name: str, cascade: int) -> None:
 		if frappe.db.exists("DocType", doctype):
 			names = frappe.get_all(doctype, filters={campaign_field: name}, pluck="name")
 			_check_child_permissions(doctype, names, "delete")
+			if doctype == "Ad Campaign" and names:
+				# AdCampaign.on_trash deletes its Ad Sets and Ads with ignore_permissions.
+				_check_ad_descendant_delete_permissions(names)
 
 
 @frappe.whitelist()

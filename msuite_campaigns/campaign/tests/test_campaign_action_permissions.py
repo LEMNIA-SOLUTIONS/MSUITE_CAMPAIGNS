@@ -306,6 +306,34 @@ class TestCampaignActionPermissions(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Marketing Campaign", mc_name))
 		self.assertTrue(frappe.db.exists("Ad Campaign", ac_name))
 
+	def test_delete_campaign_cascade_denied_when_ad_set_delete_missing(self):
+		"""Ad Campaign on_trash removes Ad Sets unchecked, so Ad Set delete is checked up front."""
+		mc_name = self._make_campaign("PermDelAdSet")
+		ac_name = self._make_ad_campaign(mc_name)
+
+		frappe.set_user(self.admin_user)
+		real_hp = frappe.has_permission
+		real_get_all = frappe.get_all
+
+		def fake_get_all(doctype, *args, **kwargs):
+			if doctype == "Ad Set":
+				return ["fake-ad-set"]
+			return real_get_all(doctype, *args, **kwargs)
+
+		with (
+			patch("frappe.get_all", side_effect=fake_get_all),
+			patch(
+				"frappe.has_permission",
+				side_effect=_deny_permission(real_hp, "Ad Set", "delete"),
+			),
+		):
+			with self.assertRaises(frappe.PermissionError):
+				delete_campaign(mc_name, cascade=1)
+
+		frappe.set_user("Administrator")
+		self.assertTrue(frappe.db.exists("Marketing Campaign", mc_name))
+		self.assertTrue(frappe.db.exists("Ad Campaign", ac_name))
+
 	def test_bulk_delete_campaigns_cascade_refuses_all_if_one_child_denied(self):
 		mc_clean = self._make_campaign("PermDelClean")
 		mc_bad = self._make_campaign("PermDelBad")
