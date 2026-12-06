@@ -1539,9 +1539,10 @@ AI_CALL_CONFIG_WHITELIST: tuple[str, ...] = (
 def launch_ai_call_broadcast(payload: str = "") -> dict:
 	"""Launch an AI calling broadcast for a recipient list via registered campaign adapter.
 
-	Validates write permission on Broadcast, parses payload, resolves the target
-	Recipient List, extracts reachable phone contacts, and routes to the registered
-	'ai_call' channel adapter to build and start the broadcast.
+	Validates write permission on Broadcast, AI Calling role access, read
+	permission on the target Recipient List, and write permission on the linked
+	Marketing Campaign (if provided), then routes to the registered 'ai_call'
+	channel adapter to build and start the broadcast.
 
 	Params:
 		payload: JSON string or dict containing:
@@ -1556,7 +1557,8 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 		dict: {"name": str} with the identifier of the created AI Calling Broadcast.
 
 	Exceptions:
-		frappe.PermissionError: If current user lacks write permission on Broadcast.
+		frappe.PermissionError: If current user lacks Broadcast write, AI Calling
+			role access, Recipient List read, or Marketing Campaign write permission.
 		frappe.ValidationError: If payload JSON is invalid, adapter is not registered,
 			or no reachable phone contacts exist in the recipient list.
 		frappe.DoesNotExistError: If target Recipient List does not exist.
@@ -1564,8 +1566,10 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 	Side effects:
 		Creates and starts an AI Calling Broadcast document via the channel adapter.
 	"""
-	# perm: enforce write permission on Broadcast
+	# perm: enforce write permission on Broadcast and AI Calling role access
 	frappe.has_permission("Broadcast", "write", throw=True)
+	if not _can_use_ai_calling():
+		frappe.throw(_("AI Calling permission is required."), frappe.PermissionError)
 
 	if isinstance(payload, str):
 		try:
@@ -1586,6 +1590,11 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 			_("Recipient List {0} not found.").format(rec_list_name),
 			frappe.DoesNotExistError,
 		)
+	frappe.has_permission("Recipient List", "read", doc=rec_list_name, throw=True)
+
+	campaign = data.get("campaign") or None
+	if campaign:
+		frappe.has_permission("Marketing Campaign", "write", doc=campaign, throw=True)
 
 	from msuite_campaigns.campaign.services import relationships
 
@@ -1622,8 +1631,6 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 			clean_config["start_date"] = str(getdate(scheduled_time))
 		except Exception:
 			clean_config["start_date"] = str(scheduled_time)
-
-	campaign = data.get("campaign") or None
 
 	build_res = adapter["build"](campaign, rec_list, members, clean_config)
 	broadcast_name = build_res.get("name") if isinstance(build_res, dict) else str(build_res)

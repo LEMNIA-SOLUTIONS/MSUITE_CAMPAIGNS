@@ -43,6 +43,13 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
 - **Limits**: budget is `0` to `MAX_CAMPAIGN_BUDGET` (500,000), validated in `marketing_campaign.py` and mirrored in `frontend/src/shared/constants/limits.js`. Name and UTM lengths are capped; UTM values are slugged with `slugify_utm` (lowercase, underscores).
 - **`get_campaign_activity(campaign)`** (`campaign/api/v1/composer.py`): latest `CAMPAIGN_ACTIVITY_LIMIT` (8) activity rows, including legacy `Campaign` references; returns `[]` for a campaign with no history.
 - **`check_campaign_name(name, exclude="")`** (`campaign/api/v1/composer.py`): returns `{"exists": bool}` for a campaign name using the same trimmed, case-insensitive rule as the save-time check (`campaign_name_exists`). `exclude` is the campaign id being renamed. Empty or blank names return `exists: false`. Needs read permission on Marketing Campaign. The Create campaign drawer calls it while the user types; `save_campaign` stays the final guard.
+- **Action Permission Checks**:
+  - `reschedule_event` (`campaign/api/v1/calendar.py`) requires `Event` write permission before modifying `Meeting` events.
+  - `launch_ai_call_broadcast` (`broadcast/api/v1/broadcast.py`) requires AI Calling role access (`_can_use_ai_calling()`), `Recipient List` read, and `Marketing Campaign` write (when a campaign is linked).
+  - `duplicate_campaign` / `bulk_duplicate_campaigns` and `delete_campaign` / `bulk_delete_campaigns` (`campaign/api/v1/composer.py`) check read/create or delete permissions on every target campaign and all linked children (`Social Post`, `Ad Campaign`, `Ad Set`, `Ad`, `Bulk WhatsApp Message`, `Email Campaign`, `Broadcast`) up front, refusing the whole request if any check fails.
+  - `import_csv_to_campaign` (`campaign/api/bulk_import.py`) requires `Social Post` create permission before creating the Social Post.
+  - `dispatch.hub._authorize` (`dispatch/hub.py`) requires `Marketing Campaign` create permission when `marketing_campaign` is omitted.
+  - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`.
 
 ### Recipient Lists and Broadcasts
 

@@ -60,6 +60,9 @@ def import_csv_to_campaign(
 	"""Read a CSV from `file_url`, create one Social Post under
 	`parent_campaign`, append one post per row.
 
+	Enforces Marketing Campaign write, Social Post create, and File read
+	permissions before creating any Social Post.
+
 	Args:
 	    parent_campaign:        Top-level Campaign name to link under.
 	    social_post_title:  Title for the new Social Post.
@@ -84,6 +87,7 @@ def import_csv_to_campaign(
 		frappe.throw(
 			_("No permission to modify campaign {0}").format(parent_campaign), frappe.PermissionError
 		)
+	frappe.has_permission("Social Post", "create", throw=True)
 
 	rows = list(_read_csv(file_url))
 	if not rows:
@@ -107,7 +111,7 @@ def import_csv_to_campaign(
 		chosen = _majority_post_type(overrides)
 		if chosen:
 			sc.post_type = chosen
-	sc.save(ignore_permissions=True)
+	sc.save()
 
 	# Apply per-row overrides AFTER save — caption / media / schedule.
 	_apply_row_overrides(sc.name, outcomes, overrides)
@@ -226,13 +230,13 @@ def _resolve_file_path(file_url: str) -> str:
 
 
 def _create_social_post(parent_campaign: str, title: str, shared_caption: str):
-	"""Build a blank Social Post linked to the parent Campaign."""
+	"""Build and insert a blank Social Post linked to the parent Campaign."""
 	sc = frappe.new_doc("Social Post")
 	sc.title = title
 	sc.campaign = parent_campaign
 	sc.status = CampaignStatus.DRAFT
 	sc.primary_caption = shared_caption or ""
-	sc.insert(ignore_permissions=True)
+	sc.insert()
 	return sc
 
 

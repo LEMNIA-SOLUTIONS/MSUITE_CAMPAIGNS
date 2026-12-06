@@ -67,6 +67,7 @@ def available_channels() -> list[str]:
 
 
 def _authorize(payload: dict, channels: list[str]) -> None:
+	"""Verify audience read, channel create, and Marketing Campaign write or create permissions."""
 	audience = payload.get("audience")
 	if not audience:
 		frappe.throw(_("An audience is required."))
@@ -80,6 +81,8 @@ def _authorize(payload: dict, channels: list[str]) -> None:
 	mc = payload.get("marketing_campaign")
 	if mc:
 		frappe.has_permission("Marketing Campaign", "write", doc=mc, throw=True)
+	else:
+		frappe.has_permission("Marketing Campaign", "create", throw=True)
 
 
 def preview(payload: dict) -> dict:

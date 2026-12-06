@@ -31,8 +31,11 @@ def _loads(raw, default):
 
 @frappe.whitelist()
 def list_audiences(search: str = "", limit: int = 100) -> list:
+	"""List legacy Audience records after verifying read permission."""
 	if not frappe.db.exists("DocType", DOCTYPE):
+		frappe.has_permission("Recipient List", "read", throw=True)
 		return []
+	frappe.has_permission(DOCTYPE, "read", throw=True)
 	filters = {}
 	if search:
 		filters["audience_name"] = ["like", f"%{search}%"]

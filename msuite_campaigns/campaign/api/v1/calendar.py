@@ -309,10 +309,11 @@ def reschedule_event(
 		}
 
 	if doctype == "Event":
+		frappe.has_permission("Event", "write", doc=source_name, throw=True)
 		event = frappe.get_doc("Event", source_name)
 		event.starts_on = start_date
 		event.ends_on = end_date
-		event.save(ignore_permissions=True)
+		event.save()
 		return {
 			"name": f"event-{event.name}",
 			"event_type": "Meeting",
