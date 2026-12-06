@@ -74,6 +74,7 @@ class TestRecipientListApi(IntegrationTestCase):
 		cls.user_sms = _user(SMS_USER)
 		cls.user_viewer = _user(VIEWER)
 		cls.user_none = _user(None)
+		frappe.db.commit()
 
 	def setUp(self):
 		super().setUp()
@@ -192,8 +193,8 @@ class TestRecipientListApi(IntegrationTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				rl_api.delete_recipient_list(rl.name)
 
-	def test_campaign_user_can_create_read_write_but_not_delete(self):
-		"""Campaign User can create/edit but cannot delete recipient lists."""
+	def test_campaign_user_is_read_only(self):
+		"""Campaign User can read recipient lists, but cannot create/edit/delete."""
 		rl = self._create_recipient_list("CampUserTest")
 		frappe.set_user(self.user_usr)
 
@@ -201,12 +202,12 @@ class TestRecipientListApi(IntegrationTestCase):
 		doc_dict = rl_api.get_recipient_list(rl.name)
 		self.assertEqual(doc_dict["name"], rl.name)
 
-		# Can edit
-		save_res = rl_api.save_recipient_list({
-			"name": rl.name,
-			"description": "Updated by Campaign User",
-		})
-		self.assertEqual(save_res["name"], rl.name)
+		# Cannot edit
+		with self.assertRaises(frappe.PermissionError):
+			rl_api.save_recipient_list({
+				"name": rl.name,
+				"description": "Updated by Campaign User",
+			})
 
 		# Cannot delete doc
 		with self.assertRaises(frappe.PermissionError):

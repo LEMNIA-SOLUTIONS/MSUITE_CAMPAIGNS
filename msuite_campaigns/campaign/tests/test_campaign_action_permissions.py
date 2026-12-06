@@ -26,9 +26,9 @@ from msuite_campaigns.dispatch.api.v1.campaign import launch as dispatch_launch
 from msuite_core.services.permissions.roles import (
 	ADMIN,
 	AI_CALLING_USER,
-	CAMPAIGN_USER,
+	CAMPAIGN_MANAGER,
 	VIEWER,
-	WA_USER,
+	WA_MANAGER,
 )
 
 
@@ -94,9 +94,9 @@ class TestCampaignActionPermissions(IntegrationTestCase):
 		cls.created_users: list[str] = []
 
 		cls.viewer_user = _create_user((VIEWER,), "viewer")
-		cls.campaign_user = _create_user((CAMPAIGN_USER,), "campaign-user")
-		cls.wa_user = _create_user((WA_USER,), "wa-user")
-		cls.ai_wa_user = _create_user((WA_USER, AI_CALLING_USER), "ai-wa-user")
+		cls.campaign_user = _create_user((CAMPAIGN_MANAGER,), "campaign-mgr")
+		cls.wa_user = _create_user((WA_MANAGER,), "wa-mgr")
+		cls.ai_wa_user = _create_user((WA_MANAGER, AI_CALLING_USER), "ai-wa-mgr")
 		cls.admin_user = _create_user((ADMIN,), "admin")
 		cls.no_role_user = _create_user((), "no-role")
 
