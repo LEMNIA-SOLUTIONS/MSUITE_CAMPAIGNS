@@ -50,7 +50,7 @@ _DEFAULT_POST_TYPE = {
 }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_csv_to_campaign(
 	parent_campaign: str,
 	social_post_title: str,

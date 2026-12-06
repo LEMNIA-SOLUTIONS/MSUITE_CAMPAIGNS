@@ -232,7 +232,7 @@ def get_calendar_events(
 	return rows
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reschedule_event(
 	event_type: str,
 	source_name: str,

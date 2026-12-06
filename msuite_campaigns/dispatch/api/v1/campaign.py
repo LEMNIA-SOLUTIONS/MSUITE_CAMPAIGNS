@@ -47,7 +47,7 @@ def preview(payload: str = "") -> dict:
 	return hub.preview(_payload(payload))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def launch(payload: str = "") -> dict:
 	# perm: authorized via hub.prepare/_authorize
 	"""Non-blocking launch: validate synchronously, atomically claim the launch

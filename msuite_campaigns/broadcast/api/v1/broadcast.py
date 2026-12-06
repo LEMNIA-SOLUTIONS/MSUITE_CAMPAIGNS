@@ -696,7 +696,7 @@ def _sanitize_channel_row(ch: dict) -> dict:
 	return row
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_broadcast(
 	doc: str,
 	launch: int = 0,
@@ -919,7 +919,7 @@ def resume_broadcast(name: str, channel: str = "") -> dict:
 	return hub.resume(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def cancel_broadcast(name: str, channel: str = "") -> dict:
 	"""Cancel non-terminal channel rows on a Broadcast.
 
@@ -970,7 +970,7 @@ def retry_failed_broadcast(name: str, channel: str = "") -> dict:
 	return hub.retry(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_broadcasts(names: str) -> dict:
 	"""Delete multiple Broadcast documents in batch, returning per-item outcomes.
 
@@ -1374,7 +1374,7 @@ def _future_scheduled_time_or_none(scheduled_time: Any) -> Any:
 	return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def clone_broadcast(name: str) -> dict:
 	"""Clone an existing Broadcast into a new Draft Broadcast with schedule mode and future times preserved.
 

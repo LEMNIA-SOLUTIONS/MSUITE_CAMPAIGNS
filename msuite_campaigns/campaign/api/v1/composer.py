@@ -41,7 +41,7 @@ def get_campaign(name: str = "") -> dict:
 	return _serialize(doc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_campaign(name: str = "", payload: str = "") -> dict:
 	"""Insert (name="") or patch an existing Campaign. The Vue composer
 	sends only the fields it owns; everything else stays untouched.
@@ -547,7 +547,7 @@ def list_broadcasts_for_campaign(campaign: str = "", search: str = "", limit: in
 	return {"current": current, "rows": rows}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def link_broadcast(campaign: str, broadcast: str) -> dict:
 	"""Link an existing Broadcast to a Marketing Campaign.
 
@@ -583,7 +583,7 @@ def link_broadcast(campaign: str, broadcast: str) -> dict:
 	return {"status": "success", "broadcast": broadcast, "campaign": campaign}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unlink_broadcast(broadcast: str) -> dict:
 	"""Detach a Broadcast from whichever Marketing Campaign it is currently linked to.
 
@@ -610,7 +610,7 @@ def unlink_broadcast(broadcast: str) -> dict:
 	return {"status": "success", "broadcast": broadcast}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def link_whatsapp_blast(campaign: str, blast: str) -> dict:
 	"""Link an existing Bulk WhatsApp Message to this Campaign — sets
 	the broadcast's own `campaign` field (the real, 1:N relationship).
@@ -633,7 +633,7 @@ def link_whatsapp_blast(campaign: str, blast: str) -> dict:
 	return {"status": "success", "blast": blast, "campaign": campaign}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unlink_whatsapp_blast(blast: str) -> dict:
 	"""Detach a Bulk WhatsApp Message from whichever Campaign it's
 	currently linked to."""
@@ -834,7 +834,7 @@ def _check_delete_permissions(name: str, cascade: int) -> None:
 				_check_ad_descendant_delete_permissions(names)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 	"""Duplicate a Marketing Campaign.
 
@@ -1059,7 +1059,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 	return _serialize(new_mc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_campaign(name: str, cascade: int = 0) -> dict:
 	"""Delete a Marketing Campaign. If cascade is 0 and child records exist,
 	we warn the user. If cascade is 1, checks delete permissions on all children
@@ -1210,7 +1210,7 @@ def count_marketing_campaigns(filters: str = "[]") -> dict:
 	return {"total": len(rows), "by_status": counts}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_campaign_status(name: str, status: str) -> dict:
 	"""Generic status-editor RPC behind the form's Hero buttons — a
 	bare status flip, deliberately with no channel fan-out (use
@@ -1272,7 +1272,7 @@ def get_campaign_activity(campaign: str) -> list:
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_campaigns(names: str, cascade: int = 0) -> list[dict]:
 	"""Bulk delete Marketing Campaigns after verifying delete permissions on all targets and children."""
 	import json
@@ -1357,7 +1357,7 @@ def bulk_delete_campaigns(names: str, cascade: int = 0) -> list[dict]:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_update_campaign_status(names: str, status: str) -> list[dict]:
 	"""Same bare-status-flip contract as `update_campaign_status`, looped
 	over multiple campaigns — see that function's docstring for why
@@ -1390,7 +1390,7 @@ def bulk_update_campaign_status(names: str, status: str) -> list[dict]:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_duplicate_campaigns(names: str, duplicate_children: int = 0) -> list[dict]:
 	"""Bulk duplicate Marketing Campaigns after verifying permissions on all targets and children."""
 	# perm: pre-checked across all items via _check_duplicate_permissions before any clone

@@ -65,7 +65,7 @@ def get_audience(name: str) -> dict:
 	return frappe.get_doc(DOCTYPE, name, check_permission=True).as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_audience(doc: str) -> dict:
 	# perm: Document.save() enforces create and write permissions
 	if not frappe.db.exists("DocType", DOCTYPE):
@@ -113,7 +113,7 @@ def save_audience(doc: str) -> dict:
 	return {"name": audience.name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_audience(name: str) -> dict:
 	# perm: frappe.delete_doc enforces delete permissions
 	if not frappe.db.exists("DocType", DOCTYPE):
@@ -122,7 +122,7 @@ def delete_audience(name: str) -> dict:
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_audiences(names: str) -> dict:
 	"""Batch delete audiences by list of names."""
 	# perm: frappe.delete_doc enforces delete permissions
@@ -173,7 +173,7 @@ def _broadcast_doctype(name: str) -> str | None:
 	return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_broadcasts(items: str) -> dict:
 	"""Batch delete broadcasts across Marketing Campaign, Bulk WhatsApp Message, Bulk Email Message, Bulk SMS Message."""
 	item_list = _loads(items, [])
@@ -257,7 +257,7 @@ def _require_broadcast_write(name: str) -> None:
 			return
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pause_broadcast(name: str) -> dict:
 	"""Universal pause for Marketing Campaign or individual blast."""
 	if not name:
@@ -287,7 +287,7 @@ def pause_broadcast(name: str) -> dict:
 	frappe.throw(_("Unknown broadcast '{0}'.").format(name), frappe.DoesNotExistError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def resume_broadcast(name: str) -> dict:
 	"""Universal resume for Marketing Campaign or individual blast."""
 	if not name:
@@ -325,7 +325,7 @@ def resume_broadcast(name: str) -> dict:
 	frappe.throw(_("Unknown broadcast '{0}'.").format(name), frappe.DoesNotExistError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_broadcast(name: str) -> dict:
 	"""Universal retry for Marketing Campaign or individual blast."""
 	if not name:
@@ -472,7 +472,7 @@ def get_members(
 	return {"rows": rows, "total": total}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_member(
 	member_name: str, full_name: str = "", raw_phone: str = "", raw_email: str = ""
 ) -> dict:
@@ -511,7 +511,7 @@ def update_member(
 	return member.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_member(member_name: str) -> dict:
 	"""Remove one member row and refresh the parent's rollup counts."""
 	if not frappe.db.exists("DocType", DOCTYPE) or not frappe.db.exists("DocType", "Audience Member"):
@@ -609,7 +609,7 @@ def fetch_doctype_members(
 
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_members(
 	audience: str,
 	file_url: str = "",
@@ -644,7 +644,7 @@ def import_members(
 	return {"added": added, "skipped": len(rows) - added, "summary": summary}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_from_doctype(
 	audience: str,
 	doctype_to_import: str = "",
@@ -667,7 +667,7 @@ def import_from_doctype(
 	return {"added": added, "summary": doc.validate_members()}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_members_manual(audience: str, members: str | list) -> dict:
 	"""Append manual contact rows to an existing audience and trigger validation."""
 	if not frappe.db.exists("DocType", DOCTYPE):
@@ -682,7 +682,7 @@ def add_members_manual(audience: str, members: str | list) -> dict:
 
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def validate_audience(audience: str, force: int = 0) -> dict:
 	"""Re-run validation. Enqueued past a threshold — email verification is
 	network-bound and will outlive a web request on a large audience."""
@@ -809,7 +809,7 @@ def _detect_broadcast_type(name: str):
 	return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def get_broadcast_detail(
 	name: str,
 	channel: str = "",
