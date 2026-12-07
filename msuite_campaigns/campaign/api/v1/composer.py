@@ -23,6 +23,21 @@ import frappe
 from frappe import _
 
 from msuite_campaigns.campaign.doctype.marketing_campaign.marketing_campaign import campaign_name_exists
+from msuite_core.utils.pagination import clamp_page_length
+
+_DEFAULT_LIST_LIMIT = 50
+
+
+def _can_list(doctype: str) -> bool:
+	"""Return True when ``doctype`` is installed and the session user may read it (DocType level).
+
+	Parameters:
+		doctype (str): DocType name.
+
+	Returns:
+		bool: Whether a permission-aware list of that DocType may be attempted.
+	"""
+	return bool(frappe.db.exists("DocType", doctype)) and frappe.has_permission(doctype, "read")
 
 # ── Load + save ─────────────────────────────────────────────────────────
 
@@ -134,8 +149,8 @@ def list_channels(campaign: str = "") -> dict:
 	# `title_field`); we ship it as `title` and the SPA falls back to
 	# `name` for unsaved rows.
 	social = []
-	if frappe.db.exists("DocType", "Social Post"):
-		social = frappe.get_all(
+	if _can_list("Social Post"):
+		social = frappe.get_list(
 			"Social Post",
 			filters={"campaign": campaign},
 			# `is_paused` powers the SPA's hasPausableChildren /
@@ -143,7 +158,7 @@ def list_channels(campaign: str = "") -> dict:
 			# surface based on real per-child state, not just Ad status.
 			fields=["name", "title", "status", "scheduled_at", "is_paused"],
 			order_by="creation desc",
-			limit=50,
+			limit=_DEFAULT_LIST_LIMIT,
 		)
 		# Enrich each Social Post with the per-account post rollup so
 		# the Campaign mission-control page can show counts + clickable
@@ -169,10 +184,10 @@ def list_channels(campaign: str = "") -> dict:
 
 		account_names = list({p.social_account for p in all_posts if p.social_account})
 		handle_by_name = {}
-		if account_names:
+		if account_names and frappe.has_permission("Social Account", "read"):
 			handle_by_name = {
 				r.name: (r.account_name or r.name)
-				for r in frappe.get_all(
+				for r in frappe.get_list(
 					"Social Account",
 					filters={"name": ["in", account_names]},
 					fields=["name", "account_name"],
@@ -213,13 +228,13 @@ def list_channels(campaign: str = "") -> dict:
 
 	# Ad Campaigns — one per Meta/Google launch.
 	ads = []
-	if frappe.db.exists("DocType", "Ad Campaign"):
-		ads = frappe.get_all(
+	if _can_list("Ad Campaign"):
+		ads = frappe.get_list(
 			"Ad Campaign",
 			filters={"campaign": campaign},
 			fields=["name", "campaign_name", "status", "platform", "objective", "platform_campaign_id"],
 			order_by="creation desc",
-			limit=50,
+			limit=_DEFAULT_LIST_LIMIT,
 		)
 
 	# WhatsApp Broadcasts — Broadcast rows with campaign = campaign and a WhatsApp channel,
@@ -281,7 +296,7 @@ def list_channels(campaign: str = "") -> dict:
 					seen_broadcast_names.add(b_name)
 
 	# 2. Legacy Bulk WhatsApp Message (additive, avoid duplicates)
-	if frappe.db.exists("DocType", "Bulk WhatsApp Message") and has_wa_perm:
+	if has_wa_perm and _can_list("Bulk WhatsApp Message"):
 		from msuite_campaigns.broadcast.legacy import resolve
 
 		wa_meta = frappe.get_meta("Bulk WhatsApp Message")
@@ -298,12 +313,12 @@ def list_channels(campaign: str = "") -> dict:
 		if wa_meta.has_field("is_paused"):
 			wa_fields.append("is_paused")
 
-		blasts = frappe.get_all(
+		blasts = frappe.get_list(
 			"Bulk WhatsApp Message",
 			filters={"campaign": campaign},
 			fields=wa_fields,
 			order_by="creation desc",
-			limit=50,
+			limit=_DEFAULT_LIST_LIMIT,
 		)
 		for wa in blasts:
 			wa_name = wa.get("name")
@@ -392,28 +407,24 @@ def _ai_call_rows(campaign: str) -> list[dict]:
 
 @frappe.whitelist()
 def list_whatsapp_blasts(campaign: str = "", search: str = "", limit: int = 50) -> dict:
-	"""List Bulk WhatsApp Message rows the marketer can link to this
-	Campaign — a Campaign can now have MANY broadcasts (1:N via
-	`Bulk WhatsApp Message.campaign`), replacing the old single-slot
-	`Marketing Campaign.whatsapp_blast` link.
+	"""List Bulk WhatsApp Message rows the marketer can link to this Campaign.
 
-	Why a picker instead of an inline composer? Bulk WhatsApp Message
-	has a heavy creation flow (recipient list, template variables,
-	schedule) that's already polished in the Desk form. The Campaign
-	Mission Control just needs to LINK an existing blast — creation
-	stays in Desk.
+	Args:
+		campaign: Optional Marketing Campaign name. When given, caller must hold
+			read permission on that campaign.
+		search: Optional title substring filter.
+		limit: Requested page size, clamped via ``clamp_page_length``.
 
 	Returns:
-	  {
-	    "current":  [<name>, ...],         # blasts already linked to this Campaign
-	    "rows": [
-	      {name, title, status, recipient_count, scheduled, linked_to}
-	    ]
-	  }
+		dict: ``{"current": [<name>, ...], "rows": [...]}`` where ``linked_to``
+			names any other campaign already linked to the blast.
 
-	`linked_to` is the *other* Campaign's name when a blast is already
-	linked elsewhere — surfaces in the picker as a "used by X" hint so
-	the marketer doesn't accidentally steal it.
+	Raises:
+		frappe.PermissionError: If caller lacks read permission on the supplied
+			Marketing Campaign or on Bulk WhatsApp Message.
+
+	Side effects:
+		None (read-only query).
 	"""
 	if campaign:
 		if not frappe.has_permission("Marketing Campaign", "read", doc=campaign):
@@ -423,6 +434,9 @@ def list_whatsapp_blasts(campaign: str = "", search: str = "", limit: int = 50) 
 
 	if not frappe.db.exists("DocType", "Bulk WhatsApp Message"):
 		return {"current": [], "rows": []}
+
+	if not campaign:
+		frappe.has_permission("Bulk WhatsApp Message", "read", throw=True)
 
 	meta = frappe.get_meta("Bulk WhatsApp Message")
 
@@ -447,12 +461,12 @@ def list_whatsapp_blasts(campaign: str = "", search: str = "", limit: int = 50) 
 		# ("Summer launch blast"), not the auto-id.
 		filters = {"title": ["like", f"%{search}%"]}
 
-	raw = frappe.get_all(
+	raw = frappe.get_list(
 		"Bulk WhatsApp Message",
 		filters=filters,
 		fields=fields,
 		order_by="modified desc",
-		limit=int(limit or 50),
+		limit=clamp_page_length(limit, _DEFAULT_LIST_LIMIT),
 	)
 
 	rows = []
