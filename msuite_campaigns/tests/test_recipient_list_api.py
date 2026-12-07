@@ -500,41 +500,43 @@ class TestRecipientListApi(IntegrationTestCase):
 		self.assertIn("mobile_no", fields_info["fields"])
 
 	def test_fetch_doctype_contacts(self):
-		"""fetch_doctype_contacts and alias fetch_doctype_members pull records in memory."""
+		"""fetch_doctype_contacts and alias fetch_doctype_members return {rows, truncated}."""
 		# Test fetch_doctype_contacts
-		contacts = rl_api.fetch_doctype_contacts("Contact", phone_field="mobile_no", limit=5)
-		self.assertIsInstance(contacts, list)
+		res = rl_api.fetch_doctype_contacts("Contact", phone_field="mobile_no", limit=5)
+		self.assertIsInstance(res, dict)
+		self.assertIsInstance(res["rows"], list)
+		self.assertIsInstance(res["truncated"], bool)
 
 		# Test alias fetch_doctype_members
 		members = rl_api.fetch_doctype_members("Contact", phone_field="mobile_no", limit=5)
-		self.assertEqual(len(contacts), len(members))
+		self.assertEqual(len(res["rows"]), len(members["rows"]))
 
 		# Unreadable or disallowed DocType must raise PermissionError
 		with self.assertRaises(frappe.PermissionError):
 			rl_api.fetch_doctype_contacts("Social Post")
 
 	def test_fetch_doctype_contacts_limit_cap(self):
-		"""fetch_doctype_contacts must clamp limit to MAX_LIST_LIMIT when positive and exceeding cap."""
+		"""fetch_doctype_contacts clamps 0 and >MAX_LIST_LIMIT to MAX_LIST_LIMIT and queries limit+1."""
 		with patch("frappe.get_list", return_value=[]) as mock_get_list:
-			# Positive limit above cap must be clamped to MAX_LIST_LIMIT
+			# Positive limit above cap must be clamped to MAX_LIST_LIMIT (queries MAX_LIST_LIMIT + 1)
 			rl_api.fetch_doctype_contacts("Contact", limit=rl_api.MAX_LIST_LIMIT + 500)
 			contact_calls = [c for c in mock_get_list.call_args_list if c.args and c.args[0] == "Contact"]
 			self.assertTrue(contact_calls)
-			self.assertEqual(contact_calls[-1].kwargs.get("limit"), rl_api.MAX_LIST_LIMIT)
+			self.assertEqual(contact_calls[-1].kwargs.get("limit"), rl_api.MAX_LIST_LIMIT + 1)
 
 		with patch("frappe.get_list", return_value=[]) as mock_get_list:
-			# Limit below cap remains unchanged
+			# Limit below cap queries limit + 1
 			rl_api.fetch_doctype_contacts("Contact", limit=50)
 			contact_calls = [c for c in mock_get_list.call_args_list if c.args and c.args[0] == "Contact"]
 			self.assertTrue(contact_calls)
-			self.assertEqual(contact_calls[-1].kwargs.get("limit"), 50)
+			self.assertEqual(contact_calls[-1].kwargs.get("limit"), 51)
 
 		with patch("frappe.get_list", return_value=[]) as mock_get_list:
-			# Zero limit remains 0 (meaning all)
+			# Zero limit is clamped to MAX_LIST_LIMIT (queries MAX_LIST_LIMIT + 1)
 			rl_api.fetch_doctype_contacts("Contact", limit=0)
 			contact_calls = [c for c in mock_get_list.call_args_list if c.args and c.args[0] == "Contact"]
 			self.assertTrue(contact_calls)
-			self.assertEqual(contact_calls[-1].kwargs.get("limit"), 0)
+			self.assertEqual(contact_calls[-1].kwargs.get("limit"), rl_api.MAX_LIST_LIMIT + 1)
 
 	def test_file_preview_parse_and_import(self):
 		"""preview_file, parse_file_rows, and import_contacts handle file parsing adapter calls."""

@@ -17,7 +17,15 @@ import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
+from msuite_core.constants import (
+	BULK_DELETE_MAX_ITEMS_CONF,
+	BULK_DELETE_MAX_ITEMS_DEFAULT,
+)
+from msuite_core.utils.config import get_int_conf
+from msuite_core.utils.pagination import clamp_page_length
+
 DOCTYPE = "Audience"
+DEFAULT_AUDIENCE_LIST_LIMIT = 100
 
 
 def _loads(raw, default):
@@ -29,13 +37,46 @@ def _loads(raw, default):
 		return default
 
 
+def _enforce_bulk_delete_cap(items: list, label: str) -> None:
+	"""Refuse a bulk delete longer than ``bulk_delete_max_items``.
+
+	Parameters:
+		items (list): Requested names or items.
+		label (str): Plural noun for the error message.
+
+	Raises:
+		frappe.ValidationError: When ``items`` is longer than the configured maximum.
+	"""
+	max_items = get_int_conf(BULK_DELETE_MAX_ITEMS_CONF, BULK_DELETE_MAX_ITEMS_DEFAULT)
+	if len(items) > max_items:
+		frappe.throw(
+			_("Cannot delete more than {0} {1} at once.").format(max_items, label),
+			frappe.ValidationError,
+		)
+
+
 @frappe.whitelist()
-def list_audiences(search: str = "", limit: int = 100) -> list:
-	"""List legacy Audience records after verifying read permission."""
+def list_audiences(search: str = "", limit: int = DEFAULT_AUDIENCE_LIST_LIMIT) -> list:
+	"""List legacy Audience records after verifying read permission.
+
+	Parameters:
+		search (str): Optional substring filter on ``audience_name``.
+		limit (int): Requested page length, clamped via ``clamp_page_length``.
+
+	Returns:
+		list: Matching Audience summary dictionaries.
+
+	Raises:
+		frappe.PermissionError: If caller lacks read permission.
+
+	Side effects:
+		None (read-only query).
+	"""
 	if not frappe.db.exists("DocType", DOCTYPE):
 		frappe.has_permission("Recipient List", "read", throw=True)
 		return []
 	frappe.has_permission(DOCTYPE, "read", throw=True)
+	clamped_limit = clamp_page_length(limit, DEFAULT_AUDIENCE_LIST_LIMIT)
 	filters = {}
 	if search:
 		filters["audience_name"] = ["like", f"%{search}%"]
@@ -54,7 +95,7 @@ def list_audiences(search: str = "", limit: int = 100) -> list:
 			"modified",
 		],
 		order_by="modified desc",
-		limit=limit,
+		limit=clamped_limit,
 	)
 
 
@@ -124,13 +165,29 @@ def delete_audience(name: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def bulk_delete_audiences(names: str) -> dict:
-	"""Batch delete audiences by list of names."""
+	"""Batch delete audiences by list of names.
+
+	Parameters:
+		names (str): JSON-encoded list of Audience names.
+
+	Returns:
+		dict: ``{"ok": True, "deleted": int}`` (or ``{"deleted": 0, "total": 0}`` if legacy DocType absent).
+
+	Raises:
+		frappe.ValidationError: If more than ``bulk_delete_max_items`` names are supplied.
+
+	Side effects:
+		Deletes authorized Audience records.
+	"""
 	# perm: frappe.delete_doc enforces delete permissions
-	if not frappe.db.exists("DocType", DOCTYPE):
-		return {"deleted": 0, "total": 0}
 	name_list = _loads(names, [])
 	if not isinstance(name_list, list):
 		name_list = [names]
+
+	_enforce_bulk_delete_cap(name_list, _("audiences"))
+
+	if not frappe.db.exists("DocType", DOCTYPE):
+		return {"deleted": 0, "total": 0}
 
 	deleted = 0
 	for name in name_list:
@@ -197,6 +254,8 @@ def bulk_delete_broadcasts(items: str) -> dict:
 	item_list = _loads(items, [])
 	if not isinstance(item_list, list):
 		item_list = [items]
+
+	_enforce_bulk_delete_cap(item_list, _("broadcasts"))
 
 	deleted = 0
 	denied = 0
@@ -595,39 +654,21 @@ def fetch_doctype_members(
 	filters: str = "",
 	limit: int = 0,
 ) -> list[dict]:
-	"""Fetch member rows from a specified DocType in memory."""
-	from msuite_core.utils.import_guard import assert_importable
+	"""Fetch member rows from a specified DocType in memory (bounded; plain list reply).
 
-	assert_importable(doctype_to_import)
+	Delegates to ``recipient_list.fetch_doctype_contacts`` and drops its ``truncated`` flag.
+	"""
+	# Same guards and bounds as recipient_list.fetch_doctype_contacts; the legacy reply is the plain row list.
+	from msuite_campaigns.audience.api.v1.recipient_list import fetch_doctype_contacts
 
-	frappe.has_permission(doctype_to_import, "read", throw=True, ignore_share_permissions=True)
-
-	meta = frappe.get_meta(doctype_to_import)
-	valid_fields = {df.fieldname for df in meta.fields} | {"name", "owner", "creation", "modified"}
-
-	fields = ["name"]
-	for f in (phone_field, email_field, name_field):
-		if f and f in valid_fields and f not in fields:
-			fields.append(f)
-
-	parsed_filters = _loads(filters, {})
-	rows = frappe.get_list(  # get_list: honour the caller's record-level permissions
+	return fetch_doctype_contacts(
 		doctype_to_import,
-		filters=parsed_filters,
-		fields=fields,
-		limit=int(limit or 0),
-	)
-
-	return [
-		{
-			"full_name": (r.get(name_field) if name_field else "") or "",
-			"raw_phone": (r.get(phone_field) if phone_field else "") or "",
-			"raw_email": (r.get(email_field) if email_field else "") or "",
-			"recipient_data": "{}",
-		}
-		for r in rows
-	]
-
+		phone_field=phone_field,
+		email_field=email_field,
+		name_field=name_field,
+		filters=filters,
+		limit=limit,
+	)["rows"]
 
 
 @frappe.whitelist(methods=["POST"])

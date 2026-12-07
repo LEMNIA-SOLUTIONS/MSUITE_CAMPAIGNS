@@ -47,10 +47,10 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - `reschedule_event` (`campaign/api/v1/calendar.py`) requires `Event` write permission before modifying `Meeting` events.
   - `launch_ai_call_broadcast` (`broadcast/api/v1/broadcast.py`) requires AI Calling role access (`_can_use_ai_calling()`), `Recipient List` read, and `Marketing Campaign` write (when a campaign is linked).
   - `duplicate_campaign` / `bulk_duplicate_campaigns` and `delete_campaign` / `bulk_delete_campaigns` (`campaign/api/v1/composer.py`) check read/create or delete permissions on every target campaign and all linked children (`Social Post`, `Ad Campaign`, `Ad Set`, `Ad`, `Bulk WhatsApp Message`, `Email Campaign`, `Broadcast`) up front, refusing the whole request if any check fails.
-  - `bulk_delete_broadcasts` (`audience/api/v1/audience.py`) wraps each campaign's cascade deletion (children + parent) in a database savepoint; any child or parent deletion failure rolls back that campaign and reports it in `failed` (`[{"name": ..., "reason": ...}]`).
+  - `bulk_delete_broadcasts` and `bulk_delete_audiences` (`audience/api/v1/audience.py`) reject batches exceeding `bulk_delete_max_items` (default `100`) with `frappe.ValidationError` before deleting anything. `bulk_delete_broadcasts` wraps each campaign's cascade deletion (children + parent) in a database savepoint; any child or parent deletion failure rolls back that campaign and reports it in `failed` (`[{"name": ..., "reason": ...}]`).
   - `import_csv_to_campaign` (`campaign/api/bulk_import.py`) requires `Social Post` create permission before creating the Social Post.
   - `dispatch.hub._authorize` (`dispatch/hub.py`) requires `Marketing Campaign` create permission when `marketing_campaign` is omitted.
-  - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`.
+  - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`, and clamps `limit` (default `100`, max `api_list_max_page_length`, default `200`).
 - **POST-only mutating endpoints**: All 65 mutating/action whitelisted endpoints require `POST` (`methods=["POST"]`), guarded by `msuite_campaigns/tests/test_post_only_msuite_campaigns.py`.
 
 ### Recipient Lists and Broadcasts
@@ -258,8 +258,8 @@ The adapter dictionary must contain the following keys:
 | `add_contacts_manual` | `recipient_list, contacts` | `{"added": int, "total_contacts": int}` |
 | `preview_file` | `file_url` | `{"columns": list[str], "sample_rows": list[dict], "total_rows": int}` |
 | `parse_file_rows` | `file_url, phone_column="", email_column="", name_column="", data_columns=None` | `{"rows": list[dict], "total": int}` |
-| `fetch_doctype_contacts` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0` | `{"rows": list[dict], "total": int}` |
-| `fetch_doctype_members` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0` | `{"rows": list[dict], "total": int}` |
+| `fetch_doctype_contacts` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0` | `{"rows": list[dict], "truncated": bool}` (`0`/invalid/`>1000` clamped to `MAX_LIST_LIMIT` `1000`) |
+| `fetch_doctype_members` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0` | `{"rows": list[dict], "truncated": bool}` |
 | `import_contacts` | `recipient_list, file_url, phone_column="", email_column="", name_column="", data_columns=None, validate_now=1` | `{"imported": int, "total_contacts": int, "validation": dict}` |
 | `import_from_doctype` | `recipient_list, doctype_to_import, phone_field, email_field="", name_field=""` | `{"imported": int, "total_contacts": int}` |
 | `validate_recipient_list` | `recipient_list, force=0` | `dict` (validation summary) |
