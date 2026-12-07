@@ -22,11 +22,17 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - All gates support 80% proactive warnings on prospective writes, fail-open resiliency, and transitional unenforced bypass when features are not in the active plan payload.
 
 
-- **Audience File Import (`validation_import_adapter`)**:
+- **Audience File Import (`validation_import_adapter`, `audience/api/v1/recipient_list.py`)**:
   - Imports audience members from Excel (`.xlsx`/`.xls`) and CSV files via `msuite_core.utils.files`.
+  - `preview_file` and `parse_file_rows` enforce document-level `File` read permission via `require_file_read` before reading private files.
+  - Rejects files exceeding `AUDIENCE_IMPORT_MAX_BYTES` (default 10 MB, `site_config` key `audience_import_max_bytes`) and stops parsing at `AUDIENCE_IMPORT_MAX_ROWS` (default 50,000, `site_config` key `audience_import_max_rows`), both read via `msuite_core.utils.config.get_int_conf`.
   - Formatted Excel date cells (e.g. `dd-mmm-yy`) are preserved as text strings (e.g. `13-Nov-26`) in member `recipient_data` instead of turning into `2026-11-13 00:00:00`.
   - CSV midnight timestamps (`YYYY-MM-DD 00:00:00`) are normalized to date-only strings (`YYYY-MM-DD`).
 
+- **Campaign Calendar Event Sync (`campaign/doctype/campaign_calendar_event/campaign_calendar_event.py`)**:
+  - Uses `autoname: "hash"` instead of the shared `CCE-.YYYY.-.#####` `tabSeries` counter so concurrent saves do not contend on a single series row; existing `CCE-` events are still updated in place.
+  - Indexed on `(event_type, source_name)` via `on_doctype_update()`, registers `on_source_save` on `on_update` only (so inserts sync once), reuses the in-memory `doc`, and skips writing when serialised fields are unchanged.
+  - `on_source_save`, `on_source_delete`, and `backfill_all` re-raise `frappe.QueryDeadlockError` so callers and background job retries do not continue on a rolled-back transaction; non-conflict errors are still logged to `Error Log`.
 - **Unified Broadcast & Legacy Coexistence**:
   - `campaign_bridge` (`broadcast/campaign_bridge.py`): Shared bridge helper for channel adapters (WhatsApp, Email, SMS) providing `has_broadcast_rows` and `unmigrated(legacy_doctype, names)` (R16' legacy coexistence filtering), `rows_for`, `preview_rows` (gating on recipients > 0), `run` (checking Broadcast write permission and channel roles, skipping when 0 queued), `pause`, `resume`, and `stop` backed by `broadcast.hub` lifecycle operations with write permission checks.
   - `list_channels(campaign)` (`campaign/api/v1/composer.py`): WhatsApp channel children read from `Broadcast` rows with WhatsApp channel, normalize `is_paused = (channel status == "Paused")` and status directly from child channel rows across both candidate and resolved legacy broadcasts, respect caller permissions and channel roles, and deduplicate against migrated `Bulk WhatsApp Message` records via `broadcast.legacy.resolve`.
@@ -37,6 +43,15 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
 - **Limits**: budget is `0` to `MAX_CAMPAIGN_BUDGET` (500,000), validated in `marketing_campaign.py` and mirrored in `frontend/src/shared/constants/limits.js`. Name and UTM lengths are capped; UTM values are slugged with `slugify_utm` (lowercase, underscores).
 - **`get_campaign_activity(campaign)`** (`campaign/api/v1/composer.py`): latest `CAMPAIGN_ACTIVITY_LIMIT` (8) activity rows, including legacy `Campaign` references; returns `[]` for a campaign with no history.
 - **`check_campaign_name(name, exclude="")`** (`campaign/api/v1/composer.py`): returns `{"exists": bool}` for a campaign name using the same trimmed, case-insensitive rule as the save-time check (`campaign_name_exists`). `exclude` is the campaign id being renamed. Empty or blank names return `exists: false`. Needs read permission on Marketing Campaign. The Create campaign drawer calls it while the user types; `save_campaign` stays the final guard.
+- **Action Permission Checks**:
+  - `reschedule_event` (`campaign/api/v1/calendar.py`) requires `Event` write permission before modifying `Meeting` events.
+  - `launch_ai_call_broadcast` (`broadcast/api/v1/broadcast.py`) requires AI Calling role access (`_can_use_ai_calling()`), `Recipient List` read, and `Marketing Campaign` write (when a campaign is linked).
+  - `duplicate_campaign` / `bulk_duplicate_campaigns` and `delete_campaign` / `bulk_delete_campaigns` (`campaign/api/v1/composer.py`) check read/create or delete permissions on every target campaign and all linked children (`Social Post`, `Ad Campaign`, `Ad Set`, `Ad`, `Bulk WhatsApp Message`, `Email Campaign`, `Broadcast`) up front, refusing the whole request if any check fails.
+  - `bulk_delete_broadcasts` (`audience/api/v1/audience.py`) wraps each campaign's cascade deletion (children + parent) in a database savepoint; any child or parent deletion failure rolls back that campaign and reports it in `failed` (`[{"name": ..., "reason": ...}]`).
+  - `import_csv_to_campaign` (`campaign/api/bulk_import.py`) requires `Social Post` create permission before creating the Social Post.
+  - `dispatch.hub._authorize` (`dispatch/hub.py`) requires `Marketing Campaign` create permission when `marketing_campaign` is omitted.
+  - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`.
+- **POST-only mutating endpoints**: All 65 mutating/action whitelisted endpoints require `POST` (`methods=["POST"]`), guarded by `msuite_campaigns/tests/test_post_only_msuite_campaigns.py`.
 
 ### Recipient Lists and Broadcasts
 
@@ -344,6 +359,9 @@ bench --site lemnia.localhost run-tests --app msuite_campaigns --module msuite_c
 
 - **Launch states (`Marketing Campaign.launch_status`)**: `Preparing`, `Launched`, `Partially Failed`, and `Failed`.
 - **Atomic claim**: `dispatch.hub.prepare` (and `dispatch.hub.launch`) acquires a `FOR UPDATE` row lock on `Marketing Campaign` via `_claim_launch`. Repeat requests while `Preparing` (within the stale window) or `Launched` are refused; `dispatch.api.v1.campaign.launch` returns `{"campaign", "audience", "status": "already_running"}` without enqueueing a duplicate job.
+- **Nameless launch deduplication**: When `marketing_campaign` is omitted, `dispatch.hub._resolve_campaign` derives a per-user SHA-256 cache key from the user, audience, `campaign_name`, schedule (`start_date`, `end_date`), channel/template payload, and `risk_policy` (`_nameless_launch_cache_key`), acquires a short token-owned Redis lock (`LAUNCH_DEDUPE_LOCK_SECONDS = 10`, released via compare-and-delete `_release_dedupe_lock`) around the cache lookup, campaign insert/commit, and cache write, and reuses an existing `Preparing`, just-created, or `Launched` campaign within `LAUNCH_DEDUPE_TTL_SECONDS` (`300` seconds by default; override via `site_config.json` key `msuite_launch_dedupe_ttl_seconds`).
+- **Retry claim**: `dispatch.hub.retry_campaign` calls `_claim_launch` before touching any child blasts, returning `{"campaign", "status": "already_running"}` if a launch or retry is already in progress or completed, settles `launch_status` when done, and guards with a `finally` block so unexpected interruptions (`BaseException`) never leave `launch_status` stuck in `Preparing`.
+- **Claim ownership check**: `dispatch.hub.prepare` returns `claim_time` (the `modified` timestamp of the acquired claim), which `dispatch.api.v1.campaign.launch` forwards to `dispatch.hub.launch_async`. Before fanning out, right before the final status write (with `for_update=True`), and in its `except`/`finally` cleanup, `launch_async` verifies via `_has_claim_ownership` that the `Preparing` claim and `claim_time` have not been superseded by a stale-window takeover; a displaced worker rolls back and exits without calling any adapter or overwriting the newer claim.
 - **Job deduplication**: `dispatch.api.v1.campaign.launch` enqueues `dispatch.hub.launch_async` with `job_id="campaign_launch_<campaign>"` and `deduplicate=True` (timeout `LAUNCH_JOB_TIMEOUT_SECONDS = 600`).
 - **Crash recovery & stale lock window**: `dispatch.hub.launch_async` marks `launch_status = "Failed"` (with `launch_error`) on error or unexpected exit so failed runs can be re-launched. If a worker dies without settling the row, a `Preparing` claim older than `LAUNCH_CLAIM_STALE_SECONDS` (`900` seconds by default) can be reclaimed. Override via `site_config.json` key `msuite_launch_claim_stale_seconds`.
 

@@ -4,6 +4,20 @@ Defines channel identifiers, broadcast and channel lifecycle statuses,
 allowed status transitions, recipient statuses, and monotonic status ranks.
 """
 
+from msuite_core.services.permissions.roles import (
+	ADMIN,
+	CAMPAIGN_MANAGER,
+	CAMPAIGN_USER,
+	EMAIL_MANAGER,
+	EMAIL_USER,
+	SMS_MANAGER,
+	SMS_USER,
+	SYSTEM_MANAGER,
+	VIEWER,
+	WA_MANAGER,
+	WA_USER,
+)
+
 CHANNELS: tuple[str, ...] = ("WhatsApp", "Email", "SMS")
 
 BROADCAST_STATUSES: tuple[str, ...] = (
@@ -68,23 +82,24 @@ RECIPIENT_STATUS_RANK: dict[str, int] = {
 
 RECIPIENT_INSERT_BATCH: int = 1000
 
+
 CHANNEL_ROLES: dict[str, tuple[str, ...]] = {
-	"WhatsApp": ("WhatsApp Manager", "WhatsApp User"),
-	"Email": ("Email Manager", "Email User"),
-	"SMS": ("SMS Manager", "SMS User"),
+	"WhatsApp": (WA_MANAGER, WA_USER),
+	"Email": (EMAIL_MANAGER, EMAIL_USER),
+	"SMS": (SMS_MANAGER, SMS_USER),
 }
 
 CHANNEL_MANAGER_ROLES: dict[str, str] = {
-	"WhatsApp": "WhatsApp Manager",
-	"Email": "Email Manager",
-	"SMS": "SMS Manager",
+	"WhatsApp": WA_MANAGER,
+	"Email": EMAIL_MANAGER,
+	"SMS": SMS_MANAGER,
 }
 
-BROADCAST_ADMIN_ROLES: tuple[str, ...] = ("System Manager", "MSuite Admin", "Campaign Manager")
+BROADCAST_ADMIN_ROLES: tuple[str, ...] = (SYSTEM_MANAGER, ADMIN, CAMPAIGN_MANAGER)
 
-BROADCAST_READ_ALL_ROLES: tuple[str, ...] = BROADCAST_ADMIN_ROLES + ("MSuite Viewer",)
+BROADCAST_READ_ALL_ROLES: tuple[str, ...] = BROADCAST_ADMIN_ROLES + (VIEWER,)
 
-BROADCAST_ALL_CHANNEL_ROLES: tuple[str, ...] = ("Campaign User",)
+BROADCAST_ALL_CHANNEL_ROLES: tuple[str, ...] = (CAMPAIGN_USER,)
 
 SEND_CHUNK_SIZE: int = 500
 SEND_QUEUE: str = "long"
@@ -145,6 +160,8 @@ WRITABLE_BROADCAST_FIELDS: tuple[str, ...] = (
 	"title",
 	"description",
 	"campaign",
+	"reference_doctype",
+	"template_variable_map",
 	"recipient_source",
 	"recipient_list",
 	"scheduled_time",

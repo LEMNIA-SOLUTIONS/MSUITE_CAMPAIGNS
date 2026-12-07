@@ -54,7 +54,7 @@ _AD_FUTURE_STATUSES = {"Draft", "Pending"}
 # ── Social Post ─────────────────────────────────────────────────────────
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def link_social_post(campaign: str, social_post: str) -> dict:
 	"""Link an existing Social Post to a Marketing Campaign.
 
@@ -80,7 +80,7 @@ def link_social_post(campaign: str, social_post: str) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unlink_social_post(social_post: str) -> dict:
 	"""Detach a Social Post from whichever Marketing Campaign it's
 	linked to — it reverts to standalone (own schedule, no campaign
@@ -195,7 +195,7 @@ def _social_slots(social_post: str, campaign_level_slot) -> list:
 # ── Ad Campaign ─────────────────────────────────────────────────────────
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def link_ad_campaign(campaign: str, ad_campaign: str) -> dict:
 	"""Link an existing Ad Campaign to a Marketing Campaign. Same
 	contract as `link_social_post`: always succeeds, returns advisory
@@ -217,7 +217,7 @@ def link_ad_campaign(campaign: str, ad_campaign: str) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unlink_ad_campaign(ad_campaign: str) -> dict:
 	"""Detach an Ad Campaign from its Marketing Campaign — reverts to
 	standalone (its own start_date drives auto-launch, no umbrella

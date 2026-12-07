@@ -77,7 +77,7 @@ class TestBroadcastPermissions(IntegrationTestCase):
 
 		expected_recipient_list = {
 			"Campaign Manager": "RWCDrEPMH",
-			"Campaign User": "RWCrPM",
+			"Campaign User": "RrP",
 			"MSuite Viewer": "Rr",
 			"WhatsApp Manager": "Rr",
 			"WhatsApp User": "Rr",
@@ -90,26 +90,26 @@ class TestBroadcastPermissions(IntegrationTestCase):
 
 		expected_broadcast = {
 			"Campaign Manager": "RWCDrEPMH",
-			"Campaign User": "RWCrPM",
+			"Campaign User": "RrP",
 			"WhatsApp Manager": "RWCDrEPMH",
-			"WhatsApp User": "RWCrPM",
+			"WhatsApp User": "RrP",
 			"Email Manager": "RWCDrEPMH",
-			"Email User": "RWCrPM",
+			"Email User": "RrP",
 			"SMS Manager": "RWCDrEPMH",
-			"SMS User": "RWCrPM",
+			"SMS User": "RrP",
 			"MSuite Viewer": "Rr",
 		}
 		self.assertEqual(MATRIX["Broadcast"], expected_broadcast)
 
 		expected_broadcast_recipient = {
 			"Campaign Manager": "RrEPM",
-			"Campaign User": "RrEPM",
+			"Campaign User": "RrP",
 			"WhatsApp Manager": "RrEPM",
-			"WhatsApp User": "RrEPM",
+			"WhatsApp User": "RrP",
 			"Email Manager": "RrEPM",
-			"Email User": "RrEPM",
+			"Email User": "RrP",
 			"SMS Manager": "RrEPM",
-			"SMS User": "RrEPM",
+			"SMS User": "RrP",
 			"MSuite Viewer": "Rr",
 		}
 		self.assertEqual(MATRIX["Broadcast Recipient"], expected_broadcast_recipient)
@@ -209,8 +209,8 @@ class TestBroadcastPermissions(IntegrationTestCase):
 						self.assertTrue(can_delete)
 					elif role_name == "Campaign User":
 						self.assertTrue(can_read)
-						self.assertTrue(can_write)
-						self.assertTrue(can_create)
+						self.assertFalse(can_write)
+						self.assertFalse(can_create)
 						self.assertFalse(can_delete)
 					elif role_name == "MSuite Viewer":
 						self.assertTrue(can_read)
@@ -220,11 +220,13 @@ class TestBroadcastPermissions(IntegrationTestCase):
 					elif role_name.startswith(ch):
 						# Matching channel
 						self.assertTrue(can_read, f"{role_name} should read {ch}")
-						self.assertTrue(can_write, f"{role_name} should write {ch}")
-						self.assertTrue(can_create, f"{role_name} should create {ch}")
 						if role_name.endswith("Manager"):
+							self.assertTrue(can_write, f"{role_name} should write {ch}")
+							self.assertTrue(can_create, f"{role_name} should create {ch}")
 							self.assertTrue(can_delete, f"{role_name} should delete {ch}")
 						else:
+							self.assertFalse(can_write, f"{role_name} should not write {ch}")
+							self.assertFalse(can_create, f"{role_name} should not create {ch}")
 							self.assertFalse(can_delete, f"{role_name} should not delete {ch}")
 					else:
 						# Non-matching channel user
@@ -275,13 +277,13 @@ class TestBroadcastPermissions(IntegrationTestCase):
 			self.assertFalse(has_permission(doc, ptype="read", user=user))
 			self.assertFalse(has_permission(doc, ptype="write", user=user))
 
-		# User with BOTH WhatsApp User and Email User: can read AND write, but NOT delete
+		# User with BOTH WhatsApp User and Email User: can read, but NOT write/create/delete (read-only User grade)
 		with patch("frappe.get_roles", return_value=["WhatsApp User", "Email User"]):
 			user = "both_users@example.com"
 			self.assertTrue(has_permission(doc, ptype="read", user=user))
-			self.assertTrue(has_permission(doc, ptype="write", user=user))
+			self.assertFalse(has_permission(doc, ptype="write", user=user))
 			self.assertFalse(has_permission(doc, ptype="delete", user=user))
-			self.assertTrue(has_permission(doc, ptype="create", user=user))
+			self.assertFalse(has_permission(doc, ptype="create", user=user))
 
 		# User with BOTH WhatsApp Manager and Email Manager: can delete too
 		with patch("frappe.get_roles", return_value=["WhatsApp Manager", "Email Manager"]):
@@ -298,12 +300,12 @@ class TestBroadcastPermissions(IntegrationTestCase):
 			self.assertTrue(has_permission(doc, ptype="write", user=user))
 			self.assertTrue(has_permission(doc, ptype="delete", user=user))
 
-		# Campaign User: can read, write, create, but NOT delete
+		# Campaign User: read-only across all channels, cannot write/create/delete
 		with patch("frappe.get_roles", return_value=["Campaign User"]):
 			user = "cu@example.com"
 			self.assertTrue(has_permission(doc, ptype="read", user=user))
-			self.assertTrue(has_permission(doc, ptype="write", user=user))
-			self.assertTrue(has_permission(doc, ptype="create", user=user))
+			self.assertFalse(has_permission(doc, ptype="write", user=user))
+			self.assertFalse(has_permission(doc, ptype="create", user=user))
 			self.assertFalse(has_permission(doc, ptype="delete", user=user))
 
 		# MSuite Viewer: can read, cannot write
@@ -332,8 +334,12 @@ class TestBroadcastPermissions(IntegrationTestCase):
 		})
 
 		with patch("frappe.get_roles", return_value=["WhatsApp User"]):
-			self.assertTrue(has_permission(doc, ptype="create", user="wa@example.com"))
+			self.assertFalse(has_permission(doc, ptype="create", user="wa@example.com"))
 			self.assertTrue(has_permission(doc, ptype="read", user="wa@example.com"))
+
+		with patch("frappe.get_roles", return_value=["WhatsApp Manager"]):
+			self.assertTrue(has_permission(doc, ptype="create", user="wam@example.com"))
+			self.assertTrue(has_permission(doc, ptype="read", user="wam@example.com"))
 
 		with patch("frappe.get_roles", return_value=["Campaign Manager"]):
 			self.assertTrue(has_permission(doc, ptype="create", user="cm@example.com"))
@@ -359,7 +365,11 @@ class TestBroadcastPermissions(IntegrationTestCase):
 
 		with patch("frappe.get_roles", return_value=["WhatsApp User"]):
 			self.assertTrue(recipient_has_permission(doc, ptype="read", user="wa@example.com"))
-			self.assertTrue(recipient_has_permission(doc, ptype="write", user="wa@example.com"))
+			self.assertFalse(recipient_has_permission(doc, ptype="write", user="wa@example.com"))
+
+		with patch("frappe.get_roles", return_value=["WhatsApp Manager"]):
+			self.assertTrue(recipient_has_permission(doc, ptype="read", user="wam@example.com"))
+			self.assertTrue(recipient_has_permission(doc, ptype="write", user="wam@example.com"))
 
 		with patch("frappe.get_roles", return_value=["Email User"]):
 			self.assertFalse(recipient_has_permission(doc, ptype="read", user="em@example.com"))
@@ -473,8 +483,8 @@ class TestBroadcastPermissions(IntegrationTestCase):
 			self.assertEqual(broadcast_query_conditions(user), "")
 			self.assertEqual(recipient_query_conditions(user), "")
 			self.assertTrue(has_permission(doc, ptype="read", user=user))
-			self.assertTrue(has_permission(doc, ptype="write", user=user))
-			self.assertTrue(has_permission(doc, ptype="create", user=user))
+			self.assertFalse(has_permission(doc, ptype="write", user=user))
+			self.assertFalse(has_permission(doc, ptype="create", user=user))
 			self.assertFalse(has_permission(doc, ptype="delete", user=user))
 			self.assertTrue(recipient_has_permission(rec_doc, ptype="read", user=user))
 			self.assertFalse(recipient_has_permission(rec_doc, ptype="delete", user=user))

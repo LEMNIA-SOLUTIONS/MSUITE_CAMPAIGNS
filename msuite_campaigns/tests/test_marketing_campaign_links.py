@@ -6,7 +6,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 MARKETING_CAMPAIGN_DOCTYPE = "Marketing Campaign"
-EMAIL_UNSUBSCRIBE_DOCTYPE = "MSuite Email Unsubscribe"
+EMAIL_UNSUBSCRIBE_DOCTYPE = "Email Unsubscribe"
 # DocTypes removed when broadcasts moved to the unified Broadcast model.
 DELETED_DOCTYPES = ("Bulk WhatsApp Message", "Bulk Email Message", "Bulk SMS Message", "Audience")
 LEGACY_REFERENCE_FIELDS = ("whatsapp_blast", "email_blast", "sms_blast", "audience")

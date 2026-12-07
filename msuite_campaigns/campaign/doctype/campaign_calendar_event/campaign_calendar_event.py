@@ -265,20 +265,81 @@ _EVENT_TYPE_MAP = {
 # ── Public helpers (called from hooks + calendar API) ──────────────────
 
 
-def sync_from_source(doctype: str, source_name: str) -> str | None:
+_DATE_FIELDS = frozenset({"start_date", "end_date"})
+
+
+def _field_as_text(field: str, value) -> str:
+	"""Normalise a calendar event field value to text for change detection.
+
+	Args:
+		field (str): Target Campaign Calendar Event fieldname.
+		value: Field value (str, date, datetime, int, or None).
+
+	Returns:
+		str: Canonical string representation, with None and empty values as "".
+
+	Raises:
+		None.
+
+	Side effects:
+		None.
+	"""
+	if value is None or value == "":
+		return ""
+	if field in _DATE_FIELDS:
+		return str(frappe.utils.get_datetime(value))
+	return str(value)
+
+
+def on_doctype_update():
+	"""Ensure the (event_type, source_name) index exists on Campaign Calendar Event.
+
+	Args:
+		None.
+
+	Returns:
+		None.
+
+	Raises:
+		None.
+
+	Side effects:
+		Creates a non-unique database index on (event_type, source_name) if absent.
+	"""
+	frappe.db.add_index("Campaign Calendar Event", ["event_type", "source_name"])
+
+
+def sync_from_source(doctype: str, source_name: str, doc=None) -> str | None:
 	"""Upsert a Campaign Calendar Event row for the given source document.
 
-	Returns the name of the upserted event, or None if the doctype is
-	not tracked (so callers can ignore unknown types safely).
+	Uses ``doc`` when provided to avoid re-reading the source document, and
+	skips saving an existing event when all serialised fields match the stored
+	values.
+
+	Args:
+		doctype (str): Source DocType name.
+		source_name (str): Source document name.
+		doc: Optional already-loaded source Document instance.
+
+	Returns:
+		str | None: Name of the upserted or unchanged event, or None if the
+			doctype is not tracked, missing, or suppressed.
+
+	Raises:
+		frappe.DoesNotExistError: Caught internally when loading a missing source.
+
+	Side effects:
+		Inserts, updates, or purges a Campaign Calendar Event row when needed.
 	"""
 	serialiser = _SERIALISERS.get(doctype)
 	if not serialiser:
 		return None
 
-	try:
-		doc = frappe.get_doc(doctype, source_name)
-	except frappe.DoesNotExistError:
-		return None
+	if doc is None:
+		try:
+			doc = frappe.get_doc(doctype, source_name)
+		except frappe.DoesNotExistError:
+			return None
 
 	data = serialiser(doc)
 	if data is None:
@@ -289,14 +350,22 @@ def sync_from_source(doctype: str, source_name: str) -> str | None:
 	data["color_hint"] = _color_hint(event_type, data.get("status", ""))
 
 	# Look for an existing event for this source document.
+	fields_to_fetch = ["name", *data.keys()]
 	existing = frappe.db.get_value(
 		"Campaign Calendar Event",
 		{"event_type": event_type, "source_name": source_name},
-		"name",
+		fields_to_fetch,
+		as_dict=True,
 	)
 
 	if existing:
-		event = frappe.get_doc("Campaign Calendar Event", existing)
+		changed = any(
+			_field_as_text(k, existing.get(k)) != _field_as_text(k, v)
+			for k, v in data.items()
+		)
+		if not changed:
+			return existing["name"]
+		event = frappe.get_doc("Campaign Calendar Event", existing["name"])
 		for k, v in data.items():
 			setattr(event, k, v)
 		event.save(ignore_permissions=True)
@@ -328,6 +397,19 @@ def backfill_all() -> dict:
 
 	Call once after install / migration:
 	  bench execute msuite_campaigns.campaign.doctype.campaign_calendar_event.campaign_calendar_event.backfill_all
+
+	Args:
+		None.
+
+	Returns:
+		dict: Mapping of doctype to number of source documents processed.
+
+	Raises:
+		frappe.QueryDeadlockError: Re-raised when a database conflict occurs so the
+			caller does not continue on a rolled-back transaction.
+
+	Side effects:
+		Upserts Campaign Calendar Event rows and logs non-conflict errors to Error Log.
 	"""
 	counts = {}
 	for doctype in _SERIALISERS:
@@ -335,6 +417,8 @@ def backfill_all() -> dict:
 		for n in names:
 			try:
 				sync_from_source(doctype, n)
+			except frappe.QueryDeadlockError:
+				raise
 			except Exception as exc:
 				frappe.log_error(
 					title=f"[Calendar Backfill] {doctype}/{n}",
@@ -362,16 +446,32 @@ def _cce_table_exists() -> bool:
 
 
 def on_source_save(doc, method=None):
-	"""Called on after_insert / on_update for all tracked doctypes.
+	"""Called on on_update (which also runs on insert) for all tracked doctypes.
 
 	No-ops gracefully if the Campaign Calendar Event table does not yet
 	exist (i.e. `bench migrate` hasn't been run after this feature was
 	deployed).
+
+	Args:
+		doc: Tracked source Document instance.
+		method (str | None): Frappe doc_events hook method name.
+
+	Returns:
+		None.
+
+	Raises:
+		frappe.QueryDeadlockError: Re-raised when a database conflict occurs so the
+			caller does not commit after MariaDB has rolled back the transaction.
+
+	Side effects:
+		Upserts a Campaign Calendar Event row or logs non-conflict errors to Error Log.
 	"""
 	if not _cce_table_exists():
 		return
 	try:
-		sync_from_source(doc.doctype, doc.name)
+		sync_from_source(doc.doctype, doc.name, doc=doc)
+	except frappe.QueryDeadlockError:
+		raise
 	except Exception as exc:
 		# Never let a calendar-sync failure block the main doc operation.
 		frappe.log_error(
@@ -385,11 +485,27 @@ def on_source_delete(doc, method=None):
 
 	No-ops gracefully if the Campaign Calendar Event table does not yet
 	exist.
+
+	Args:
+		doc: Tracked source Document instance being deleted.
+		method (str | None): Frappe doc_events hook method name.
+
+	Returns:
+		None.
+
+	Raises:
+		frappe.QueryDeadlockError: Re-raised when a database conflict occurs so the
+			caller does not commit after MariaDB has rolled back the transaction.
+
+	Side effects:
+		Deletes matching Campaign Calendar Event rows or logs non-conflict errors to Error Log.
 	"""
 	if not _cce_table_exists():
 		return
 	try:
 		purge_source(doc.doctype, doc.name)
+	except frappe.QueryDeadlockError:
+		raise
 	except Exception as exc:
 		frappe.log_error(
 			title=f"[Calendar Purge] {doc.doctype}/{doc.name}",
