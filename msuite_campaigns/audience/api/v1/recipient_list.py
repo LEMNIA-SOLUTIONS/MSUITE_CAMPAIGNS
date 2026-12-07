@@ -17,7 +17,8 @@ from frappe.utils import now_datetime
 
 from msuite_campaigns.audience.api.v1.audience import _loads
 from msuite_campaigns.broadcast.constants import CHANNELS
-from msuite_core.utils.pagination import clamp_page_length
+from msuite_core.utils.import_guard import assert_importable
+from msuite_core.utils.pagination import cap_rows, clamp_page_length
 
 DOCTYPE: str = "Recipient List"
 CHILD_DOCTYPE: str = "Recipient Contact"
@@ -571,7 +572,6 @@ def fetch_doctype_contacts(
 		None (read only).
 	"""
 	frappe.has_permission(DOCTYPE, "read", throw=True)
-	from msuite_core.utils.import_guard import assert_importable
 
 	if not doctype_to_import:
 		frappe.throw(_("DocType to import is required."), frappe.ValidationError)
@@ -596,8 +596,7 @@ def fetch_doctype_contacts(
 		fields=fields,
 		limit=limit_val + 1,
 	)
-	truncated = len(rows) > limit_val
-	rows = rows[:limit_val]
+	rows, truncated = cap_rows(rows, limit_val)
 
 	return {
 		"rows": [

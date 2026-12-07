@@ -50,6 +50,7 @@ from msuite_campaigns.broadcast.constants import (
 from msuite_campaigns.broadcast.permissions import has_permission as broadcast_has_permission
 from msuite_campaigns.broadcast.permissions import permitted_channels
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
+from msuite_core.utils.db import count_rows
 
 MAX_PAGE_LENGTH: int = 100
 EXPORT_LIMIT: int = 10000
@@ -351,12 +352,7 @@ def list_broadcasts(
 	if date_range:
 		parsed_filters.extend(_build_date_filters(date_range, date_from, date_to))
 
-	total_res = frappe.get_list(
-		"Broadcast",
-		filters=parsed_filters,
-		fields=[{"COUNT": "name", "as": "total"}],
-	)
-	total = cint(total_res[0].get("total")) if total_res else 0
+	total = count_rows("Broadcast", filters=parsed_filters)
 
 	if total == 0 or start >= total:
 		return {"rows": [], "total": total}
