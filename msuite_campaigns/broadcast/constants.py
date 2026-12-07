@@ -4,6 +4,20 @@ Defines channel identifiers, broadcast and channel lifecycle statuses,
 allowed status transitions, recipient statuses, and monotonic status ranks.
 """
 
+from msuite_core.services.permissions.roles import (
+	ADMIN,
+	CAMPAIGN_MANAGER,
+	CAMPAIGN_USER,
+	EMAIL_MANAGER,
+	EMAIL_USER,
+	SMS_MANAGER,
+	SMS_USER,
+	SYSTEM_MANAGER,
+	VIEWER,
+	WA_MANAGER,
+	WA_USER,
+)
+
 CHANNELS: tuple[str, ...] = ("WhatsApp", "Email", "SMS")
 
 BROADCAST_STATUSES: tuple[str, ...] = (
@@ -68,19 +82,6 @@ RECIPIENT_STATUS_RANK: dict[str, int] = {
 
 RECIPIENT_INSERT_BATCH: int = 1000
 
-from msuite_core.services.permissions.roles import (
-	ADMIN,
-	CAMPAIGN_MANAGER,
-	CAMPAIGN_USER,
-	EMAIL_MANAGER,
-	EMAIL_USER,
-	SMS_MANAGER,
-	SMS_USER,
-	SYSTEM_MANAGER,
-	VIEWER,
-	WA_MANAGER,
-	WA_USER,
-)
 
 CHANNEL_ROLES: dict[str, tuple[str, ...]] = {
 	"WhatsApp": (WA_MANAGER, WA_USER),
