@@ -175,14 +175,33 @@ def _broadcast_doctype(name: str) -> str | None:
 
 @frappe.whitelist(methods=["POST"])
 def bulk_delete_broadcasts(items: str) -> dict:
-	"""Batch delete broadcasts across Marketing Campaign, Bulk WhatsApp Message, Bulk Email Message, Bulk SMS Message."""
+	"""Batch delete broadcasts across Marketing Campaign, Bulk WhatsApp Message, Bulk Email Message, Bulk SMS Message.
+
+	What:
+		Deletes each requested broadcast or Marketing Campaign. For a Marketing Campaign,
+		deletes all linked child broadcasts/assets and the parent campaign inside a per-campaign
+		database savepoint so any child or parent failure rolls back that campaign atomically.
+
+	Params:
+		items (str): JSON-encoded list of broadcast names or ``{"name": ..., "doctype": ...}`` dicts.
+
+	Returns:
+		dict: ``{"ok": True, "deleted": int, "denied": int, "failed": list[{"name": str, "reason": str}]}``.
+
+	Raises:
+		None (individual delete errors are rolled back and returned in ``failed``).
+
+	Side effects:
+		Deletes authorized records and commits the transaction.
+	"""
 	item_list = _loads(items, [])
 	if not isinstance(item_list, list):
 		item_list = [items]
 
 	deleted = 0
 	denied = 0
-	for item in item_list:
+	failed: list[dict[str, str]] = []
+	for idx, item in enumerate(item_list):
 		name = None
 		doctype = None
 		if isinstance(item, str):
@@ -215,34 +234,36 @@ def bulk_delete_broadcasts(items: str) -> dict:
 				denied += 1
 				continue
 
-			# Delete child broadcasts and related assets under this campaign
-			for child_dt in _CASCADE_DOCTYPES:
-				if frappe.db.exists("DocType", child_dt):
-					field = "campaign_name" if child_dt == "Email Campaign" else "campaign"
-					if frappe.get_meta(child_dt).has_field(field):
-						for child in frappe.get_all(child_dt, filters={field: name}, pluck="name"):
-							try:
+		# perm: delete permission verified above for doctype and all cascade targets
+		sp_name = f"bulk_del_{idx}"
+		frappe.db.savepoint(sp_name)
+		try:
+			if doctype == "Marketing Campaign":
+				for child_dt in _CASCADE_DOCTYPES:
+					if frappe.db.exists("DocType", child_dt):
+						field = "campaign_name" if child_dt == "Email Campaign" else "campaign"
+						if frappe.get_meta(child_dt).has_field(field):
+							for child in frappe.get_all(child_dt, filters={field: name}, pluck="name"):
 								c_doc = frappe.get_doc(child_dt, child)
 								if c_doc.docstatus == 1 and hasattr(c_doc, "cancel"):
 									c_doc.flags.ignore_permissions = True
 									c_doc.cancel()
 								frappe.delete_doc(child_dt, child, ignore_permissions=True, force=True)
-							except Exception:
-								pass
 
-		# perm: delete permission verified above for doctype and all cascade targets
-		try:
 			doc = frappe.get_doc(doctype, name)
 			if doc.docstatus == 1 and hasattr(doc, "cancel"):
 				doc.flags.ignore_permissions = True
 				doc.cancel()
 			frappe.delete_doc(doctype, name, ignore_permissions=True, force=True)
+			frappe.db.release_savepoint(sp_name)
 			deleted += 1
 		except Exception as e:
+			frappe.db.rollback(save_point=sp_name)
 			frappe.log_error(f"Failed to delete {doctype} {name}: {e}", "bulk_delete_broadcasts")
+			failed.append({"name": name, "reason": str(e)[:200]})
 
 	frappe.db.commit()
-	return {"ok": True, "deleted": deleted, "denied": denied}
+	return {"ok": True, "deleted": deleted, "denied": denied, "failed": failed}
 
 
 _BROADCAST_DOCTYPES = ("Marketing Campaign", "Bulk WhatsApp Message", "Bulk SMS Message", "Bulk Email Message")

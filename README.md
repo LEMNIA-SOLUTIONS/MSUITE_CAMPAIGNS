@@ -47,6 +47,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - `reschedule_event` (`campaign/api/v1/calendar.py`) requires `Event` write permission before modifying `Meeting` events.
   - `launch_ai_call_broadcast` (`broadcast/api/v1/broadcast.py`) requires AI Calling role access (`_can_use_ai_calling()`), `Recipient List` read, and `Marketing Campaign` write (when a campaign is linked).
   - `duplicate_campaign` / `bulk_duplicate_campaigns` and `delete_campaign` / `bulk_delete_campaigns` (`campaign/api/v1/composer.py`) check read/create or delete permissions on every target campaign and all linked children (`Social Post`, `Ad Campaign`, `Ad Set`, `Ad`, `Bulk WhatsApp Message`, `Email Campaign`, `Broadcast`) up front, refusing the whole request if any check fails.
+  - `bulk_delete_broadcasts` (`audience/api/v1/audience.py`) wraps each campaign's cascade deletion (children + parent) in a database savepoint; any child or parent deletion failure rolls back that campaign and reports it in `failed` (`[{"name": ..., "reason": ...}]`).
   - `import_csv_to_campaign` (`campaign/api/bulk_import.py`) requires `Social Post` create permission before creating the Social Post.
   - `dispatch.hub._authorize` (`dispatch/hub.py`) requires `Marketing Campaign` create permission when `marketing_campaign` is omitted.
   - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`.
