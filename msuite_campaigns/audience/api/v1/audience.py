@@ -31,8 +31,11 @@ def _loads(raw, default):
 
 @frappe.whitelist()
 def list_audiences(search: str = "", limit: int = 100) -> list:
+	"""List legacy Audience records after verifying read permission."""
 	if not frappe.db.exists("DocType", DOCTYPE):
+		frappe.has_permission("Recipient List", "read", throw=True)
 		return []
+	frappe.has_permission(DOCTYPE, "read", throw=True)
 	filters = {}
 	if search:
 		filters["audience_name"] = ["like", f"%{search}%"]
@@ -62,7 +65,7 @@ def get_audience(name: str) -> dict:
 	return frappe.get_doc(DOCTYPE, name, check_permission=True).as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_audience(doc: str) -> dict:
 	# perm: Document.save() enforces create and write permissions
 	if not frappe.db.exists("DocType", DOCTYPE):
@@ -110,7 +113,7 @@ def save_audience(doc: str) -> dict:
 	return {"name": audience.name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_audience(name: str) -> dict:
 	# perm: frappe.delete_doc enforces delete permissions
 	if not frappe.db.exists("DocType", DOCTYPE):
@@ -119,7 +122,7 @@ def delete_audience(name: str) -> dict:
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_audiences(names: str) -> dict:
 	"""Batch delete audiences by list of names."""
 	# perm: frappe.delete_doc enforces delete permissions
@@ -170,16 +173,35 @@ def _broadcast_doctype(name: str) -> str | None:
 	return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_broadcasts(items: str) -> dict:
-	"""Batch delete broadcasts across Marketing Campaign, Bulk WhatsApp Message, Bulk Email Message, Bulk SMS Message."""
+	"""Batch delete broadcasts across Marketing Campaign, Bulk WhatsApp Message, Bulk Email Message, Bulk SMS Message.
+
+	What:
+		Deletes each requested broadcast or Marketing Campaign. For a Marketing Campaign,
+		deletes all linked child broadcasts/assets and the parent campaign inside a per-campaign
+		database savepoint so any child or parent failure rolls back that campaign atomically.
+
+	Params:
+		items (str): JSON-encoded list of broadcast names or ``{"name": ..., "doctype": ...}`` dicts.
+
+	Returns:
+		dict: ``{"ok": True, "deleted": int, "denied": int, "failed": list[{"name": str, "reason": str}]}``.
+
+	Raises:
+		None (individual delete errors are rolled back and returned in ``failed``).
+
+	Side effects:
+		Deletes authorized records and commits the transaction.
+	"""
 	item_list = _loads(items, [])
 	if not isinstance(item_list, list):
 		item_list = [items]
 
 	deleted = 0
 	denied = 0
-	for item in item_list:
+	failed: list[dict[str, str]] = []
+	for idx, item in enumerate(item_list):
 		name = None
 		doctype = None
 		if isinstance(item, str):
@@ -212,34 +234,36 @@ def bulk_delete_broadcasts(items: str) -> dict:
 				denied += 1
 				continue
 
-			# Delete child broadcasts and related assets under this campaign
-			for child_dt in _CASCADE_DOCTYPES:
-				if frappe.db.exists("DocType", child_dt):
-					field = "campaign_name" if child_dt == "Email Campaign" else "campaign"
-					if frappe.get_meta(child_dt).has_field(field):
-						for child in frappe.get_all(child_dt, filters={field: name}, pluck="name"):
-							try:
+		# perm: delete permission verified above for doctype and all cascade targets
+		sp_name = f"bulk_del_{idx}"
+		frappe.db.savepoint(sp_name)
+		try:
+			if doctype == "Marketing Campaign":
+				for child_dt in _CASCADE_DOCTYPES:
+					if frappe.db.exists("DocType", child_dt):
+						field = "campaign_name" if child_dt == "Email Campaign" else "campaign"
+						if frappe.get_meta(child_dt).has_field(field):
+							for child in frappe.get_all(child_dt, filters={field: name}, pluck="name"):
 								c_doc = frappe.get_doc(child_dt, child)
 								if c_doc.docstatus == 1 and hasattr(c_doc, "cancel"):
 									c_doc.flags.ignore_permissions = True
 									c_doc.cancel()
 								frappe.delete_doc(child_dt, child, ignore_permissions=True, force=True)
-							except Exception:
-								pass
 
-		# perm: delete permission verified above for doctype and all cascade targets
-		try:
 			doc = frappe.get_doc(doctype, name)
 			if doc.docstatus == 1 and hasattr(doc, "cancel"):
 				doc.flags.ignore_permissions = True
 				doc.cancel()
 			frappe.delete_doc(doctype, name, ignore_permissions=True, force=True)
+			frappe.db.release_savepoint(sp_name)
 			deleted += 1
 		except Exception as e:
+			frappe.db.rollback(save_point=sp_name)
 			frappe.log_error(f"Failed to delete {doctype} {name}: {e}", "bulk_delete_broadcasts")
+			failed.append({"name": name, "reason": str(e)[:200]})
 
 	frappe.db.commit()
-	return {"ok": True, "deleted": deleted, "denied": denied}
+	return {"ok": True, "deleted": deleted, "denied": denied, "failed": failed}
 
 
 _BROADCAST_DOCTYPES = ("Marketing Campaign", "Bulk WhatsApp Message", "Bulk SMS Message", "Bulk Email Message")
@@ -254,7 +278,7 @@ def _require_broadcast_write(name: str) -> None:
 			return
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pause_broadcast(name: str) -> dict:
 	"""Universal pause for Marketing Campaign or individual blast."""
 	if not name:
@@ -284,7 +308,7 @@ def pause_broadcast(name: str) -> dict:
 	frappe.throw(_("Unknown broadcast '{0}'.").format(name), frappe.DoesNotExistError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def resume_broadcast(name: str) -> dict:
 	"""Universal resume for Marketing Campaign or individual blast."""
 	if not name:
@@ -322,7 +346,7 @@ def resume_broadcast(name: str) -> dict:
 	frappe.throw(_("Unknown broadcast '{0}'.").format(name), frappe.DoesNotExistError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_broadcast(name: str) -> dict:
 	"""Universal retry for Marketing Campaign or individual blast."""
 	if not name:
@@ -469,7 +493,7 @@ def get_members(
 	return {"rows": rows, "total": total}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_member(
 	member_name: str, full_name: str = "", raw_phone: str = "", raw_email: str = ""
 ) -> dict:
@@ -508,7 +532,7 @@ def update_member(
 	return member.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_member(member_name: str) -> dict:
 	"""Remove one member row and refresh the parent's rollup counts."""
 	if not frappe.db.exists("DocType", DOCTYPE) or not frappe.db.exists("DocType", "Audience Member"):
@@ -606,7 +630,7 @@ def fetch_doctype_members(
 
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_members(
 	audience: str,
 	file_url: str = "",
@@ -641,7 +665,7 @@ def import_members(
 	return {"added": added, "skipped": len(rows) - added, "summary": summary}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_from_doctype(
 	audience: str,
 	doctype_to_import: str = "",
@@ -664,7 +688,7 @@ def import_from_doctype(
 	return {"added": added, "summary": doc.validate_members()}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_members_manual(audience: str, members: str | list) -> dict:
 	"""Append manual contact rows to an existing audience and trigger validation."""
 	if not frappe.db.exists("DocType", DOCTYPE):
@@ -679,7 +703,7 @@ def add_members_manual(audience: str, members: str | list) -> dict:
 
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def validate_audience(audience: str, force: int = 0) -> dict:
 	"""Re-run validation. Enqueued past a threshold — email verification is
 	network-bound and will outlive a web request on a large audience."""
@@ -806,7 +830,7 @@ def _detect_broadcast_type(name: str):
 	return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def get_broadcast_detail(
 	name: str,
 	channel: str = "",

@@ -99,7 +99,7 @@ def get_recipient_list(name: str) -> dict:
 	return frappe.get_doc(DOCTYPE, name, check_permission=True).as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_recipient_list(doc: str | dict) -> dict:
 	"""Create or update a Recipient List document with optional contact rows.
 
@@ -175,7 +175,7 @@ def save_recipient_list(doc: str | dict) -> dict:
 	return {"name": recipient_list.name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_recipient_list(name: str) -> dict:
 	"""Delete a single Recipient List document by name.
 
@@ -199,7 +199,7 @@ def delete_recipient_list(name: str) -> dict:
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_recipient_lists(names: str | list) -> dict:
 	"""Batch delete recipient lists by list of names.
 
@@ -329,7 +329,7 @@ def get_contacts(
 	return {"rows": rows, "total": total}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_contact(
 	contact_name: str,
 	full_name: str = "",
@@ -385,7 +385,7 @@ def update_contact(
 	return contact.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_contact(contact_name: str) -> dict:
 	"""Remove one contact row and refresh the parent's rollup counts.
 
@@ -424,7 +424,7 @@ def delete_contact(contact_name: str) -> dict:
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_contacts_manual(recipient_list: str, contacts: str | list) -> dict:
 	"""Append manual contact rows to an existing Recipient List and trigger validation.
 
@@ -487,6 +487,9 @@ def preview_file(file_url: str) -> dict:
 	if not file_url:
 		frappe.throw(_("File URL is required."), frappe.ValidationError)
 
+	from msuite_core.utils.files import require_file_read
+
+	require_file_read(file_url)
 	from msuite_campaigns.audience import validation_import_adapter as import_adapter
 	return import_adapter.preview(file_url)
 
@@ -522,6 +525,9 @@ def parse_file_rows(
 	if not file_url:
 		frappe.throw(_("File URL is required."), frappe.ValidationError)
 
+	from msuite_core.utils.files import require_file_read
+
+	require_file_read(file_url)
 	from msuite_campaigns.audience import validation_import_adapter as import_adapter
 	return import_adapter.rows_from_file(
 		file_url,
@@ -621,7 +627,7 @@ def fetch_doctype_members(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_contacts(
 	recipient_list: str,
 	file_url: str = "",
@@ -678,7 +684,7 @@ def import_contacts(
 	return {"added": added, "skipped": len(rows) - added, "summary": summary}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_from_doctype(
 	recipient_list: str,
 	doctype_to_import: str = "",
@@ -721,7 +727,7 @@ def import_from_doctype(
 	return {"added": added, "summary": doc.validate_contacts()}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def validate_recipient_list(recipient_list: str, force: int = 0) -> dict:
 	"""Trigger validation for a Recipient List, enqueuing background job if large.
 

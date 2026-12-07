@@ -5,7 +5,7 @@
 
 Provides helpers to resolve legacy DocType records to their unified counterparts
 (Broadcast or Recipient List) and to repoint external references (Channel Message,
-Marketing Campaign, MSuite Email Unsubscribe) to the new unified models.
+Marketing Campaign, Email Unsubscribe) to the new unified models.
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ def repoint_legacy_references(dry_run: bool = True) -> dict:
 	   legacy bulk message doctypes to 'Broadcast'.
 	2. Marketing Campaign: ensures the campaign relation is populated on
 	   the corresponding Broadcast rows.
-	3. MSuite Email Unsubscribe: populates source_broadcast link from source_campaign.
+	3. Email Unsubscribe: populates source_broadcast link from source_campaign.
 
 	Args:
 		dry_run: When True (default), does NOT modify any database records and
@@ -120,7 +120,7 @@ def repoint_legacy_references(dry_run: bool = True) -> dict:
 
 	Side effects:
 		When dry_run=False: updates tabChannel Message, tabBroadcast,
-		and tabMSuite Email Unsubscribe; commits changes.
+		and tabEmail Unsubscribe; commits changes.
 		When dry_run=True: no side effects.
 	"""
 	summary = {
@@ -177,11 +177,19 @@ def repoint_legacy_references(dry_run: bool = True) -> dict:
 								update_modified=False,
 							)
 
-	# 3. MSuite Email Unsubscribe.source_broadcast
-	unsubs = frappe.db.get_all(
-		"MSuite Email Unsubscribe",
-		filters={"source_campaign": ["is", "set"]},
-		fields=["name", "source_campaign", "source_broadcast"],
+	# 3. Email Unsubscribe.source_broadcast (custom field, absent on sites without msuite_email's install step)
+	unsubscribe_meta = frappe.get_meta("Email Unsubscribe")
+	has_source_broadcast = unsubscribe_meta.has_field("source_broadcast") and unsubscribe_meta.has_field(
+		"source_campaign"
+	)
+	unsubs = (
+		frappe.db.get_all(
+			"Email Unsubscribe",
+			filters={"source_campaign": ["is", "set"]},
+			fields=["name", "source_campaign", "source_broadcast"],
+		)
+		if has_source_broadcast
+		else []
 	)
 	summary["email_unsubscribes"]["checked"] = len(unsubs)
 	for u in unsubs:
@@ -190,7 +198,7 @@ def repoint_legacy_references(dry_run: bool = True) -> dict:
 			summary["email_unsubscribes"]["repointed"] += 1
 			if not dry_run:
 				frappe.db.set_value(
-					"MSuite Email Unsubscribe",
+					"Email Unsubscribe",
 					u.name,
 					"source_broadcast",
 					bc_name,

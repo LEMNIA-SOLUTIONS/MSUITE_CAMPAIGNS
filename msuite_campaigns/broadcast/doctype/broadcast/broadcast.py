@@ -214,6 +214,7 @@ class Broadcast(Document):
 		self._validate_foreign_channel_fields()
 		self._validate_recipient_source()
 		self._validate_products()
+		self._compile_template_variables()
 		self._validate_schedule_mode()
 		self._validate_scheduled_time()
 
@@ -382,6 +383,42 @@ class Broadcast(Document):
 			if not has_whatsapp:
 				p_label = self.meta.get_label("products") or "Products"
 				frappe.throw(_("{0} are only allowed when a WhatsApp channel is present.").format(p_label))
+
+	def _compile_template_variables(self) -> None:
+		"""Write the Template Variables table into each channel row's `template_variables` JSON.
+
+		Builds `{variable: {"type": "field", "value": fieldname}}`, the mapping the channel
+		senders already read; each value comes from the recipient's `recipient_data` at
+		send time. Channel rows already launched keep their current JSON. Nothing changes
+		when the table is empty.
+
+		Raises:
+			frappe.ValidationError: If rows exist without a Reference Doctype, or a row
+				names a field that does not exist on it.
+
+		Side effects:
+			Sets `template_variables` on editable channel rows.
+		"""
+		if not self.template_variable_map:
+			return
+		if not self.reference_doctype:
+			frappe.throw(_("Set Reference Doctype to use Template Variables."))
+
+		meta = frappe.get_meta(self.reference_doctype)
+		mapping: dict[str, dict[str, str]] = {}
+		for var in self.template_variable_map:
+			if var.field != "name" and not meta.has_field(var.field):
+				frappe.throw(
+					_("Template Variables row {0}: {1} has no field {2}.").format(
+						var.idx, self.reference_doctype, var.field
+					)
+				)
+			mapping[var.variable.strip()] = {"type": "field", "value": var.field}
+
+		compiled = frappe.as_json(mapping, indent=None)
+		for row in self.channels or []:
+			if row.status in (STATUS_DRAFT, STATUS_SCHEDULED, None):
+				row.template_variables = compiled
 
 	def _validate_schedule_mode(self) -> None:
 		"""Validate schedule mode and channel row scheduled times.

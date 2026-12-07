@@ -158,34 +158,22 @@ def has_permission(doc, ptype: str = "read", user: str | None = None, **kwargs) 
 
 	doc_channels = _get_doc_channels(doc)
 
-	if ptype == "delete":
-		# Delete strictly requires BROADCAST_ADMIN_ROLES or channel Manager role for every channel on doc.
-		# Campaign User and regular channel Users cannot delete.
-		held_manager_channels = {ch for ch, mgr in CHANNEL_MANAGER_ROLES.items() if mgr in user_roles}
-		if not doc_channels:
-			return bool(held_manager_channels)
-		return all(ch in held_manager_channels for ch in doc_channels)
-
-	is_read_all = any(r in user_roles for r in BROADCAST_READ_ALL_ROLES)
-	is_all_channel = any(r in user_roles for r in BROADCAST_ALL_CHANNEL_ROLES)
-	held_channels = {ch for ch, roles in CHANNEL_ROLES.items() if any(r in user_roles for r in roles)}
-	if is_all_channel:
-		held_channels = set(CHANNELS)
-
 	if ptype in ("read", "select"):
+		is_read_all = any(r in user_roles for r in BROADCAST_READ_ALL_ROLES)
+		is_all_channel = any(r in user_roles for r in BROADCAST_ALL_CHANNEL_ROLES)
 		if is_read_all or is_all_channel:
 			return True
+		held_channels = {ch for ch, roles in CHANNEL_ROLES.items() if any(r in user_roles for r in roles)}
 		if not doc_channels:
 			return bool(held_channels)
 		return any(ch in held_channels for ch in doc_channels)
 
-	# create, write, submit, cancel, etc.
-	# Admin already returned True above; non-admin with read-only roles (like Viewer) denied here
+	# create, write, delete, submit, cancel: require admin role or channel Manager role for every channel on doc.
+	# Campaign User and regular channel Users are read-only (D4).
+	held_manager_channels = {ch for ch, mgr in CHANNEL_MANAGER_ROLES.items() if mgr in user_roles}
 	if not doc_channels:
-		# doc with no channel rows yet: allow create for anyone with any channel role or admin
-		return bool(held_channels)
-
-	return all(ch in held_channels for ch in doc_channels)
+		return bool(held_manager_channels)
+	return all(ch in held_manager_channels for ch in doc_channels)
 
 
 def recipient_has_permission(doc, ptype: str = "read", user: str | None = None, **kwargs) -> bool:
@@ -223,29 +211,21 @@ def recipient_has_permission(doc, ptype: str = "read", user: str | None = None, 
 
 	channel = _get_recipient_channel(doc)
 
-	if ptype == "delete":
-		held_manager_channels = {ch for ch, mgr in CHANNEL_MANAGER_ROLES.items() if mgr in user_roles}
-		if not channel:
-			return bool(held_manager_channels)
-		return channel in held_manager_channels
-
-	is_read_all = any(r in user_roles for r in BROADCAST_READ_ALL_ROLES)
-	is_all_channel = any(r in user_roles for r in BROADCAST_ALL_CHANNEL_ROLES)
-	held_channels = {ch for ch, roles in CHANNEL_ROLES.items() if any(r in user_roles for r in roles)}
-	if is_all_channel:
-		held_channels = set(CHANNELS)
-
 	if ptype in ("read", "select"):
+		is_read_all = any(r in user_roles for r in BROADCAST_READ_ALL_ROLES)
+		is_all_channel = any(r in user_roles for r in BROADCAST_ALL_CHANNEL_ROLES)
 		if is_read_all or is_all_channel:
 			return True
+		held_channels = {ch for ch, roles in CHANNEL_ROLES.items() if any(r in user_roles for r in roles)}
 		if not channel:
 			return bool(held_channels)
 		return channel in held_channels
 
-	# write, create
+	# create, write, delete: require admin role or channel Manager role for the recipient's channel.
+	held_manager_channels = {ch for ch, mgr in CHANNEL_MANAGER_ROLES.items() if mgr in user_roles}
 	if not channel:
-		return bool(held_channels)
-	return channel in held_channels
+		return bool(held_manager_channels)
+	return channel in held_manager_channels
 
 
 def broadcast_query_conditions(user: str | None = None) -> str:

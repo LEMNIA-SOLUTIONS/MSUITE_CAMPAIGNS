@@ -74,6 +74,7 @@ class TestRecipientListApi(IntegrationTestCase):
 		cls.user_sms = _user(SMS_USER)
 		cls.user_viewer = _user(VIEWER)
 		cls.user_none = _user(None)
+		frappe.db.commit()
 
 	def setUp(self):
 		super().setUp()
@@ -192,8 +193,8 @@ class TestRecipientListApi(IntegrationTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				rl_api.delete_recipient_list(rl.name)
 
-	def test_campaign_user_can_create_read_write_but_not_delete(self):
-		"""Campaign User can create/edit but cannot delete recipient lists."""
+	def test_campaign_user_is_read_only(self):
+		"""Campaign User can read recipient lists, but cannot create/edit/delete."""
 		rl = self._create_recipient_list("CampUserTest")
 		frappe.set_user(self.user_usr)
 
@@ -201,12 +202,12 @@ class TestRecipientListApi(IntegrationTestCase):
 		doc_dict = rl_api.get_recipient_list(rl.name)
 		self.assertEqual(doc_dict["name"], rl.name)
 
-		# Can edit
-		save_res = rl_api.save_recipient_list({
-			"name": rl.name,
-			"description": "Updated by Campaign User",
-		})
-		self.assertEqual(save_res["name"], rl.name)
+		# Cannot edit
+		with self.assertRaises(frappe.PermissionError):
+			rl_api.save_recipient_list({
+				"name": rl.name,
+				"description": "Updated by Campaign User",
+			})
 
 		# Cannot delete doc
 		with self.assertRaises(frappe.PermissionError):
@@ -539,17 +540,25 @@ class TestRecipientListApi(IntegrationTestCase):
 		"""preview_file, parse_file_rows, and import_contacts handle file parsing adapter calls."""
 		frappe.set_user(self.user_mgr)
 		rl = self._create_recipient_list("FileImportRL")
+		# require_file_read needs a real File the caller owns; adapters stay mocked.
+		upload = frappe.get_doc({
+			"doctype": "File",
+			"file_name": "recipient-import-test.csv",
+			"content": "Phone,Email\n9876543210,file@example.com\n",
+			"is_private": 1,
+		}).insert()
+		file_url = upload.file_url
 
 		with patch("msuite_campaigns.audience.validation_import_adapter.preview", return_value={"columns": ["Phone", "Email"]}):
-			prev = rl_api.preview_file("/files/mock.csv")
+			prev = rl_api.preview_file(file_url)
 			self.assertEqual(prev["columns"], ["Phone", "Email"])
 
 		mock_rows = [{"raw_phone": "9876543210", "raw_email": "file@example.com"}]
 		with patch("msuite_campaigns.audience.validation_import_adapter.rows_from_file", return_value=mock_rows):
-			parsed = rl_api.parse_file_rows("/files/mock.csv")
+			parsed = rl_api.parse_file_rows(file_url)
 			self.assertEqual(len(parsed), 1)
 
-			imp = rl_api.import_contacts(rl.name, "/files/mock.csv", validate_now=1)
+			imp = rl_api.import_contacts(rl.name, file_url, validate_now=1)
 			self.assertEqual(imp["added"], 1)
 
 		rl.reload()
