@@ -56,137 +56,10 @@ EXPORT_LIMIT: int = 10000
 MAX_BULK_DELETE_LIMIT: int = 50
 
 
-def _planned_recipient_count(
-	doc_or_row: dict | Any,
-	channel_row: dict | Any | None = None,
-	list_counts: dict[str, dict[str, int]] | None = None,
-) -> int:
-	"""Compute planned recipient count for a broadcast or channel row.
-
-	For Draft or Scheduled rows with stored recipient_count == 0, reads
-	valid_phone_count (for WhatsApp and SMS) or valid_email_count (for Email)
-	from the linked Recipient List. If the source is Individual, returns 0
-	(individual rows are not stored prior to launch). For launched rows or
-	rows with non-zero stored count, returns the stored recipient count.
-
-	Params:
-		doc_or_row: Broadcast document or dictionary.
-		channel_row: Optional channel row dictionary or child doc.
-		list_counts: Optional pre-fetched map of recipient list names to counts dict.
-
-	Returns:
-		int: Planned recipient count (>= 0).
-
-	Exceptions:
-		None. Gracefully handles missing or unreadable lists by returning 0.
-
-	Side effects:
-		May query tabRecipient List if list_counts is not provided.
-	"""
-	if channel_row is not None:
-		status = getattr(channel_row, "status", None) or (
-			channel_row.get("status") if isinstance(channel_row, dict) else None
-		)
-		stored_count = cint(
-			getattr(channel_row, "recipient_count", None)
-			or (channel_row.get("recipient_count") if isinstance(channel_row, dict) else 0)
-		)
-		if status not in (STATUS_DRAFT, STATUS_SCHEDULED) or stored_count > 0:
-			return stored_count
-
-		recipient_source = getattr(doc_or_row, "recipient_source", None) or (
-			doc_or_row.get("recipient_source") if isinstance(doc_or_row, dict) else None
-		)
-		if recipient_source != "Recipient List":
-			return 0
-
-		list_name = getattr(doc_or_row, "recipient_list", None) or (
-			doc_or_row.get("recipient_list") if isinstance(doc_or_row, dict) else None
-		)
-		if not list_name:
-			return 0
-
-		list_data = None
-		if list_counts is not None:
-			list_data = list_counts.get(list_name)
-		else:
-			try:
-				if frappe.has_permission("Recipient List", "read", doc=list_name):
-					list_data = frappe.db.get_value(
-						"Recipient List",
-						list_name,
-						["valid_phone_count", "valid_email_count"],
-						as_dict=True,
-					)
-			except Exception:
-				list_data = None
-
-		if not list_data:
-			return 0
-
-		ch_name = getattr(channel_row, "channel", None) or (
-			channel_row.get("channel") if isinstance(channel_row, dict) else None
-		)
-		if ch_name in (CHANNEL_WHATSAPP, CHANNEL_SMS):
-			return cint(list_data.get("valid_phone_count"))
-		elif ch_name == CHANNEL_EMAIL:
-			return cint(list_data.get("valid_email_count"))
-		return 0
-
-	# doc_or_row top level
-	status = getattr(doc_or_row, "status", None) or (
-		doc_or_row.get("status") if isinstance(doc_or_row, dict) else None
-	)
-	stored_total = cint(
-		getattr(doc_or_row, "total_recipients", None)
-		or (doc_or_row.get("total_recipients") if isinstance(doc_or_row, dict) else 0)
-	)
-	if status not in (STATUS_DRAFT, STATUS_SCHEDULED) or stored_total > 0:
-		return stored_total
-
-	channels = getattr(doc_or_row, "channels", None) or (
-		doc_or_row.get("channels") if isinstance(doc_or_row, dict) else []
-	)
-	if channels:
-		counts = [
-			c.get("planned_recipient_count")
-			if isinstance(c, dict) and "planned_recipient_count" in c
-			else _planned_recipient_count(doc_or_row, c, list_counts=list_counts)
-			for c in channels
-		]
-		return max(counts, default=0)
-
-	recipient_source = getattr(doc_or_row, "recipient_source", None) or (
-		doc_or_row.get("recipient_source") if isinstance(doc_or_row, dict) else None
-	)
-	if recipient_source != "Recipient List":
-		return 0
-
-	list_name = getattr(doc_or_row, "recipient_list", None) or (
-		doc_or_row.get("recipient_list") if isinstance(doc_or_row, dict) else None
-	)
-	if not list_name:
-		return 0
-
-	list_data = None
-	if list_counts is not None:
-		list_data = list_counts.get(list_name)
-	else:
-		try:
-			if frappe.has_permission("Recipient List", "read", doc=list_name):
-				list_data = frappe.db.get_value(
-					"Recipient List",
-					list_name,
-					["valid_phone_count", "valid_email_count"],
-					as_dict=True,
-				)
-		except Exception:
-			list_data = None
-
-	if not list_data:
-		return 0
-
-	return cint(list_data.get("valid_phone_count")) or cint(list_data.get("valid_email_count")) or 0
+from msuite_campaigns.broadcast.planned_counts import (
+	fetch_recipient_list_counts,
+	planned_recipient_count as _planned_recipient_count,
+)
 
 
 def _build_date_filters(
@@ -388,27 +261,7 @@ def list_broadcasts(
 	parent_docs_map = {d["name"]: d for d in docs}
 
 	# Batched retrieval of recipient list counts for draft/scheduled broadcasts
-	distinct_lists = list({
-		d["recipient_list"]
-		for d in docs
-		if d.get("recipient_source") == "Recipient List" and d.get("recipient_list")
-	})
-	list_counts: dict[str, dict[str, int]] = {}
-	if distinct_lists:
-		try:
-			if frappe.has_permission("Recipient List", "read"):
-				fetched_lists = frappe.get_list(
-					"Recipient List",
-					filters={"name": ["in", distinct_lists]},
-					fields=["name", "valid_phone_count", "valid_email_count"],
-				)
-				list_counts = {
-					l["name"]: l
-					for l in fetched_lists
-					if frappe.has_permission("Recipient List", "read", doc=l["name"])
-				}
-		except Exception:
-			list_counts = {}
+	list_counts = fetch_recipient_list_counts(docs)
 
 	if broadcast_names:
 		all_channels = frappe.get_all(
