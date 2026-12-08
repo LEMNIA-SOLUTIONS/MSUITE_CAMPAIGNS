@@ -168,7 +168,7 @@ def materialize(
 
 
 def _get_opted_out_addresses(channel: str, addresses: list[str]) -> set[str]:
-	"""Look up unsubscribed addresses against tabContact.
+	"""Look up unsubscribed addresses against tabContact (SMS also asks the SMS app).
 
 	Args:
 		channel: Channel name ("WhatsApp", "Email", or "SMS").
@@ -183,6 +183,13 @@ def _get_opted_out_addresses(channel: str, addresses: list[str]) -> set[str]:
 	opted_out: set[str] = set()
 	if not addresses:
 		return opted_out
+
+	if channel == "SMS" and "msuite_sms" in (frappe.get_installed_apps() or []):
+		# The SMS app owns the canonical consent check (every store a STOP is
+		# written to), so an AWS-routed blast honours the same opt-outs as a send.
+		from msuite_sms.sms.services.consent import opted_out_sms_numbers
+
+		opted_out.update(opted_out_sms_numbers(addresses))
 
 	chunk_size = 1000
 	if channel in ("WhatsApp", "SMS"):
