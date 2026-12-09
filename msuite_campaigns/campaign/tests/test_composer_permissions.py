@@ -10,6 +10,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import frappe
+from frappe.model.document import Document
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
@@ -115,7 +116,6 @@ class TestComposerPermissions(IntegrationTestCase):
 		frappe.set_user(_ADMIN_USER)
 		cls.created_users: list[str] = []
 		cls.created_campaigns: list[str] = []
-		cls.created_user_perms: list[str] = []
 
 		cls.manager_user = _create_user((CAMPAIGN_MANAGER,), "mgr")
 		cls.campaign_user = _create_user((CAMPAIGN_USER,), "user")
@@ -282,6 +282,51 @@ class TestComposerPermissions(IntegrationTestCase):
 		self.created_campaigns.append(created_name)
 		updated = save_campaign(name=created_name, payload=json.dumps({"goal": "UpdatedByMgr"}))
 		self.assertEqual(updated["goal"], "UpdatedByMgr")
+
+	def test_writers_do_not_bypass_permissions(self):
+		"""save_campaign and bulk_update_campaign_status save with real permissions (no ignore_permissions).
+
+		Proof 1: a Campaign Manager cannot change a field raised to permlevel 1 (a bypass would let it through).
+		Proof 2: no Marketing Campaign ``Document.save`` from either writer passes ``ignore_permissions=True``.
+		"""
+		ps = make_property_setter(
+			_CAMPAIGN_DOCTYPE,
+			_RESTRICTED_FIELD,
+			"permlevel",
+			str(_RESTRICTED_PERMLEVEL),
+			"Int",
+			validate_fields_for_doctype=False,
+		)
+		frappe.clear_cache(doctype=_CAMPAIGN_DOCTYPE)
+		original_goal = frappe.db.get_value(_CAMPAIGN_DOCTYPE, self.mc_allowed, _RESTRICTED_FIELD)
+		original_save = Document.save
+		save_flags: list[object] = []
+
+		def _spy(doc, *args, **kwargs):
+			if doc.doctype == _CAMPAIGN_DOCTYPE:
+				save_flags.append(kwargs.get("ignore_permissions"))
+			return original_save(doc, *args, **kwargs)
+
+		try:
+			frappe.set_user(self.manager_user)
+			# Frappe resets a permlevel-1 value the user cannot write instead of raising.
+			save_campaign(name=self.mc_allowed, payload=json.dumps({_RESTRICTED_FIELD: "Tampered"}))
+			self.assertEqual(
+				frappe.db.get_value(_CAMPAIGN_DOCTYPE, self.mc_allowed, _RESTRICTED_FIELD), original_goal
+			)
+
+			with patch.object(Document, "save", _spy):
+				save_campaign(name=self.mc_allowed, payload=json.dumps({"campaign_name": "RenamedByMgr"}))
+				bulk_update_campaign_status(names=json.dumps([self.mc_allowed]), status="Active")
+			self.assertTrue(save_flags, "writers did not save through Document.save")
+			self.assertNotIn(True, save_flags)
+		finally:
+			frappe.set_user(_ADMIN_USER)
+			frappe.db.set_value(_CAMPAIGN_DOCTYPE, self.mc_allowed, "status", "Draft")
+			if ps and frappe.db.exists("Property Setter", ps.name):
+				frappe.delete_doc("Property Setter", ps.name, ignore_permissions=True, force=True)
+			frappe.clear_cache(doctype=_CAMPAIGN_DOCTYPE)
+			frappe.db.commit()
 
 	def test_bulk_update_campaign_status_permissions_and_reporting(self):
 		"""bulk_update_campaign_status refuses Campaign User, respects User Permissions, and updates for Manager."""
