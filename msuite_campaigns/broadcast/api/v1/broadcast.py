@@ -50,6 +50,7 @@ from msuite_campaigns.broadcast.constants import (
 from msuite_campaigns.broadcast.permissions import has_permission as broadcast_has_permission
 from msuite_campaigns.broadcast.permissions import permitted_channels
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
+from msuite_core.utils.db import count_rows
 
 MAX_PAGE_LENGTH: int = 100
 EXPORT_LIMIT: int = 10000
@@ -351,12 +352,7 @@ def list_broadcasts(
 	if date_range:
 		parsed_filters.extend(_build_date_filters(date_range, date_from, date_to))
 
-	total_res = frappe.get_list(
-		"Broadcast",
-		filters=parsed_filters,
-		fields=[{"COUNT": "name", "as": "total"}],
-	)
-	total = cint(total_res[0].get("total")) if total_res else 0
+	total = count_rows("Broadcast", filters=parsed_filters)
 
 	if total == 0 or start >= total:
 		return {"rows": [], "total": total}
@@ -696,7 +692,7 @@ def _sanitize_channel_row(ch: dict) -> dict:
 	return row
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_broadcast(
 	doc: str,
 	launch: int = 0,
@@ -830,7 +826,7 @@ def save_broadcast(
 	return {"name": b_doc.name, "status": b_doc.status, "results": results}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def launch_broadcast(name: str, individual_rows: str = "[]") -> dict:
 	"""Launch a Broadcast via hub.launch or lifecycle.launch.
 
@@ -868,7 +864,7 @@ def launch_broadcast(name: str, individual_rows: str = "[]") -> dict:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pause_broadcast(name: str, channel: str = "") -> dict:
 	"""Pause running channel rows on a Broadcast.
 
@@ -893,7 +889,7 @@ def pause_broadcast(name: str, channel: str = "") -> dict:
 	return hub.pause(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def resume_broadcast(name: str, channel: str = "") -> dict:
 	"""Resume paused channel rows on a Broadcast.
 
@@ -919,7 +915,7 @@ def resume_broadcast(name: str, channel: str = "") -> dict:
 	return hub.resume(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def cancel_broadcast(name: str, channel: str = "") -> dict:
 	"""Cancel non-terminal channel rows on a Broadcast.
 
@@ -944,7 +940,7 @@ def cancel_broadcast(name: str, channel: str = "") -> dict:
 	return hub.cancel(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_failed_broadcast(name: str, channel: str = "") -> dict:
 	"""Retry Failed or Partially Failed channel rows on a Broadcast.
 
@@ -970,7 +966,7 @@ def retry_failed_broadcast(name: str, channel: str = "") -> dict:
 	return hub.retry(name, channel=target_channel)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_broadcasts(names: str) -> dict:
 	"""Delete multiple Broadcast documents in batch, returning per-item outcomes.
 
@@ -1374,7 +1370,7 @@ def _future_scheduled_time_or_none(scheduled_time: Any) -> Any:
 	return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def clone_broadcast(name: str) -> dict:
 	"""Clone an existing Broadcast into a new Draft Broadcast with schedule mode and future times preserved.
 
@@ -1535,13 +1531,14 @@ AI_CALL_CONFIG_WHITELIST: tuple[str, ...] = (
 )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def launch_ai_call_broadcast(payload: str = "") -> dict:
 	"""Launch an AI calling broadcast for a recipient list via registered campaign adapter.
 
-	Validates write permission on Broadcast, parses payload, resolves the target
-	Recipient List, extracts reachable phone contacts, and routes to the registered
-	'ai_call' channel adapter to build and start the broadcast.
+	Validates write permission on Broadcast, AI Calling role access, read
+	permission on the target Recipient List, and write permission on the linked
+	Marketing Campaign (if provided), then routes to the registered 'ai_call'
+	channel adapter to build and start the broadcast.
 
 	Params:
 		payload: JSON string or dict containing:
@@ -1556,7 +1553,8 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 		dict: {"name": str} with the identifier of the created AI Calling Broadcast.
 
 	Exceptions:
-		frappe.PermissionError: If current user lacks write permission on Broadcast.
+		frappe.PermissionError: If current user lacks Broadcast write, AI Calling
+			role access, Recipient List read, or Marketing Campaign write permission.
 		frappe.ValidationError: If payload JSON is invalid, adapter is not registered,
 			or no reachable phone contacts exist in the recipient list.
 		frappe.DoesNotExistError: If target Recipient List does not exist.
@@ -1564,8 +1562,10 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 	Side effects:
 		Creates and starts an AI Calling Broadcast document via the channel adapter.
 	"""
-	# perm: enforce write permission on Broadcast
+	# perm: enforce write permission on Broadcast and AI Calling role access
 	frappe.has_permission("Broadcast", "write", throw=True)
+	if not _can_use_ai_calling():
+		frappe.throw(_("AI Calling permission is required."), frappe.PermissionError)
 
 	if isinstance(payload, str):
 		try:
@@ -1586,6 +1586,11 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 			_("Recipient List {0} not found.").format(rec_list_name),
 			frappe.DoesNotExistError,
 		)
+	frappe.has_permission("Recipient List", "read", doc=rec_list_name, throw=True)
+
+	campaign = data.get("campaign") or None
+	if campaign:
+		frappe.has_permission("Marketing Campaign", "write", doc=campaign, throw=True)
 
 	from msuite_campaigns.campaign.services import relationships
 
@@ -1622,8 +1627,6 @@ def launch_ai_call_broadcast(payload: str = "") -> dict:
 			clean_config["start_date"] = str(getdate(scheduled_time))
 		except Exception:
 			clean_config["start_date"] = str(scheduled_time)
-
-	campaign = data.get("campaign") or None
 
 	build_res = adapter["build"](campaign, rec_list, members, clean_config)
 	broadcast_name = build_res.get("name") if isinstance(build_res, dict) else str(build_res)

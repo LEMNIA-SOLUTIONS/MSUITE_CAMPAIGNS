@@ -103,7 +103,7 @@ class RecipientList(Document):
 			or phone_validator.DEFAULT_REGION
 		).upper()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def validate_contacts(self, force: int = 0) -> dict:
 		"""Run the Phase 1 validation pipeline over every contact and persist verdicts.
 
@@ -156,7 +156,7 @@ class RecipientList(Document):
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def import_from_linked_doctype(self) -> int:
 		"""Pull contacts from another DocType (CRM Lead, Contact, etc.) and save.
 

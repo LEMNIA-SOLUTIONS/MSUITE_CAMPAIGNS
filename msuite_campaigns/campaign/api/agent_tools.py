@@ -1,4 +1,4 @@
-"""Agent endpoints for Marketing Campaigns. Old path: msuite_workspace.api.v1.agent.agent_facade."""
+"""Agent endpoints for Marketing Campaigns."""
 
 from __future__ import annotations
 

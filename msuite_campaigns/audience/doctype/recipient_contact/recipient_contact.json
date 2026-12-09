@@ -35,7 +35,8 @@
    "description": "Exactly as imported. Never overwritten - needed to explain a rejection to the marketer.",
    "fieldname": "raw_phone",
    "fieldtype": "Data",
-   "label": "Raw Phone"
+   "label": "Raw Phone",
+   "search_index": 1
   },
   {
    "columns": 2,

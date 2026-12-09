@@ -231,6 +231,7 @@
    "delete": 1,
    "email": 1,
    "export": 1,
+   "permlevel": 0,
    "print": 1,
    "read": 1,
    "report": 1,
@@ -239,10 +240,18 @@
    "write": 1
   },
   {
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Campaign User"
+  },
+  {
    "create": 1,
    "delete": 1,
    "email": 1,
    "export": 1,
+   "permlevel": 0,
    "print": 1,
    "read": 1,
    "report": 1,
@@ -251,10 +260,18 @@
    "write": 1
   },
   {
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "WhatsApp User"
+  },
+  {
    "create": 1,
    "delete": 1,
    "email": 1,
    "export": 1,
+   "permlevel": 0,
    "print": 1,
    "read": 1,
    "report": 1,
@@ -263,10 +280,18 @@
    "write": 1
   },
   {
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Email User"
+  },
+  {
    "create": 1,
    "delete": 1,
    "email": 1,
    "export": 1,
+   "permlevel": 0,
    "print": 1,
    "read": 1,
    "report": 1,
@@ -275,42 +300,14 @@
    "write": 1
   },
   {
-   "create": 1,
-   "email": 1,
+   "permlevel": 0,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "WhatsApp User",
-   "write": 1
+   "role": "SMS User"
   },
   {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Email User",
-   "write": 1
-  },
-  {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "SMS User",
-   "write": 1
-  },
-  {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Campaign User",
-   "write": 1
-  },
-  {
+   "permlevel": 0,
    "read": 1,
    "report": 1,
    "role": "MSuite Viewer"

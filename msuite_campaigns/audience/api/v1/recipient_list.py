@@ -17,6 +17,8 @@ from frappe.utils import now_datetime
 
 from msuite_campaigns.audience.api.v1.audience import _loads
 from msuite_campaigns.broadcast.constants import CHANNELS
+from msuite_core.utils.import_guard import assert_importable
+from msuite_core.utils.pagination import cap_rows, clamp_page_length
 
 DOCTYPE: str = "Recipient List"
 CHILD_DOCTYPE: str = "Recipient Contact"
@@ -99,7 +101,7 @@ def get_recipient_list(name: str) -> dict:
 	return frappe.get_doc(DOCTYPE, name, check_permission=True).as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_recipient_list(doc: str | dict) -> dict:
 	"""Create or update a Recipient List document with optional contact rows.
 
@@ -175,7 +177,7 @@ def save_recipient_list(doc: str | dict) -> dict:
 	return {"name": recipient_list.name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_recipient_list(name: str) -> dict:
 	"""Delete a single Recipient List document by name.
 
@@ -199,7 +201,7 @@ def delete_recipient_list(name: str) -> dict:
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_recipient_lists(names: str | list) -> dict:
 	"""Batch delete recipient lists by list of names.
 
@@ -329,7 +331,7 @@ def get_contacts(
 	return {"rows": rows, "total": total}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_contact(
 	contact_name: str,
 	full_name: str = "",
@@ -385,7 +387,7 @@ def update_contact(
 	return contact.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_contact(contact_name: str) -> dict:
 	"""Remove one contact row and refresh the parent's rollup counts.
 
@@ -424,7 +426,7 @@ def delete_contact(contact_name: str) -> dict:
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_contacts_manual(recipient_list: str, contacts: str | list) -> dict:
 	"""Append manual contact rows to an existing Recipient List and trigger validation.
 
@@ -487,6 +489,9 @@ def preview_file(file_url: str) -> dict:
 	if not file_url:
 		frappe.throw(_("File URL is required."), frappe.ValidationError)
 
+	from msuite_core.utils.files import require_file_read
+
+	require_file_read(file_url)
 	from msuite_campaigns.audience import validation_import_adapter as import_adapter
 	return import_adapter.preview(file_url)
 
@@ -522,6 +527,9 @@ def parse_file_rows(
 	if not file_url:
 		frappe.throw(_("File URL is required."), frappe.ValidationError)
 
+	from msuite_core.utils.files import require_file_read
+
+	require_file_read(file_url)
 	from msuite_campaigns.audience import validation_import_adapter as import_adapter
 	return import_adapter.rows_from_file(
 		file_url,
@@ -540,8 +548,8 @@ def fetch_doctype_contacts(
 	name_field: str = "",
 	filters: str = "",
 	limit: int = 0,
-) -> list[dict]:
-	"""Fetch contact rows from a specified DocType into memory.
+) -> dict:
+	"""Fetch contact rows from a specified DocType into memory, bounded by ``MAX_LIST_LIMIT``.
 
 	Args:
 		doctype_to_import: Name of the DocType to import from.
@@ -549,10 +557,12 @@ def fetch_doctype_contacts(
 		email_field: DocType fieldname containing email addresses.
 		name_field: DocType fieldname containing full names.
 		filters: Optional JSON string or dict of filters.
-		limit: Maximum number of rows to retrieve (0 for all, up to MAX_LIST_LIMIT).
+		limit: Maximum number of rows to retrieve (0, negative, invalid, or above
+			``MAX_LIST_LIMIT`` are clamped to ``MAX_LIST_LIMIT``).
 
 	Returns:
-		list[dict]: List of contact dictionaries.
+		dict: ``{"rows": list[dict], "truncated": bool}`` where ``truncated`` is
+			``True`` when more than the effective limit matched.
 
 	Raises:
 		frappe.PermissionError: If caller lacks read permission on Recipient List or target DocType.
@@ -562,7 +572,6 @@ def fetch_doctype_contacts(
 		None (read only).
 	"""
 	frappe.has_permission(DOCTYPE, "read", throw=True)
-	from msuite_core.utils.import_guard import assert_importable
 
 	if not doctype_to_import:
 		frappe.throw(_("DocType to import is required."), frappe.ValidationError)
@@ -579,26 +588,28 @@ def fetch_doctype_contacts(
 			fields.append(f)
 
 	parsed_filters = _loads(filters, {})
-	limit_val = max(0, int(limit or 0))
-	if limit_val > 0:
-		limit_val = min(limit_val, MAX_LIST_LIMIT)
+	limit_val = clamp_page_length(limit, MAX_LIST_LIMIT, maximum=MAX_LIST_LIMIT)
 
 	rows = frappe.get_list(
 		doctype_to_import,
 		filters=parsed_filters,
 		fields=fields,
-		limit=limit_val,
+		limit=limit_val + 1,
 	)
+	rows, truncated = cap_rows(rows, limit_val)
 
-	return [
-		{
-			"full_name": (r.get(name_field) if name_field else "") or "",
-			"raw_phone": (r.get(phone_field) if phone_field else "") or "",
-			"raw_email": (r.get(email_field) if email_field else "") or "",
-			"recipient_data": "{}",
-		}
-		for r in rows
-	]
+	return {
+		"rows": [
+			{
+				"full_name": (r.get(name_field) if name_field else "") or "",
+				"raw_phone": (r.get(phone_field) if phone_field else "") or "",
+				"raw_email": (r.get(email_field) if email_field else "") or "",
+				"recipient_data": "{}",
+			}
+			for r in rows
+		],
+		"truncated": truncated,
+	}
 
 
 @frappe.whitelist()
@@ -609,7 +620,7 @@ def fetch_doctype_members(
 	name_field: str = "",
 	filters: str = "",
 	limit: int = 0,
-) -> list[dict]:
+) -> dict:
 	"""Compatibility alias for fetch_doctype_contacts."""
 	return fetch_doctype_contacts(
 		doctype_to_import=doctype_to_import,
@@ -621,7 +632,7 @@ def fetch_doctype_members(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_contacts(
 	recipient_list: str,
 	file_url: str = "",
@@ -678,7 +689,7 @@ def import_contacts(
 	return {"added": added, "skipped": len(rows) - added, "summary": summary}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def import_from_doctype(
 	recipient_list: str,
 	doctype_to_import: str = "",
@@ -820,7 +831,7 @@ def _new_contacts(recipient_list, rows: list[dict]) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def validate_recipient_list(recipient_list: str, force: int = 0) -> dict:
 	"""Trigger validation for a Recipient List, enqueuing background job if large.
 

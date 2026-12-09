@@ -23,6 +23,21 @@ import frappe
 from frappe import _
 
 from msuite_campaigns.campaign.doctype.marketing_campaign.marketing_campaign import campaign_name_exists
+from msuite_core.utils.pagination import clamp_page_length
+
+_DEFAULT_LIST_LIMIT = 50
+
+
+def _can_list(doctype: str) -> bool:
+	"""Return True when ``doctype`` is installed and the session user may read it (DocType level).
+
+	Parameters:
+		doctype (str): DocType name.
+
+	Returns:
+		bool: Whether a permission-aware list of that DocType may be attempted.
+	"""
+	return bool(frappe.db.exists("DocType", doctype)) and frappe.has_permission(doctype, "read")
 
 # ── Load + save ─────────────────────────────────────────────────────────
 
@@ -41,7 +56,7 @@ def get_campaign(name: str = "") -> dict:
 	return _serialize(doc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_campaign(name: str = "", payload: str = "") -> dict:
 	"""Insert (name="") or patch an existing Campaign. The Vue composer
 	sends only the fields it owns; everything else stays untouched.
@@ -134,8 +149,8 @@ def list_channels(campaign: str = "") -> dict:
 	# `title_field`); we ship it as `title` and the SPA falls back to
 	# `name` for unsaved rows.
 	social = []
-	if frappe.db.exists("DocType", "Social Post"):
-		social = frappe.get_all(
+	if _can_list("Social Post"):
+		social = frappe.get_list(
 			"Social Post",
 			filters={"campaign": campaign},
 			# `is_paused` powers the SPA's hasPausableChildren /
@@ -143,7 +158,7 @@ def list_channels(campaign: str = "") -> dict:
 			# surface based on real per-child state, not just Ad status.
 			fields=["name", "title", "status", "scheduled_at", "is_paused"],
 			order_by="creation desc",
-			limit=50,
+			limit=_DEFAULT_LIST_LIMIT,
 		)
 		# Enrich each Social Post with the per-account post rollup so
 		# the Campaign mission-control page can show counts + clickable
@@ -169,10 +184,10 @@ def list_channels(campaign: str = "") -> dict:
 
 		account_names = list({p.social_account for p in all_posts if p.social_account})
 		handle_by_name = {}
-		if account_names:
+		if account_names and frappe.has_permission("Social Account", "read"):
 			handle_by_name = {
 				r.name: (r.account_name or r.name)
-				for r in frappe.get_all(
+				for r in frappe.get_list(
 					"Social Account",
 					filters={"name": ["in", account_names]},
 					fields=["name", "account_name"],
@@ -213,13 +228,13 @@ def list_channels(campaign: str = "") -> dict:
 
 	# Ad Campaigns — one per Meta/Google launch.
 	ads = []
-	if frappe.db.exists("DocType", "Ad Campaign"):
-		ads = frappe.get_all(
+	if _can_list("Ad Campaign"):
+		ads = frappe.get_list(
 			"Ad Campaign",
 			filters={"campaign": campaign},
 			fields=["name", "campaign_name", "status", "platform", "objective", "platform_campaign_id"],
 			order_by="creation desc",
-			limit=50,
+			limit=_DEFAULT_LIST_LIMIT,
 		)
 
 	# WhatsApp Broadcasts — Broadcast rows with campaign = campaign and a WhatsApp channel,
@@ -281,7 +296,7 @@ def list_channels(campaign: str = "") -> dict:
 					seen_broadcast_names.add(b_name)
 
 	# 2. Legacy Bulk WhatsApp Message (additive, avoid duplicates)
-	if frappe.db.exists("DocType", "Bulk WhatsApp Message") and has_wa_perm:
+	if has_wa_perm and _can_list("Bulk WhatsApp Message"):
 		from msuite_campaigns.broadcast.legacy import resolve
 
 		wa_meta = frappe.get_meta("Bulk WhatsApp Message")
@@ -298,12 +313,12 @@ def list_channels(campaign: str = "") -> dict:
 		if wa_meta.has_field("is_paused"):
 			wa_fields.append("is_paused")
 
-		blasts = frappe.get_all(
+		blasts = frappe.get_list(
 			"Bulk WhatsApp Message",
 			filters={"campaign": campaign},
 			fields=wa_fields,
 			order_by="creation desc",
-			limit=50,
+			limit=_DEFAULT_LIST_LIMIT,
 		)
 		for wa in blasts:
 			wa_name = wa.get("name")
@@ -392,28 +407,24 @@ def _ai_call_rows(campaign: str) -> list[dict]:
 
 @frappe.whitelist()
 def list_whatsapp_blasts(campaign: str = "", search: str = "", limit: int = 50) -> dict:
-	"""List Bulk WhatsApp Message rows the marketer can link to this
-	Campaign — a Campaign can now have MANY broadcasts (1:N via
-	`Bulk WhatsApp Message.campaign`), replacing the old single-slot
-	`Marketing Campaign.whatsapp_blast` link.
+	"""List Bulk WhatsApp Message rows the marketer can link to this Campaign.
 
-	Why a picker instead of an inline composer? Bulk WhatsApp Message
-	has a heavy creation flow (recipient list, template variables,
-	schedule) that's already polished in the Desk form. The Campaign
-	Mission Control just needs to LINK an existing blast — creation
-	stays in Desk.
+	Args:
+		campaign: Optional Marketing Campaign name. When given, caller must hold
+			read permission on that campaign.
+		search: Optional title substring filter.
+		limit: Requested page size, clamped via ``clamp_page_length``.
 
 	Returns:
-	  {
-	    "current":  [<name>, ...],         # blasts already linked to this Campaign
-	    "rows": [
-	      {name, title, status, recipient_count, scheduled, linked_to}
-	    ]
-	  }
+		dict: ``{"current": [<name>, ...], "rows": [...]}`` where ``linked_to``
+			names any other campaign already linked to the blast.
 
-	`linked_to` is the *other* Campaign's name when a blast is already
-	linked elsewhere — surfaces in the picker as a "used by X" hint so
-	the marketer doesn't accidentally steal it.
+	Raises:
+		frappe.PermissionError: If caller lacks read permission on the supplied
+			Marketing Campaign or on Bulk WhatsApp Message.
+
+	Side effects:
+		None (read-only query).
 	"""
 	if campaign:
 		if not frappe.has_permission("Marketing Campaign", "read", doc=campaign):
@@ -423,6 +434,9 @@ def list_whatsapp_blasts(campaign: str = "", search: str = "", limit: int = 50) 
 
 	if not frappe.db.exists("DocType", "Bulk WhatsApp Message"):
 		return {"current": [], "rows": []}
+
+	if not campaign:
+		frappe.has_permission("Bulk WhatsApp Message", "read", throw=True)
 
 	meta = frappe.get_meta("Bulk WhatsApp Message")
 
@@ -447,12 +461,12 @@ def list_whatsapp_blasts(campaign: str = "", search: str = "", limit: int = 50) 
 		# ("Summer launch blast"), not the auto-id.
 		filters = {"title": ["like", f"%{search}%"]}
 
-	raw = frappe.get_all(
+	raw = frappe.get_list(
 		"Bulk WhatsApp Message",
 		filters=filters,
 		fields=fields,
 		order_by="modified desc",
-		limit=int(limit or 50),
+		limit=clamp_page_length(limit, _DEFAULT_LIST_LIMIT),
 	)
 
 	rows = []
@@ -547,7 +561,7 @@ def list_broadcasts_for_campaign(campaign: str = "", search: str = "", limit: in
 	return {"current": current, "rows": rows}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def link_broadcast(campaign: str, broadcast: str) -> dict:
 	"""Link an existing Broadcast to a Marketing Campaign.
 
@@ -583,7 +597,7 @@ def link_broadcast(campaign: str, broadcast: str) -> dict:
 	return {"status": "success", "broadcast": broadcast, "campaign": campaign}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unlink_broadcast(broadcast: str) -> dict:
 	"""Detach a Broadcast from whichever Marketing Campaign it is currently linked to.
 
@@ -610,7 +624,7 @@ def unlink_broadcast(broadcast: str) -> dict:
 	return {"status": "success", "broadcast": broadcast}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def link_whatsapp_blast(campaign: str, blast: str) -> dict:
 	"""Link an existing Bulk WhatsApp Message to this Campaign — sets
 	the broadcast's own `campaign` field (the real, 1:N relationship).
@@ -633,7 +647,7 @@ def link_whatsapp_blast(campaign: str, blast: str) -> dict:
 	return {"status": "success", "blast": blast, "campaign": campaign}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unlink_whatsapp_blast(blast: str) -> dict:
 	"""Detach a Bulk WhatsApp Message from whichever Campaign it's
 	currently linked to."""
@@ -741,7 +755,100 @@ def _serialize(doc) -> dict:
 	return out
 
 
-@frappe.whitelist()
+def _check_child_permissions(
+	doctype: str,
+	names: list[str],
+	ptype: str,
+	*,
+	check_create: bool = False,
+) -> None:
+	"""Verify ``ptype`` (and optionally ``create``) permission for every record in ``names``."""
+	for doc_name in names:
+		frappe.has_permission(doctype, ptype, doc=doc_name, throw=True)
+		if check_create:
+			frappe.has_permission(doctype, "create", throw=True)
+
+
+def _check_duplicate_permissions(name: str, duplicate_children: int) -> None:
+	"""Verify read/create permissions on the campaign and all child assets before cloning."""
+	frappe.has_permission("Marketing Campaign", "read", doc=name, throw=True)
+	frappe.has_permission("Marketing Campaign", "create", throw=True)
+
+	if not int(duplicate_children):
+		return
+
+	if frappe.db.exists("DocType", "Social Post"):
+		social_posts = frappe.get_all("Social Post", filters={"campaign": name}, pluck="name")
+		_check_child_permissions("Social Post", social_posts, "read", check_create=True)
+
+	if frappe.db.exists("DocType", "Ad Campaign"):
+		ad_campaigns = frappe.get_all("Ad Campaign", filters={"campaign": name}, pluck="name")
+		_check_child_permissions("Ad Campaign", ad_campaigns, "read", check_create=True)
+		if ad_campaigns and frappe.db.exists("DocType", "Ad Set"):
+			ad_sets = frappe.get_all("Ad Set", filters={"ad_campaign": ["in", ad_campaigns]}, pluck="name")
+			_check_child_permissions("Ad Set", ad_sets, "read", check_create=True)
+			if ad_sets and frappe.db.exists("DocType", "Ad"):
+				ads = frappe.get_all("Ad", filters={"ad_set": ["in", ad_sets]}, pluck="name")
+				_check_child_permissions("Ad", ads, "read", check_create=True)
+
+	old_blasts: list[str] = []
+	if frappe.db.exists("DocType", "Bulk WhatsApp Message"):
+		old_blasts = frappe.get_all("Bulk WhatsApp Message", filters={"campaign": name}, pluck="name")
+		_check_child_permissions("Bulk WhatsApp Message", old_blasts, "read", check_create=True)
+
+	if frappe.db.exists("DocType", "Email Campaign"):
+		email_campaigns = frappe.get_all("Email Campaign", filters={"campaign_name": name}, pluck="name")
+		_check_child_permissions("Email Campaign", email_campaigns, "read", check_create=True)
+
+	if frappe.db.exists("DocType", "Broadcast"):
+		old_blasts_set = set(old_blasts)
+		broadcasts = frappe.get_all(
+			"Broadcast",
+			filters={"campaign": name},
+			fields=["name", "legacy_doctype", "legacy_name"],
+		)
+		broadcast_names = [
+			b.name
+			for b in broadcasts
+			if not (b.legacy_doctype == "Bulk WhatsApp Message" and b.legacy_name in old_blasts_set)
+		]
+		_check_child_permissions("Broadcast", broadcast_names, "read", check_create=True)
+
+
+def _check_ad_descendant_delete_permissions(ad_campaigns: list[str]) -> None:
+	"""Verify delete permission on the Ad Sets and Ads that an Ad Campaign delete removes."""
+	if not frappe.db.exists("DocType", "Ad Set"):
+		return
+	ad_sets = frappe.get_all("Ad Set", filters={"ad_campaign": ["in", ad_campaigns]}, pluck="name")
+	_check_child_permissions("Ad Set", ad_sets, "delete")
+	if ad_sets and frappe.db.exists("DocType", "Ad"):
+		ads = frappe.get_all("Ad", filters={"ad_set": ["in", ad_sets]}, pluck="name")
+		_check_child_permissions("Ad", ads, "delete")
+
+
+def _check_delete_permissions(name: str, cascade: int) -> None:
+	"""Verify delete permissions on the campaign and, when cascading, all child assets."""
+	frappe.has_permission("Marketing Campaign", "delete", doc=name, throw=True)
+	if not int(cascade):
+		return
+
+	child_specs = (
+		("Social Post", "campaign"),
+		("Ad Campaign", "campaign"),
+		("Bulk WhatsApp Message", "campaign"),
+		("Email Campaign", "campaign_name"),
+		("Broadcast", "campaign"),
+	)
+	for doctype, campaign_field in child_specs:
+		if frappe.db.exists("DocType", doctype):
+			names = frappe.get_all(doctype, filters={campaign_field: name}, pluck="name")
+			_check_child_permissions(doctype, names, "delete")
+			if doctype == "Ad Campaign" and names:
+				# AdCampaign.on_trash deletes its Ad Sets and Ads with ignore_permissions.
+				_check_ad_descendant_delete_permissions(names)
+
+
+@frappe.whitelist(methods=["POST"])
 def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 	"""Duplicate a Marketing Campaign.
 
@@ -757,16 +864,13 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 		dict: Serialized dictionary of the newly created Marketing Campaign.
 
 	Raises:
-		frappe.PermissionError: If the user lacks read permission on the campaign or create permission on Marketing Campaign.
+		frappe.PermissionError: If the user lacks read/create permission on the campaign or any child asset.
 
 	Side effects:
 		Inserts cloned Marketing Campaign and child documents into the database,
 		commits the database transaction (frappe.db.commit).
 	"""
-	if not frappe.has_permission("Marketing Campaign", "read", doc=name):
-		frappe.throw(_("You do not have permission to duplicate this campaign."), frappe.PermissionError)
-	if not frappe.has_permission("Marketing Campaign", "create"):
-		frappe.throw(_("You do not have permission to create campaigns."), frappe.PermissionError)
+	_check_duplicate_permissions(name, duplicate_children)
 
 	# 1. Copy the Marketing Campaign doc
 	from msuite_campaigns.campaign.doctype.marketing_campaign.marketing_campaign import (
@@ -781,7 +885,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 	new_mc.next_run_at = None
 	new_mc.parent_recurring_campaign = ""
 	new_mc.whatsapp_blast = ""  # reset WhatsApp blast link first, we will set it if we duplicate it
-	new_mc.insert(ignore_permissions=True)
+	new_mc.insert()
 
 	# 2. Duplicate child records if requested
 	if int(duplicate_children):
@@ -799,7 +903,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 					p.platform_post_id = ""
 					p.platform_post_url = ""
 					p.failure_reason = ""
-				new_sc.insert(ignore_permissions=True)
+				new_sc.insert()
 
 		# Helper to deep-clone configuration docs so duplicate does not share mutable config with original
 		def _clone_config_link(doc, fieldname: str, doctype: str) -> None:
@@ -826,7 +930,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 				new_ac.launch_on_run = 0
 				_clone_config_link(new_ac, "budget_configuration", "Budget Configuration")
 				_clone_config_link(new_ac, "conversion_configuration", "Conversion Configuration")
-				new_ac.insert(ignore_permissions=True)
+				new_ac.insert()
 
 				# Duplicate associated Ad Sets and Ads
 				ad_sets = frappe.get_all("Ad Set", filters={"ad_campaign": ac_name}, fields=["name"])
@@ -838,7 +942,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 					_clone_config_link(new_as, "budget_configuration", "Budget Configuration")
 					_clone_config_link(new_as, "conversion_configuration", "Conversion Configuration")
 					_clone_config_link(new_as, "tracking_configuration", "Tracking Configuration")
-					new_as.insert(ignore_permissions=True)
+					new_as.insert()
 
 					# Duplicate Ads under this Ad Set
 					ads = frappe.get_all("Ad", filters={"ad_set": old_as.name}, fields=["name"])
@@ -848,7 +952,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 						new_ad.ad_campaign = new_ac.name
 						new_ad.ad_set = new_as.name
 						_clone_config_link(new_ad, "tracking_configuration", "Tracking Configuration")
-						new_ad.insert(ignore_permissions=True)
+						new_ad.insert()
 
 		# C. Duplicate every Bulk WhatsApp Message under the campaign
 		# (1:N via Bulk WhatsApp Message.campaign).
@@ -863,7 +967,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 				new_wa.sent_count = 0
 				new_wa.is_paused = 0
 				new_wa.scheduled_time = None
-				new_wa.insert(ignore_permissions=True, ignore_links=True)
+				new_wa.insert(ignore_links=True)
 
 		# D. Duplicate Email Campaigns
 		if frappe.db.exists("DocType", "Email Campaign"):
@@ -873,7 +977,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 				new_ec = frappe.copy_doc(old_ec)
 				new_ec.campaign_name = new_mc.name
 				new_ec.status = "Draft"
-				new_ec.insert(ignore_permissions=True, ignore_links=True)
+				new_ec.insert(ignore_links=True)
 
 		# E. Duplicate Broadcasts under the campaign
 		if frappe.db.exists("DocType", "Broadcast"):
@@ -914,7 +1018,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 						setattr(ch, "variable_type", "")
 					if getattr(ch, "channel", None) == "SMS":
 						ch.actual_credits = 0
-				new_b.insert(ignore_permissions=True, ignore_links=True)
+				new_b.insert(ignore_links=True)
 
 				# For recipient_source == "Individual", clone Broadcast Recipient rows via recipients.bulk_insert_recipients
 				if getattr(old_b, "recipient_source", None) == "Individual":
@@ -969,13 +1073,13 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 	return _serialize(new_mc)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_campaign(name: str, cascade: int = 0) -> dict:
 	"""Delete a Marketing Campaign. If cascade is 0 and child records exist,
-	we warn the user. If cascade is 1, we perform cascade delete.
+	we warn the user. If cascade is 1, checks delete permissions on all children
+	before performing cascade delete.
 	"""
-	if not frappe.has_permission("Marketing Campaign", "delete", doc=name):
-		frappe.throw(_("You do not have permission to delete this campaign."), frappe.PermissionError)
+	_check_delete_permissions(name, cascade)
 
 	counts = _get_relationship_counts(name)
 	has_children = any(v > 0 for v in counts.values())
@@ -989,31 +1093,31 @@ def delete_campaign(name: str, cascade: int = 0) -> dict:
 		if frappe.db.exists("DocType", "Social Post"):
 			social_posts = frappe.get_all("Social Post", filters={"campaign": name}, pluck="name")
 			for sc in social_posts:
-				frappe.delete_doc("Social Post", sc, ignore_permissions=True, force=True)
+				frappe.delete_doc("Social Post", sc, force=True)
 
 		# Delete Ad Campaigns (this invokes on_trash which deletes all child Ad assets!)
 		if frappe.db.exists("DocType", "Ad Campaign"):
 			ad_campaigns = frappe.get_all("Ad Campaign", filters={"campaign": name}, pluck="name")
 			for ac in ad_campaigns:
-				frappe.delete_doc("Ad Campaign", ac, ignore_permissions=True, force=True)
+				frappe.delete_doc("Ad Campaign", ac, force=True)
 
 		# Delete every Bulk WhatsApp Message under the campaign (1:N)
 		if frappe.db.exists("DocType", "Bulk WhatsApp Message"):
 			blasts = frappe.get_all("Bulk WhatsApp Message", filters={"campaign": name}, pluck="name")
 			for blast in blasts:
-				frappe.delete_doc("Bulk WhatsApp Message", blast, ignore_permissions=True, force=True)
+				frappe.delete_doc("Bulk WhatsApp Message", blast, force=True)
 
 		# Delete Email Campaigns
 		if frappe.db.exists("DocType", "Email Campaign"):
 			email_campaigns = frappe.get_all("Email Campaign", filters={"campaign_name": name}, pluck="name")
 			for ec in email_campaigns:
-				frappe.delete_doc("Email Campaign", ec, ignore_permissions=True, force=True)
+				frappe.delete_doc("Email Campaign", ec, force=True)
 
 		# Delete Broadcasts under the campaign
 		if frappe.db.exists("DocType", "Broadcast"):
 			broadcasts = frappe.get_all("Broadcast", filters={"campaign": name}, pluck="name")
 			for b in broadcasts:
-				frappe.delete_doc("Broadcast", b, ignore_permissions=True, force=True)
+				frappe.delete_doc("Broadcast", b, force=True)
 
 	# AI call broadcasts are never deleted with the campaign: they hold call recordings,
 	# transcripts and outcomes, and a running one must be stopped first. They are detached
@@ -1022,7 +1126,7 @@ def delete_campaign(name: str, cascade: int = 0) -> dict:
 		frappe.db.set_value("AI Calling Broadcast", {"campaign": name}, "campaign", None, update_modified=False)
 
 	# Delete parent campaign itself
-	frappe.delete_doc("Marketing Campaign", name, ignore_permissions=True, force=True)
+	frappe.delete_doc("Marketing Campaign", name, force=True)
 	frappe.db.commit()
 
 	return {"status": "success", "message": "Campaign deleted successfully."}
@@ -1120,7 +1224,7 @@ def count_marketing_campaigns(filters: str = "[]") -> dict:
 	return {"total": len(rows), "by_status": counts}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_campaign_status(name: str, status: str) -> dict:
 	"""Generic status-editor RPC behind the form's Hero buttons — a
 	bare status flip, deliberately with no channel fan-out (use
@@ -1182,24 +1286,18 @@ def get_campaign_activity(campaign: str) -> list:
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_delete_campaigns(names: str, cascade: int = 0) -> list[dict]:
+	"""Bulk delete Marketing Campaigns after verifying delete permissions on all targets and children."""
 	import json
 
 	campaign_names = json.loads(names)
+	for name in campaign_names:
+		_check_delete_permissions(name, cascade)
+
 	results = []
 	for name in campaign_names:
 		try:
-			if not frappe.has_permission("Marketing Campaign", "delete", doc=name):
-				results.append(
-					{
-						"name": name,
-						"deleted": False,
-						"failed": True,
-						"reason": _("You do not have permission to delete this campaign."),
-					}
-				)
-				continue
 
 			counts = _get_relationship_counts(name)
 			has_children = any(v > 0 for v in counts.values())
@@ -1238,31 +1336,31 @@ def bulk_delete_campaigns(names: str, cascade: int = 0) -> list[dict]:
 				if frappe.db.exists("DocType", "Social Post"):
 					social_posts = frappe.get_all("Social Post", filters={"campaign": name}, pluck="name")
 					for sc in social_posts:
-						frappe.delete_doc("Social Post", sc, ignore_permissions=True, force=True)
+						frappe.delete_doc("Social Post", sc, force=True)
 
 				if frappe.db.exists("DocType", "Ad Campaign"):
 					ad_campaigns = frappe.get_all("Ad Campaign", filters={"campaign": name}, pluck="name")
 					for ac in ad_campaigns:
-						frappe.delete_doc("Ad Campaign", ac, ignore_permissions=True, force=True)
+						frappe.delete_doc("Ad Campaign", ac, force=True)
 
 				if frappe.db.exists("DocType", "Bulk WhatsApp Message"):
 					blasts = frappe.get_all("Bulk WhatsApp Message", filters={"campaign": name}, pluck="name")
 					for blast in blasts:
-						frappe.delete_doc("Bulk WhatsApp Message", blast, ignore_permissions=True, force=True)
+						frappe.delete_doc("Bulk WhatsApp Message", blast, force=True)
 
 				if frappe.db.exists("DocType", "Email Campaign"):
 					email_campaigns = frappe.get_all(
 						"Email Campaign", filters={"campaign_name": name}, pluck="name"
 					)
 					for ec in email_campaigns:
-						frappe.delete_doc("Email Campaign", ec, ignore_permissions=True, force=True)
+						frappe.delete_doc("Email Campaign", ec, force=True)
 
 				if frappe.db.exists("DocType", "Broadcast"):
 					broadcasts = frappe.get_all("Broadcast", filters={"campaign": name}, pluck="name")
 					for b in broadcasts:
-						frappe.delete_doc("Broadcast", b, ignore_permissions=True, force=True)
+						frappe.delete_doc("Broadcast", b, force=True)
 
-			frappe.delete_doc("Marketing Campaign", name, ignore_permissions=True, force=True)
+			frappe.delete_doc("Marketing Campaign", name, force=True)
 			frappe.db.commit()
 
 			results.append({"name": name, "deleted": True, "failed": False, "reason": ""})
@@ -1273,7 +1371,7 @@ def bulk_delete_campaigns(names: str, cascade: int = 0) -> list[dict]:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_update_campaign_status(names: str, status: str) -> list[dict]:
 	"""Same bare-status-flip contract as `update_campaign_status`, looped
 	over multiple campaigns — see that function's docstring for why
@@ -1306,12 +1404,16 @@ def bulk_update_campaign_status(names: str, status: str) -> list[dict]:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_duplicate_campaigns(names: str, duplicate_children: int = 0) -> list[dict]:
-	# perm: delegated to duplicate_campaign
+	"""Bulk duplicate Marketing Campaigns after verifying permissions on all targets and children."""
+	# perm: pre-checked across all items via _check_duplicate_permissions before any clone
 	import json
 
 	campaign_names = json.loads(names)
+	for name in campaign_names:
+		_check_duplicate_permissions(name, duplicate_children)
+
 	results = []
 	for name in campaign_names:
 		try:
@@ -1322,7 +1424,7 @@ def bulk_duplicate_campaigns(names: str, duplicate_children: int = 0) -> list[di
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_pause_campaigns(names: str) -> list[dict]:
 	# perm: delegated to runner.pause_campaign
 	import json
@@ -1340,7 +1442,7 @@ def bulk_pause_campaigns(names: str) -> list[dict]:
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_resume_campaigns(names: str) -> list[dict]:
 	# perm: delegated to runner.resume_campaign
 	import json
