@@ -61,6 +61,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - `import_csv_to_campaign` (`campaign/api/bulk_import.py`) requires `Social Post` create permission before creating the Social Post.
   - `dispatch.hub._authorize` (`dispatch/hub.py`) requires `Marketing Campaign` create permission when `marketing_campaign` is omitted.
   - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`, and clamps `limit` (default `100`, max `api_list_max_page_length`, default `200`).
+  - `list_marketing_campaigns` and `count_marketing_campaigns` (`campaign/api/v1/composer.py`) query via `frappe.get_list` so User Permissions are enforced, clamp `limit` via `clamp_page_length` (default `100`, max `api_list_max_page_length`), and refuse caller-chosen `fields` or `filters` that reference fields the caller cannot read (`frappe.PermissionError`). `save_campaign` and `bulk_update_campaign_status` check per-record permissions and save without `ignore_permissions=True`.
 - **POST-only mutating endpoints**: All 65 mutating/action whitelisted endpoints require `POST` (`methods=["POST"]`), guarded by `msuite_campaigns/tests/test_post_only_msuite_campaigns.py`.
 
 ### Recipient Lists and Broadcasts
