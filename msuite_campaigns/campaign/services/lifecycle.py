@@ -301,5 +301,5 @@ def activate_due_marketing_campaigns() -> None:
 			doc.db_set("status", "Active", update_modified=True)
 			doc.reload()
 			emit(CampaignEvent.STARTED, doc.name)
-			logger = frappe.logger("msuite_workspace")
+			logger = frappe.logger("msuite_campaigns")
 			logger.info(f"Marketing Campaign {doc.name} activated automatically.")

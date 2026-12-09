@@ -1,6 +1,6 @@
 import frappe
 
-# Modules that used to belong to msuite_workspace.
+# Modules handed over to this app.
 MOVED_MODULES = ('Campaign', 'Audience', 'AWS Pipeline', 'Performance')
 
 

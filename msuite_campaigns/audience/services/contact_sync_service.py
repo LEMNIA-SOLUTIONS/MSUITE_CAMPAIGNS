@@ -222,7 +222,7 @@ def _sync_doc_to_contacts(doc, rows: list) -> dict:
 			c_doc.insert(ignore_permissions=True)
 			created_count += 1
 		except Exception as e:
-			frappe.logger("msuite_workspace.audience").warning(
+			frappe.logger("msuite_campaigns.audience").warning(
 				f"Failed to auto-create Contact for {c_data.get('phone_e164') or c_data.get('email_normalized')}: {e}"
 			)
 
