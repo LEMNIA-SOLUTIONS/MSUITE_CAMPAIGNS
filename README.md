@@ -4,6 +4,11 @@ MSuite Campaigns for the MSuite platform.
 
 The Campaign module provides multi-channel marketing campaign orchestration and aggregated analytics across Ads, Social Posts, and WhatsApp channels.
 
+#### Desk Workspace (Backend-only installs)
+- Ships the `MSuite Campaigns` Desk Workspace (`campaign/workspace/msuite_campaigns/msuite_campaigns.json`) so backend-only installs without `msuite_frontend` can navigate directly in Frappe Desk.
+- Links `Marketing Campaign`, `Campaign Calendar Event`, `Marketing Campaign Insight`, `Broadcast`, `Broadcast Recipient`, `Recipient List`, and `Performance Labels`.
+- Visible to `System Manager`, `MSuite Admin`, `Campaign Manager`, and `Campaign User` (matching `msuite_core.services.permissions.roles`). No custom reports are shipped.
+
 #### Features & Architecture
 - **Marketing Campaign Insight Compaction Model**: Prevents unbounded table growth with multi-tier storage:
   - `LIFETIME`: Single row per campaign using deterministic `insight_key` upserts.
