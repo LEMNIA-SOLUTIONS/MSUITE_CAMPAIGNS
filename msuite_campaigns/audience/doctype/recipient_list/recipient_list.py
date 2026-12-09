@@ -53,6 +53,7 @@ class RecipientList(Document):
 			- Synchronizes contacts with tabContact.
 			- Updates total_contacts, valid_phone_count, and valid_email_count on self.
 		"""
+		self.import_from_doctype = int(self.source == "DocType Import")
 		check_recipient_list_size_gate(self)
 		if self.contacts:
 			sync_recipient_list_to_contacts(self)
@@ -157,13 +158,28 @@ class RecipientList(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def import_from_linked_doctype(self) -> int:
-		"""Pull contacts from another DocType (CRM Lead, Contact, etc.).
+		"""Pull contacts from another DocType (CRM Lead, Contact, etc.) and save.
 
 		Returns:
 			int: Number of contacts imported and added.
 
 		Raises:
 			frappe.PermissionError: If caller lacks write permission.
+			frappe.ValidationError: If configuration or selected fields are invalid.
+		"""
+		added = self.add_contacts(self.fetch_linked_rows())
+		self.source = "DocType Import"
+		self.save(ignore_permissions=True)
+		return added
+
+	def fetch_linked_rows(self) -> list[dict]:
+		"""Read contact rows from the configured DocType without changing this list.
+
+		Returns:
+			list[dict]: Rows in the shape `add_contacts` expects.
+
+		Raises:
+			frappe.PermissionError: If caller lacks write permission or read on the source DocType.
 			frappe.ValidationError: If configuration or selected fields are invalid.
 		"""
 		self.check_permission("write")
@@ -221,20 +237,15 @@ class RecipientList(Document):
 			limit=self.import_limit or 0,
 		)
 
-		added = self.add_contacts(
-			[
-				{
-					"full_name": r.get(self.name_field) if self.name_field else None,
-					"raw_phone": r.get(self.phone_field) if self.phone_field else None,
-					"raw_email": r.get(self.email_field) if self.email_field else None,
-					"recipient_data": {k: r.get(k) for k in extra if r.get(k) is not None},
-				}
-				for r in rows
-			]
-		)
-		self.source = "DocType Import"
-		self.save(ignore_permissions=True)
-		return added
+		return [
+			{
+				"full_name": r.get(self.name_field) if self.name_field else None,
+				"raw_phone": r.get(self.phone_field) if self.phone_field else None,
+				"raw_email": r.get(self.email_field) if self.email_field else None,
+				"recipient_data": {k: r.get(k) for k in extra if r.get(k) is not None},
+			}
+			for r in rows
+		]
 
 	def add_contacts(self, rows: list[dict]) -> int:
 		"""Append contact rows, skipping duplicates present in the list.
