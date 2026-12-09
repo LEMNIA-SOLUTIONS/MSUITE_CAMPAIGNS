@@ -342,48 +342,67 @@ def list_channels(campaign: str = "") -> dict:
 			limit=_DEFAULT_LIST_LIMIT,
 		)
 
-	# WhatsApp Broadcasts — Broadcast rows with campaign = campaign and a WhatsApp channel,
-	# plus legacy Bulk WhatsApp Message rows when the doctype exists (additive, deduplicated).
+	# Broadcasts — Broadcast rows with campaign = campaign and any permitted
+	# messaging channel (WhatsApp / Email / SMS), plus legacy Bulk WhatsApp Message
+	# rows when the doctype exists (additive, deduplicated).
 	whatsapp = []
 	seen_broadcast_names = set()
 
+	from msuite_campaigns.broadcast.constants import CHANNELS
 	from msuite_campaigns.broadcast.permissions import permitted_channels
+	from msuite_campaigns.broadcast.planned_counts import (
+		fetch_recipient_list_counts,
+		planned_recipient_count,
+	)
 
 	user_channels = permitted_channels(frappe.session.user)
 	has_wa_perm = "WhatsApp" in user_channels
+	allowed_broadcast_channels = [ch for ch in CHANNELS if ch in user_channels]
 
 	# 1. New Broadcasts
-	if frappe.db.exists("DocType", "Broadcast") and has_wa_perm:
+	if frappe.db.exists("DocType", "Broadcast") and allowed_broadcast_channels:
 		if frappe.has_permission("Broadcast", "read"):
 			candidate_bcs = frappe.get_list(
 				"Broadcast",
 				filters={"campaign": campaign},
-				fields=["name", "title", "status", "scheduled_time", "total_recipients", "creation"],
+				fields=[
+					"name",
+					"title",
+					"status",
+					"scheduled_time",
+					"total_recipients",
+					"recipient_source",
+					"recipient_list",
+					"creation",
+				],
 				order_by="creation desc",
 				limit=50,
 			)
 			if candidate_bcs:
+				list_counts = fetch_recipient_list_counts(candidate_bcs)
 				bc_names = [b["name"] for b in candidate_bcs]
-				wa_channel_rows = {}
+				bc_channel_rows = {}
 				if frappe.db.exists("DocType", "Broadcast Channel"):
 					rows = frappe.get_all(
 						"Broadcast Channel",
-						filters={"parent": ["in", bc_names], "channel": "WhatsApp"},
-						fields=["parent", "status", "recipient_count"],
+						filters={"parent": ["in", bc_names], "channel": ["in", allowed_broadcast_channels]},
+						fields=["parent", "channel", "status", "recipient_count"],
 					)
 					for r in rows:
-						wa_channel_rows[r["parent"]] = r
+						# Keep one row per Broadcast; prefer WhatsApp if multi-channel for parity.
+						if r["parent"] not in bc_channel_rows or r.get("channel") == "WhatsApp":
+							bc_channel_rows[r["parent"]] = r
 				else:
 					for name in bc_names:
-						wa_channel_rows[name] = {"parent": name, "status": "Draft", "recipient_count": 0}
+						bc_channel_rows[name] = {"parent": name, "status": "Draft", "recipient_count": 0}
 
 				for b in candidate_bcs:
 					b_name = b["name"]
-					if b_name not in wa_channel_rows:
+					if b_name not in bc_channel_rows:
 						continue
 
-					ch_row = wa_channel_rows[b_name]
-					rec_count = ch_row.get("recipient_count") or b.get("total_recipients") or 0
+					ch_row = bc_channel_rows[b_name]
+					rec_count = planned_recipient_count(b, ch_row, list_counts=list_counts) or b.get("total_recipients") or 0
 					ch_status = ch_row.get("status") or "Draft"
 					is_paused = 1 if ch_status == "Paused" else 0
 
