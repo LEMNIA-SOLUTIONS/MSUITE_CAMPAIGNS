@@ -71,6 +71,23 @@ CHANNEL_SPECIFIC_FIELDS: dict[str, tuple[str, ...]] = {
 class Broadcast(Document):
 	"""Broadcast document managing multi-channel outbound message campaigns."""
 
+	@staticmethod
+	def default_list_data() -> dict:
+		"""Columns for the Broadcasts page in the Frappe CRM sidebar."""
+		columns = [
+			{"label": "Title", "type": "Data", "key": "title", "width": "16rem"},
+			{"label": "Status", "type": "Select", "key": "status", "width": "9rem"},
+			{"label": "Recipient List", "type": "Link", "key": "recipient_list", "width": "12rem"},
+			{"label": "Recipients", "type": "Int", "key": "total_recipients", "width": "8rem"},
+			{"label": "Scheduled Time", "type": "Datetime", "key": "scheduled_time", "width": "10rem"},
+			{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"},
+		]
+		rows = [
+			"name", "title", "status", "recipient_list",
+			"total_recipients", "scheduled_time", "modified",
+		]
+		return {"columns": columns, "rows": rows}
+
 	def before_validate(self) -> None:
 		"""Prepare Broadcast fields before validation.
 

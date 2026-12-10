@@ -3,16 +3,54 @@
 
 const LAUNCH_METHOD = "msuite_campaigns.broadcast.api.v1.broadcast.launch_broadcast";
 const LAUNCHABLE_CHANNEL_STATUSES = ["Draft"];
+const AVAILABLE_CHANNELS_METHOD = "msuite_campaigns.broadcast.api.v1.broadcast.get_available_channels";
+const CHANNEL_NAMES = ["WhatsApp", "Email", "SMS"];
 
 frappe.ui.form.on("Broadcast", {
 	refresh(frm) {
 		add_launch_button(frm);
 		set_template_variable_options(frm);
+		set_channel_options(frm);
 	},
 
 	reference_doctype(frm) {
 		frm.clear_table("template_variable_map");
 		set_template_variable_options(frm);
+	},
+});
+
+// Offer only the channels the plan and the user's roles allow. A channel on
+// an already saved row stays in the list so that row still shows its value.
+// New rows start on the doctype's first option (WhatsApp), so they are moved
+// to an allowed channel.
+function set_channel_options(frm) {
+	frappe.call({
+		method: AVAILABLE_CHANNELS_METHOD,
+		callback: (r) => {
+			const available = (r.message && r.message.channels) || [];
+			frm._allowed_channels = CHANNEL_NAMES.filter((name) => available.includes(name.toLowerCase()));
+			const saved = (frm.doc.channels || []).filter((row) => !row.__islocal).map((row) => row.channel);
+			const options = CHANNEL_NAMES.filter(
+				(name) => frm._allowed_channels.includes(name) || saved.includes(name)
+			);
+			const grid = frm.fields_dict.channels.grid;
+			grid.update_docfield_property("channel", "options", options.join("\n"));
+			(frm.doc.channels || []).forEach((row) => fix_new_row_channel(frm, row));
+			frm.refresh_field("channels");
+		},
+	});
+}
+
+function fix_new_row_channel(frm, row) {
+	const allowed = frm._allowed_channels;
+	if (!row.__islocal || !allowed || !allowed.length || allowed.includes(row.channel)) return;
+	row.channel = allowed[0];
+}
+
+frappe.ui.form.on("Broadcast Channel", {
+	channels_add(frm, cdt, cdn) {
+		fix_new_row_channel(frm, locals[cdt][cdn]);
+		frm.refresh_field("channels");
 	},
 });
 
@@ -54,15 +92,70 @@ function confirm_launch(frm) {
 		return;
 	}
 
+	if (frm.doc.recipient_source === "Individual") {
+		ask_individual_recipients(frm);
+		return;
+	}
+
 	frappe.confirm(__("Launch this Broadcast now? Messages will be sent to the recipients."), () =>
 		launch(frm)
 	);
 }
 
-function launch(frm) {
+// Individual recipients are not stored on the Broadcast: the server takes
+// them only at launch, so they are asked for here.
+function ask_individual_recipients(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Launch to these people"),
+		size: "large",
+		fields: [
+			{
+				fieldname: "recipients",
+				fieldtype: "Table",
+				label: __("Recipients"),
+				cannot_add_rows: false,
+				in_place_edit: true,
+				data: [],
+				fields: [
+					{
+						fieldname: "recipient_name",
+						fieldtype: "Data",
+						label: __("Name"),
+						in_list_view: 1,
+					},
+					{
+						fieldname: "address",
+						fieldtype: "Data",
+						label: __("Email or Phone"),
+						in_list_view: 1,
+						reqd: 1,
+					},
+				],
+			},
+		],
+		primary_action_label: __("Launch Broadcast"),
+		primary_action(values) {
+			const rows = (values.recipients || [])
+				.filter((row) => (row.address || "").trim())
+				.map((row) => ({
+					recipient_name: (row.recipient_name || "").trim(),
+					address: row.address.trim(),
+				}));
+			if (!rows.length) {
+				frappe.msgprint(__("Add at least one person to send to."));
+				return;
+			}
+			dialog.hide();
+			launch(frm, rows);
+		},
+	});
+	dialog.show();
+}
+
+function launch(frm, individual_rows = []) {
 	frappe.call({
 		method: LAUNCH_METHOD,
-		args: { name: frm.doc.name },
+		args: { name: frm.doc.name, individual_rows: JSON.stringify(individual_rows) },
 		freeze: true,
 		freeze_message: __("Launching..."),
 		callback: () => frm.reload_doc().then(() => report_launch_result(frm)),

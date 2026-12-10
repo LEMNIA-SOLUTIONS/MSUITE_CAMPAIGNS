@@ -45,6 +45,23 @@ from msuite_core.services.validation import phone as phone_validator
 class RecipientList(Document):
 	"""Recipient List document managing contacts across messaging channels."""
 
+	@staticmethod
+	def default_list_data() -> dict:
+		"""Columns for the Recipient Lists page in the Frappe CRM sidebar."""
+		columns = [
+			{"label": "List Name", "type": "Data", "key": "list_name", "width": "16rem"},
+			{"label": "Source", "type": "Select", "key": "source", "width": "10rem"},
+			{"label": "Contacts", "type": "Int", "key": "total_contacts", "width": "8rem"},
+			{"label": "Valid Phones", "type": "Int", "key": "valid_phone_count", "width": "8rem"},
+			{"label": "Valid Emails", "type": "Int", "key": "valid_email_count", "width": "8rem"},
+			{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"},
+		]
+		rows = [
+			"name", "list_name", "source", "total_contacts",
+			"valid_phone_count", "valid_email_count", "modified",
+		]
+		return {"columns": columns, "rows": rows}
+
 	def validate(self) -> None:
 		"""Validate Recipient List: enforce plan gates, sync contacts to master, recompute rollups.
 
