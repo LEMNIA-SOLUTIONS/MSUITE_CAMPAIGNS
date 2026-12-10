@@ -1,0 +1,81 @@
+"""Adds the Recipient List and Broadcast pages to Frappe CRM's /crm page.
+
+Frappe CRM's sidebar and routes are fixed in its own frontend, so another app
+cannot add pages to it. Instead this adds msuite_campaigns' own script and
+stylesheet (built from crm_ext/ into public/crm_ext/) to every /crm page; the
+script adds the sidebar items and pages to the running CRM. CRM is not changed.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+
+import frappe
+
+ASSET_URL = "/assets/msuite_campaigns/crm_ext"
+SCRIPT = "crm_ext.js"
+STYLESHEET = "crm_ext.css"
+# Marks a page the tags were already added to.
+MARKER = "data-msuite-crm-ext"
+
+_version_cache: dict[str, tuple[float, str]] = {}
+
+
+def add_to_crm_page(response, request) -> None:
+	"""after_request hook: add the script and stylesheet to a /crm page.
+
+	Args:
+		response: the werkzeug Response about to be sent.
+		request: the werkzeug Request it answers.
+
+	Returns:
+		None.
+
+	Side effects:
+		Rewrites the HTML body of a successful GET of /crm or /crm/... . Errors are
+		logged, never raised, so CRM keeps working without the pages.
+	"""
+	try:
+		if not is_crm_page(request, response):
+			return
+		html = response.get_data(as_text=True)
+		if MARKER in html or "</head>" not in html or "</body>" not in html:
+			return
+		response.set_data(with_tags(html, asset_version()))
+	except Exception:
+		frappe.log_error(title="Could not add the Campaigns pages to Frappe CRM")
+
+
+def is_crm_page(request, response) -> bool:
+	"""A full HTML page of the CRM app, not an API call or an asset."""
+	path = request.path.rstrip("/")
+	return (
+		request.method == "GET"
+		and (path == "/crm" or path.startswith("/crm/"))
+		and response.status_code == 200
+		and response.mimetype == "text/html"
+		and not response.direct_passthrough
+	)
+
+
+def with_tags(html: str, version: str) -> str:
+	"""The page with the stylesheet in its head and the script at the end of its body."""
+	css = f'<link {MARKER} rel="stylesheet" href="{ASSET_URL}/{STYLESHEET}?v={version}">'
+	js = f'<script {MARKER} type="module" src="{ASSET_URL}/{SCRIPT}?v={version}"></script>'
+	html = html.replace("</head>", f"{css}</head>", 1)
+	head, _, tail = html.rpartition("</body>")
+	return f"{head}{js}</body>{tail}"
+
+
+def asset_version() -> str:
+	"""A short hash of the built script, so a new build is fetched, not a cached one."""
+	path = frappe.get_app_path("msuite_campaigns", "public", "crm_ext", SCRIPT)
+	mtime = os.path.getmtime(path)
+	cached = _version_cache.get(path)
+	if cached and cached[0] == mtime:
+		return cached[1]
+	with open(path, "rb") as f:
+		version = hashlib.sha1(f.read()).hexdigest()[:10]
+	_version_cache[path] = (mtime, version)
+	return version

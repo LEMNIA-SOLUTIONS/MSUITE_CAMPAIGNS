@@ -10,6 +10,9 @@ required_apps = ["frappe", "msuite_core"]
 before_install = "msuite_campaigns.install.before_install"
 after_migrate = "msuite_campaigns.setup.install.after_migrate"
 
+# Adds the Recipient List and Broadcast pages to Frappe CRM's /crm page (see crm_ext.py).
+after_request = ["msuite_campaigns.crm_ext.add_to_crm_page"]
+
 PE = "msuite_core.services.plans.plan_enforcer"
 
 # ── Calendar Event sync helper ──

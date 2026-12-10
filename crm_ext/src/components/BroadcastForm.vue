@@ -380,9 +380,9 @@
             >
               <span
                 class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border"
-                :class="sendLater === choice.later ? 'border-ink-gray-9' : 'border-outline-gray-4'"
+                :class="sendLater === choice.later ? 'border-outline-gray-5' : 'border-outline-gray-4'"
               >
-                <span v-if="sendLater === choice.later" class="size-2 rounded-full bg-ink-gray-9" />
+                <span v-if="sendLater === choice.later" class="size-2 rounded-full bg-surface-gray-7" />
               </span>
               <span>
                 <span class="block text-base font-medium text-ink-gray-9">{{ __(choice.label) }}</span>
