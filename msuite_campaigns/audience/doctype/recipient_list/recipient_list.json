@@ -23,8 +23,9 @@
   "phone_field",
   "email_field",
   "name_field",
-  "column_break_import",
+  "import_filters_editor",
   "import_filters",
+  "column_break_import",
   "data_fields",
   "import_limit",
   "section_contacts",
@@ -52,7 +53,7 @@
    "fieldname": "source",
    "fieldtype": "Select",
    "label": "Source",
-   "options": "Manual\nCSV Upload\nDocType Import\nSegment"
+   "options": "Manual\nCSV Upload\nDocType Import"
   },
   {
    "default": "IN",
@@ -98,6 +99,7 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.source=='DocType Import'",
    "fieldname": "section_import",
    "fieldtype": "Section Break",
    "label": "Import From DocType"
@@ -106,46 +108,57 @@
    "default": "0",
    "fieldname": "import_from_doctype",
    "fieldtype": "Check",
+   "hidden": 1,
    "label": "Import From DocType"
   },
   {
-   "depends_on": "import_from_doctype",
+   "depends_on": "eval:doc.source=='DocType Import'",
    "fieldname": "doctype_to_import",
    "fieldtype": "Link",
    "label": "DocType",
    "options": "DocType"
   },
   {
-   "depends_on": "import_from_doctype",
+   "depends_on": "eval:doc.source=='DocType Import'",
+   "description": "Field on the selected DocType that holds the phone number.",
    "fieldname": "phone_field",
-   "fieldtype": "Data",
+   "fieldtype": "Select",
    "label": "Phone Field"
   },
   {
-   "depends_on": "import_from_doctype",
+   "depends_on": "eval:doc.source=='DocType Import'",
+   "description": "Field on the selected DocType that holds the email address.",
    "fieldname": "email_field",
-   "fieldtype": "Data",
+   "fieldtype": "Select",
    "label": "Email Field"
   },
   {
-   "depends_on": "import_from_doctype",
+   "depends_on": "eval:doc.source=='DocType Import'",
+   "description": "Field on the selected DocType that holds the contact name.",
    "fieldname": "name_field",
-   "fieldtype": "Data",
+   "fieldtype": "Select",
    "label": "Name Field"
+  },
+  {
+   "depends_on": "eval:doc.source=='DocType Import' && doc.doctype_to_import",
+   "fieldname": "import_filters_editor",
+   "fieldtype": "HTML",
+   "label": "Filters"
+  },
+  {
+   "depends_on": "eval:doc.source=='DocType Import'",
+   "fieldname": "import_filters",
+   "fieldtype": "Code",
+   "label": "Filters",
+   "options": "JSON",
+   "hidden": 1
   },
   {
    "fieldname": "column_break_import",
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "import_from_doctype",
-   "fieldname": "import_filters",
-   "fieldtype": "Code",
-   "label": "Filters",
-   "options": "JSON"
-  },
-  {
-   "depends_on": "import_from_doctype",
+   "depends_on": "eval:doc.source=='DocType Import'",
    "description": "Extra fields to carry into recipient_data for merge tags.",
    "fieldname": "data_fields",
    "fieldtype": "Code",
@@ -153,9 +166,10 @@
    "options": "JSON"
   },
   {
-   "depends_on": "import_from_doctype",
+   "depends_on": "eval:doc.source=='DocType Import'",
    "fieldname": "import_limit",
    "fieldtype": "Int",
+   "hidden": 1,
    "label": "Import Limit"
   },
   {
@@ -172,7 +186,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-20 00:00:00.000000",
+ "modified": "2026-12-09 00:00:07.000000",
  "modified_by": "Administrator",
  "module": "Audience",
  "name": "Recipient List",
