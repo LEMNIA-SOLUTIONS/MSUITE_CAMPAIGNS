@@ -495,8 +495,9 @@ def get_available_channels() -> dict:
 	"""Return the channels the current user can start a broadcast on.
 
 	A messaging channel is offered when its app registered a
-	`broadcast_channel_adapters` entry and the user may create a Broadcast on it
-	(read-only roles are not offered any).
+	`broadcast_channel_adapters` entry, the subscription includes that channel's
+	product with bulk sending (e.g. WhatsApp only with the WhatsApp product), and
+	the user may create a Broadcast on it (read-only roles are not offered any).
 	AI Call is offered when the ai_calling app registered a campaign adapter and
 	the user holds an ai_calling role.
 
@@ -511,13 +512,17 @@ def get_available_channels() -> dict:
 	"""
 	from msuite_campaigns.broadcast.adapters import get_channel_adapters
 	from msuite_campaigns.campaign.services import relationships
+	from msuite_core.services.plans.plan_enforcer import is_bulk_enabled
 
 	registered = {name.lower() for name in get_channel_adapters()}
 	can_create = frappe.has_permission("Broadcast", "create")
 	channels = [
 		c.lower()
 		for c in CHANNELS
-		if c.lower() in registered and can_create and broadcast_has_permission({"channels": [{"channel": c}]}, "create")
+		if c.lower() in registered
+		and is_bulk_enabled(c.lower())
+		and can_create
+		and broadcast_has_permission({"channels": [{"channel": c}]}, "create")
 	]
 	if relationships.get_adapters().get(AI_CALL_CHANNEL_KEY) and _can_use_ai_calling():
 		channels.append(AI_CALL_CHANNEL_KEY)
