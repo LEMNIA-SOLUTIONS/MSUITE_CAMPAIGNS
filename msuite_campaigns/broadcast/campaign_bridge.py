@@ -139,10 +139,26 @@ def rows_for(campaign: str, channel: str) -> list[dict[str, Any]]:
 	if not frappe.has_permission("Broadcast", "read"):
 		return []
 
+	from msuite_campaigns.broadcast.planned_counts import (
+		fetch_recipient_list_counts,
+		planned_recipient_count,
+	)
+
 	candidate_bcs = frappe.get_list(
 		"Broadcast",
 		filters={"campaign": campaign},
-		fields=["name", "title", "status", "scheduled_time", "total_recipients", "docstatus", "creation", "modified"],
+		fields=[
+			"name",
+			"title",
+			"status",
+			"scheduled_time",
+			"total_recipients",
+			"recipient_source",
+			"recipient_list",
+			"docstatus",
+			"creation",
+			"modified",
+		],
 		order_by="creation desc",
 		limit=0,
 	)
@@ -157,6 +173,7 @@ def rows_for(campaign: str, channel: str) -> list[dict[str, Any]]:
 	if not allowed_bcs:
 		return []
 
+	list_counts = fetch_recipient_list_counts(allowed_bcs)
 	bc_names = [b["name"] for b in allowed_bcs]
 	ch_rows = frappe.get_all(
 		"Broadcast Channel",
@@ -172,7 +189,7 @@ def rows_for(campaign: str, channel: str) -> list[dict[str, Any]]:
 			continue
 
 		ch = ch_by_parent[b_name]
-		rec_count = ch.get("recipient_count") or b.get("total_recipients") or 0
+		rec_count = planned_recipient_count(b, ch, list_counts=list_counts) or b.get("total_recipients") or 0
 		ch_status = ch.get("status") or STATUS_DRAFT
 		engine = ch.get("delivery_engine")
 
