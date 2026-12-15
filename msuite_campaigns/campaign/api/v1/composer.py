@@ -21,11 +21,116 @@ import json
 
 import frappe
 from frappe import _
+from frappe.model import get_permitted_fields
+from frappe.utils import cint
 
 from msuite_campaigns.campaign.doctype.marketing_campaign.marketing_campaign import campaign_name_exists
 from msuite_core.utils.pagination import clamp_page_length
 
 _DEFAULT_LIST_LIMIT = 50
+_CAMPAIGN_LIST_DEFAULT_LIMIT = 100
+_CAMPAIGN_DEFAULT_FIELDS = (
+	"name",
+	"campaign_name",
+	"status",
+	"objective",
+	"start_date",
+	"end_date",
+	"budget",
+	"spent",
+	"modified",
+)
+
+
+def _validate_campaign_query_access(
+	fields: list | None = None,
+	filters: list | dict | None = None,
+) -> None:
+	"""Refuse caller-chosen fields or filter fields the session user cannot read.
+
+	Args:
+		fields: Optional parsed ``fields`` list from the caller.
+		filters: Optional parsed ``filters`` list or dict from the caller.
+
+	Returns:
+		None.
+
+	Raises:
+		frappe.PermissionError: If any requested field or filter references a
+			field or DocType the session user is not permitted to read.
+		frappe.ValidationError: If ``fields`` or ``filters`` has an invalid shape.
+
+	Side effects:
+		None.
+	"""
+	permitted_fields = set(get_permitted_fields("Marketing Campaign", permission_type="read"))
+
+	if fields is not None:
+		if not isinstance(fields, list):
+			frappe.throw(_("fields must be a JSON list"), frappe.ValidationError)
+		for field in fields:
+			if not isinstance(field, str) or not field.strip():
+				frappe.throw(_("Invalid field in fields list"), frappe.ValidationError)
+			if field == "*":
+				continue
+			if field not in permitted_fields:
+				frappe.throw(
+					_("No read permission for field {0} on Marketing Campaign").format(field),
+					frappe.PermissionError,
+				)
+
+	if not filters:
+		return
+
+	if isinstance(filters, dict):
+		for fieldname in filters:
+			if not isinstance(fieldname, str) or fieldname not in permitted_fields:
+				frappe.throw(
+					_("No read permission for filter field {0} on Marketing Campaign").format(fieldname),
+					frappe.PermissionError,
+				)
+		return
+
+	if not isinstance(filters, list):
+		frappe.throw(_("filters must be a JSON list or object"), frappe.ValidationError)
+
+	for condition in filters:
+		if isinstance(condition, (list, tuple)) and len(condition) == 3:
+			fieldname = condition[0]
+			if not isinstance(fieldname, str) or fieldname not in permitted_fields:
+				frappe.throw(
+					_("No read permission for filter field {0} on Marketing Campaign").format(fieldname),
+					frappe.PermissionError,
+				)
+		elif isinstance(condition, (list, tuple)) and len(condition) == 4:
+			target_doctype, fieldname = condition[0], condition[1]
+			if target_doctype == "Marketing Campaign":
+				if not isinstance(fieldname, str) or fieldname not in permitted_fields:
+					frappe.throw(
+						_("No read permission for filter field {0} on Marketing Campaign").format(fieldname),
+						frappe.PermissionError,
+					)
+			else:
+				if (
+					not isinstance(target_doctype, str)
+					or not frappe.db.exists("DocType", target_doctype)
+					or not frappe.has_permission(target_doctype, "read")
+				):
+					frappe.throw(_("No read permission for {0}").format(target_doctype), frappe.PermissionError)
+				target_permitted = set(
+					get_permitted_fields(
+						target_doctype,
+						parenttype="Marketing Campaign",
+						permission_type="read",
+					)
+				)
+				if not isinstance(fieldname, str) or fieldname not in target_permitted:
+					frappe.throw(
+						_("No read permission for filter field {0} on {1}").format(fieldname, target_doctype),
+						frappe.PermissionError,
+					)
+		else:
+			frappe.throw(_("Invalid filter condition"), frappe.ValidationError)
 
 
 def _can_list(doctype: str) -> bool:
@@ -80,9 +185,9 @@ def save_campaign(name: str = "", payload: str = "") -> dict:
 			setattr(doc, fld, data[fld])
 
 	if not name:
-		doc.insert(ignore_permissions=True)
+		doc.insert()
 	else:
-		doc.save(ignore_permissions=True)
+		doc.save()
 	return _serialize(doc)
 
 
@@ -237,48 +342,67 @@ def list_channels(campaign: str = "") -> dict:
 			limit=_DEFAULT_LIST_LIMIT,
 		)
 
-	# WhatsApp Broadcasts — Broadcast rows with campaign = campaign and a WhatsApp channel,
-	# plus legacy Bulk WhatsApp Message rows when the doctype exists (additive, deduplicated).
+	# Broadcasts — Broadcast rows with campaign = campaign and any permitted
+	# messaging channel (WhatsApp / Email / SMS), plus legacy Bulk WhatsApp Message
+	# rows when the doctype exists (additive, deduplicated).
 	whatsapp = []
 	seen_broadcast_names = set()
 
+	from msuite_campaigns.broadcast.constants import CHANNELS
 	from msuite_campaigns.broadcast.permissions import permitted_channels
+	from msuite_campaigns.broadcast.planned_counts import (
+		fetch_recipient_list_counts,
+		planned_recipient_count,
+	)
 
 	user_channels = permitted_channels(frappe.session.user)
 	has_wa_perm = "WhatsApp" in user_channels
+	allowed_broadcast_channels = [ch for ch in CHANNELS if ch in user_channels]
 
 	# 1. New Broadcasts
-	if frappe.db.exists("DocType", "Broadcast") and has_wa_perm:
+	if frappe.db.exists("DocType", "Broadcast") and allowed_broadcast_channels:
 		if frappe.has_permission("Broadcast", "read"):
 			candidate_bcs = frappe.get_list(
 				"Broadcast",
 				filters={"campaign": campaign},
-				fields=["name", "title", "status", "scheduled_time", "total_recipients", "creation"],
+				fields=[
+					"name",
+					"title",
+					"status",
+					"scheduled_time",
+					"total_recipients",
+					"recipient_source",
+					"recipient_list",
+					"creation",
+				],
 				order_by="creation desc",
 				limit=50,
 			)
 			if candidate_bcs:
+				list_counts = fetch_recipient_list_counts(candidate_bcs)
 				bc_names = [b["name"] for b in candidate_bcs]
-				wa_channel_rows = {}
+				bc_channel_rows = {}
 				if frappe.db.exists("DocType", "Broadcast Channel"):
 					rows = frappe.get_all(
 						"Broadcast Channel",
-						filters={"parent": ["in", bc_names], "channel": "WhatsApp"},
-						fields=["parent", "status", "recipient_count"],
+						filters={"parent": ["in", bc_names], "channel": ["in", allowed_broadcast_channels]},
+						fields=["parent", "channel", "status", "recipient_count"],
 					)
 					for r in rows:
-						wa_channel_rows[r["parent"]] = r
+						# Keep one row per Broadcast; prefer WhatsApp if multi-channel for parity.
+						if r["parent"] not in bc_channel_rows or r.get("channel") == "WhatsApp":
+							bc_channel_rows[r["parent"]] = r
 				else:
 					for name in bc_names:
-						wa_channel_rows[name] = {"parent": name, "status": "Draft", "recipient_count": 0}
+						bc_channel_rows[name] = {"parent": name, "status": "Draft", "recipient_count": 0}
 
 				for b in candidate_bcs:
 					b_name = b["name"]
-					if b_name not in wa_channel_rows:
+					if b_name not in bc_channel_rows:
 						continue
 
-					ch_row = wa_channel_rows[b_name]
-					rec_count = ch_row.get("recipient_count") or b.get("total_recipients") or 0
+					ch_row = bc_channel_rows[b_name]
+					rec_count = planned_recipient_count(b, ch_row, list_counts=list_counts) or b.get("total_recipients") or 0
 					ch_status = ch_row.get("status") or "Draft"
 					is_paused = 1 if ch_status == "Paused" else 0
 
@@ -1175,49 +1299,76 @@ def _get_relationship_counts(campaign_name: str) -> dict:
 def list_marketing_campaigns(
 	filters: str = "[]", fields: str = "[]", order_by: str = "modified desc", limit: int = 100, start: int = 0
 ) -> list:
-	if not frappe.has_permission("Marketing Campaign", "read"):
-		frappe.throw(_("No read permission for Marketing Campaign"), frappe.PermissionError)
+	"""List Marketing Campaigns visible to the caller, enforcing User Permissions and field-level read access.
 
-	parsed_filters = json.loads(filters or "[]")
-	parsed_fields = json.loads(fields or "[]")
-	if not parsed_fields:
-		parsed_fields = [
-			"name",
-			"campaign_name",
-			"status",
-			"objective",
-			"start_date",
-			"end_date",
-			"budget",
-			"spent",
-			"modified",
-		]
+	Args:
+		filters: JSON-encoded Frappe filter list or dict.
+		fields: JSON-encoded list of Marketing Campaign field names to return.
+		order_by: SQL order-by expression (default ``modified desc``).
+		limit: Requested page size, clamped via ``clamp_page_length``.
+		start: Zero-based pagination offset.
 
-	return frappe.get_all(
-		"Marketing Campaign",
-		filters=parsed_filters,
-		fields=parsed_fields,
-		order_by=order_by,
-		limit=limit,
-		start=start,
-	)
+	Returns:
+		list[dict]: Permitted Marketing Campaign rows.
 
+	Raises:
+		frappe.PermissionError: If the user lacks Marketing Campaign read permission
+			or requests/filters on a field they cannot read.
+		frappe.ValidationError: If ``fields`` or ``filters`` has an invalid structure.
 
-@frappe.whitelist()
-def count_marketing_campaigns(filters: str = "[]") -> dict:
-	"""Status-tab counts for the List page — one query, grouped by status,
-	plus the unfiltered total. Kept separate from `list_marketing_campaigns`
-	so adding pagination there didn't need a return-shape change (still a
-	plain list, not `{rows, total}`) — existing callers keep working.
+	Side effects:
+		None (read-only query).
 	"""
 	if not frappe.has_permission("Marketing Campaign", "read"):
 		frappe.throw(_("No read permission for Marketing Campaign"), frappe.PermissionError)
 
 	parsed_filters = json.loads(filters or "[]")
+	parsed_fields = json.loads(fields or "[]")
+	_validate_campaign_query_access(fields=parsed_fields or None, filters=parsed_filters)
+
+	if not parsed_fields:
+		parsed_fields = list(_CAMPAIGN_DEFAULT_FIELDS)
+
+	return frappe.get_list(
+		"Marketing Campaign",
+		filters=parsed_filters,
+		fields=parsed_fields,
+		order_by=order_by,
+		limit=clamp_page_length(limit, _CAMPAIGN_LIST_DEFAULT_LIMIT),
+		start=max(0, cint(start)),
+	)
+
+
+@frappe.whitelist()
+def count_marketing_campaigns(filters: str = "[]") -> dict:
+	"""Status-tab counts for the List page — one permission-scoped query, grouped by status,
+	plus the unfiltered total. Kept separate from `list_marketing_campaigns`
+	so adding pagination there didn't need a return-shape change (still a
+	plain list, not `{rows, total}`) — existing callers keep working.
+
+	Args:
+		filters: JSON-encoded Frappe filter list or dict.
+
+	Returns:
+		dict: ``{"total": int, "by_status": dict[str, int]}`` over permitted rows.
+
+	Raises:
+		frappe.PermissionError: If the user lacks Marketing Campaign read permission
+			or filters on a field they cannot read.
+		frappe.ValidationError: If ``filters`` has an invalid structure.
+
+	Side effects:
+		None (read-only query).
+	"""
+	if not frappe.has_permission("Marketing Campaign", "read"):
+		frappe.throw(_("No read permission for Marketing Campaign"), frappe.PermissionError)
+
+	parsed_filters = json.loads(filters or "[]")
+	_validate_campaign_query_access(filters=parsed_filters)
 	# Raw SQL function strings (e.g. "count(name) as count") aren't
 	# permitted in `fields` on this Frappe version — fetch just the
 	# status column and count in Python instead.
-	rows = frappe.get_all("Marketing Campaign", filters=parsed_filters, fields=["status"])
+	rows = frappe.get_list("Marketing Campaign", filters=parsed_filters, fields=["status"])
 	counts: dict[str, int] = {}
 	for row in rows:
 		counts[row["status"]] = counts.get(row["status"], 0) + 1
@@ -1395,7 +1546,7 @@ def bulk_update_campaign_status(names: str, status: str) -> list[dict]:
 			old_status = doc.status
 			validate_status_transition(old_status, status)
 			doc.status = status
-			doc.save(ignore_permissions=True)
+			doc.save()
 			emit_for_status_change(doc.name, old_status, doc.status)
 			results.append({"name": name, "success": True, "reason": ""})
 		except Exception as e:

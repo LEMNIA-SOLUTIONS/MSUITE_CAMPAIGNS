@@ -1021,7 +1021,7 @@ class TestBroadcastCampaignIntegration(IntegrationTestCase):
 		wa_names = [r["name"] for r in wa_items]
 
 		self.assertIn(wa_bc.name, wa_names)
-		self.assertNotIn(em_bc.name, wa_names)
+		self.assertIn(em_bc.name, wa_names)
 
 		# Check result shape
 		item = next(r for r in wa_items if r["name"] == wa_bc.name)
@@ -1336,4 +1336,133 @@ class TestBroadcastCampaignIntegration(IntegrationTestCase):
 			audience.delete_member("AM-NONEXISTENT")
 		with self.assertRaises(frappe.DoesNotExistError):
 			audience.get_validation_summary("AUD-NONEXISTENT")
+
+	def test_draft_email_broadcast_with_recipient_list_ready_for_campaign_run(self):
+		"""Draft Email Broadcast using a Recipient List exposes planned count and fires on run_campaign."""
+		from unittest.mock import patch
+		from msuite_campaigns.campaign.api.runner import preview_campaign_run, run_campaign
+
+		rl = frappe.get_doc({
+			"doctype": "Recipient List",
+			"list_name": f"Email Camp RL {frappe.generate_hash(length=6)}",
+			"default_region": "IN",
+			"source": "Manual",
+			"contacts": [
+				{
+					"full_name": "Campaign Test User",
+					"raw_email": "camp-rl-test@example.com",
+					"email_normalized": "camp-rl-test@example.com",
+				}
+			],
+		}).insert(ignore_permissions=True)
+		if not rl.get("valid_email_count"):
+			frappe.db.set_value("Recipient List", rl.name, "valid_email_count", 1, update_modified=False)
+		self.addCleanup(frappe.delete_doc, "Recipient List", rl.name, force=True, ignore_permissions=True)
+
+		campaign = self._make_campaign("Draft RL Email Campaign")
+		bc = frappe.get_doc({
+			"doctype": "Broadcast",
+			"title": "Draft Email RL Broadcast",
+			"campaign": campaign.name,
+			"recipient_source": "Recipient List",
+			"recipient_list": rl.name,
+			"status": "Draft",
+			"total_recipients": 0,
+			"channels": [
+				{
+					"doctype": "Broadcast Channel",
+					"channel": "Email",
+					"email_account": "camp-rl-sender@example.com",
+					"email_template": "Camp RL Email Template",
+					"status": "Draft",
+					"recipient_count": 0,
+					"variable_type": "",
+				}
+			],
+		})
+		bc.channels[0].variable_type = ""
+		bc.insert(ignore_permissions=True, ignore_links=True)
+		self.addCleanup(frappe.delete_doc, "Broadcast", bc.name, force=True, ignore_permissions=True)
+
+		channels = list_channels(campaign.name)
+		em_row = next((r for r in channels.get("whatsapp", []) if r["name"] == bc.name), None)
+		self.assertIsNotNone(em_row)
+		self.assertEqual(em_row["recipients_count"], 1)
+
+		preview = preview_campaign_run(campaign.name)
+		em_prev = next((r for r in preview.get("email", []) if r["name"] == bc.name), None)
+		self.assertIsNotNone(em_prev)
+		self.assertTrue(em_prev["ready"])
+		self.assertEqual(em_prev["recipients"], 1)
+
+		with patch("msuite_campaigns.broadcast.hub.launch", return_value={"Email": {"queued": 1}}) as mock_launch:
+			res = run_campaign(campaign.name)
+
+		mock_launch.assert_called_once_with(broadcast=bc.name, channels=["Email"])
+		email_outcomes = res.get("outcomes", {}).get("email", [])
+		self.assertTrue(any(o.get("name") == bc.name and o.get("outcome") == "fired" for o in email_outcomes))
+
+	def test_draft_scheduled_email_broadcast_schedules_on_run_campaign(self):
+		"""Draft Email Broadcast with future scheduled_time moves to Scheduled on run_campaign."""
+		from unittest.mock import patch
+		from frappe.utils import add_days, now_datetime
+		from msuite_campaigns.campaign.api.runner import run_campaign
+
+		rl = frappe.get_doc({
+			"doctype": "Recipient List",
+			"list_name": f"Email Sched RL {frappe.generate_hash(length=6)}",
+			"default_region": "IN",
+			"source": "Manual",
+			"contacts": [
+				{
+					"full_name": "Scheduled Test User",
+					"raw_email": "camp-sched-test@example.com",
+					"email_normalized": "camp-sched-test@example.com",
+				}
+			],
+		}).insert(ignore_permissions=True)
+		if not rl.get("valid_email_count"):
+			frappe.db.set_value("Recipient List", rl.name, "valid_email_count", 1, update_modified=False)
+		self.addCleanup(frappe.delete_doc, "Recipient List", rl.name, force=True, ignore_permissions=True)
+
+		campaign = self._make_campaign("Draft Scheduled RL Campaign")
+		future_dt = add_days(now_datetime(), 1).strftime("%Y-%m-%d %H:%M:%S")
+		bc = frappe.get_doc({
+			"doctype": "Broadcast",
+			"title": "Draft Scheduled Email RL Broadcast",
+			"campaign": campaign.name,
+			"recipient_source": "Recipient List",
+			"recipient_list": rl.name,
+			"status": "Draft",
+			"scheduled_time": future_dt,
+			"total_recipients": 0,
+			"channels": [
+				{
+					"doctype": "Broadcast Channel",
+					"channel": "Email",
+					"email_account": "camp-sched-sender@example.com",
+					"email_template": "Camp Sched Email Template",
+					"status": "Draft",
+					"recipient_count": 0,
+					"variable_type": "",
+				}
+			],
+		})
+		bc.channels[0].variable_type = ""
+		bc.insert(ignore_permissions=True, ignore_links=True)
+		self.addCleanup(frappe.delete_doc, "Broadcast", bc.name, force=True, ignore_permissions=True)
+
+		from msuite_email.msuite_email.broadcast_channel import ADAPTER as EMAIL_ADAPTER
+		with (
+			patch.dict(EMAIL_ADAPTER, {"validate_channel": lambda *a, **k: None}),
+			patch("msuite_campaigns.broadcast.hub.start_channel") as mock_start,
+		):
+			res = run_campaign(campaign.name)
+
+		mock_start.assert_not_called()
+		bc.reload()
+		self.assertEqual(bc.status, "Scheduled")
+		self.assertEqual(bc.channels[0].status, "Scheduled")
+		email_outcomes = res.get("outcomes", {}).get("email", [])
+		self.assertTrue(any(o.get("name") == bc.name and o.get("outcome") == "fired" for o in email_outcomes))
 
