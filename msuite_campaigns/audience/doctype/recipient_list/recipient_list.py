@@ -15,7 +15,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import now_datetime, validate_email_address
 
 try:
 	from msuite_campaigns.audience.doctype.audience.audience import existing_reason_from_verdict
@@ -40,6 +40,18 @@ from msuite_campaigns.audience.services.contact_sync_service import sync_recipie
 from msuite_campaigns.broadcast.constants import CHANNELS
 from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
+
+
+def is_well_formed_email(email: str | None) -> bool:
+	"""Return True when ``email`` is a single, syntactically valid address.
+
+	Kept in this app so a site without the matching msuite_core release
+	still works.
+	"""
+	value = (email or "").strip()
+	if not value or "," in value or ";" in value:
+		return False
+	return validate_email_address(value, throw=False) == value
 
 
 class RecipientList(Document):
@@ -87,7 +99,7 @@ class RecipientList(Document):
 			if c.email_status not in ("", None, "Pending"):
 				continue
 			email = (c.email_normalized or c.raw_email or "").strip()
-			if email and not email_validator.is_well_formed(email):
+			if email and not is_well_formed_email(email):
 				c.email_normalized = email.lower()
 				c.email_status = email_validator.INVALID
 				phone_reason = c.validation_error if c.raw_phone else ""
@@ -116,7 +128,7 @@ class RecipientList(Document):
 			):
 				reachable += 1
 			if (
-				email_validator.is_well_formed(c.email_normalized or c.raw_email)
+				is_well_formed_email(c.email_normalized or c.raw_email)
 				and email_validator.accepts(c.email_status)
 				and not c.unsubscribed_email
 			):
@@ -368,7 +380,7 @@ class RecipientList(Document):
 			if channel == "Email":
 				if not c.email_normalized or c.unsubscribed_email:
 					continue
-				if not email_validator.is_well_formed(c.email_normalized):
+				if not is_well_formed_email(c.email_normalized):
 					continue
 				if not email_validator.accepts(c.email_status, accepted):
 					continue
@@ -431,7 +443,7 @@ class RecipientList(Document):
 					bump("No email address")
 				elif c.unsubscribed_email:
 					bump("Unsubscribed from email")
-				elif not email_validator.is_well_formed(c.email_normalized):
+				elif not is_well_formed_email(c.email_normalized):
 					bump("Not a valid email address")
 				elif not email_validator.accepts(c.email_status, accepted):
 					bump(f"Email verdict: {c.email_status or 'unchecked'}")
