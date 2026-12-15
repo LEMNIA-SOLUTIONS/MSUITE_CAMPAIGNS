@@ -49,8 +49,21 @@ function start(router) {
   for (const route of ROUTES) {
     if (router.hasRoute(route.name)) continue
     router.addRoute({ path: route.path, name: route.name, component: EmptyView, meta: { msuite: true } })
+    // CRM's own lists live at /<doctype>/view/<type>; send that form of the
+    // address to the list instead of a blank page.
+    if (route.kind === 'list') {
+      router.addRoute({
+        path: `${route.path}/view/:viewType?`,
+        name: `${route.name} View`,
+        redirect: { name: route.name },
+        meta: { msuite: true },
+      })
+    }
   }
-  router.afterEach((to) => show(to))
+  // A navigation a guard stopped (such as leaving unsaved changes) stays put.
+  router.afterEach((to, from, failure) => {
+    if (!failure) show(to)
+  })
   // Opened straight on one of these pages: CRM matched the URL before these routes
   // existed, so its first navigation goes nowhere. Navigate to the URL again.
   const path = window.location.pathname.replace(/^\/crm/, '') || '/'

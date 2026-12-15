@@ -1,7 +1,7 @@
 // The pages here run in their own Vue app inside Frappe CRM, so they cannot use
 // vue-router's injection. This stands in for 'vue-router' (see vite.config.js):
 // every route goes through CRM's own router, set once at start.
-import { computed, defineComponent, h } from 'vue'
+import { computed, defineComponent, getCurrentInstance, h, onUnmounted } from 'vue'
 
 let hostRouter = null
 
@@ -50,5 +50,12 @@ export const RouterLink = defineComponent({
 
 export const RouterView = defineComponent({ name: 'RouterView', render: () => null })
 
-export function onBeforeRouteLeave() {}
+// CRM's router cannot see components of this app, so a leave guard is a global
+// guard on it, removed when the component goes away. It runs for every
+// navigation while the component is shown, which is each way to leave it.
+export function onBeforeRouteLeave(guard) {
+  const remove = hostRouter.beforeEach((to, from) => guard(to, from))
+  if (getCurrentInstance()) onUnmounted(remove)
+  return remove
+}
 export function onBeforeRouteUpdate() {}

@@ -4,6 +4,15 @@
       <Breadcrumbs :items="breadcrumbs" />
     </template>
     <template #right-header>
+      <!-- still waiting to go out: move it or stop it -->
+      <template v-if="isScheduled">
+        <Button :label="__('Reschedule')" :disabled="Boolean(busy)" @click="openReschedule">
+          <template #prefix><LucideCalendarClock class="size-4" /></template>
+        </Button>
+        <Button :label="__('Cancel schedule')" theme="red" :disabled="Boolean(busy)" @click="confirmCancel">
+          <template #prefix><LucideX class="size-4" /></template>
+        </Button>
+      </template>
       <Button :label="__('Duplicate')" :loading="busy === 'duplicate'" @click="duplicate">
         <template #prefix><LucideCopy class="size-4" /></template>
       </Button>
@@ -118,23 +127,31 @@
               >
                 {{ initial(person) }}
               </span>
-              <span class="min-w-0">
-                <span class="block truncate font-medium text-ink-gray-9">
+              <component
+                :is="person.channel === 'Email' ? 'button' : 'span'"
+                class="min-w-0 text-left"
+                :class="person.channel === 'Email' && 'group rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'"
+                :type="person.channel === 'Email' ? 'button' : undefined"
+                :title="person.channel === 'Email' ? __('View the email sent to {0}', [person.address]) : undefined"
+                @click="person.channel === 'Email' && openSentEmail(person)"
+              >
+                <span class="block truncate font-medium text-ink-gray-9 group-hover:underline">
                   {{ person.recipient_name || person.address }}
                 </span>
                 <span class="block truncate text-sm text-ink-gray-5">
                   {{ person.address }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
                 </span>
-              </span>
+              </component>
             </span>
             <span class="min-w-0">
               <Badge variant="subtle" :theme="statusTheme(person.status)" :label="__(person.status)" />
               <span
-                v-if="person.failure_reason"
-                class="mt-0.5 block truncate text-sm text-ink-red-4"
-                :title="person.failure_reason"
+                v-if="person.failure_label || person.failure_reason"
+                class="mt-0.5 block line-clamp-2 text-sm"
+                :class="['Failed', 'Bounced'].includes(person.status) ? 'text-ink-red-4' : 'text-ink-gray-5'"
+                :title="person.failure_reason || undefined"
               >
-                {{ person.failure_reason }}
+                {{ person.failure_label || person.failure_reason }}
               </span>
             </span>
             <span :class="person.opened_at || person.read_at ? 'text-ink-gray-9' : 'text-ink-gray-5'">
@@ -228,6 +245,58 @@
       </div>
     </div>
   </div>
+
+  <!-- a new send time for a scheduled broadcast -->
+  <Dialog v-model:open="reschedule.open" :title="__('Reschedule')" size="sm">
+    <template #default>
+      <div class="flex flex-col gap-2">
+        <span class="text-base text-ink-gray-7">{{ __('Send it at') }}</span>
+        <DateTimePicker
+          v-model="reschedule.time"
+          :placeholder="__('Pick date and time')"
+          :min="reschedule.min"
+          :error="reschedule.error || undefined"
+        />
+      </div>
+    </template>
+    <template #actions>
+      <div class="flex justify-end gap-2">
+        <Button :label="__('Keep current time')" @click="reschedule.open = false" />
+        <Button
+          variant="solid"
+          :label="__('Reschedule')"
+          :loading="busy === 'reschedule'"
+          @click="saveReschedule"
+        />
+      </div>
+    </template>
+  </Dialog>
+
+  <!-- the email one recipient got, and how it reached them -->
+  <EmailPreviewDialog
+    v-model:open="sentEmail.open"
+    :title="__('Email sent to {0}', [sentEmail.person?.recipient_name || sentEmail.person?.address || ''])"
+    :email="sentEmail.email"
+    :loading="sentEmail.loading"
+    :error="sentEmail.error"
+    :note="sentEmail.email?.rebuilt ? __('Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.') : ''"
+  >
+    <template #before>
+      <ol class="flex flex-wrap gap-2">
+        <li
+          v-for="step in deliverySteps"
+          :key="step.label"
+          class="min-w-[9rem] flex-1 rounded-lg border px-3 py-2"
+          :class="step.failed ? 'border-outline-red-2 bg-surface-red-1' : step.at ? 'border-outline-gray-2' : 'border-dashed border-outline-gray-2'"
+        >
+          <span class="block text-sm" :class="step.failed ? 'text-ink-red-4' : 'text-ink-gray-5'">{{ step.label }}</span>
+          <span class="block text-base" :class="step.failed ? 'text-ink-red-4' : step.at ? 'text-ink-gray-9' : 'text-ink-gray-4'">
+            {{ step.text }}
+          </span>
+        </li>
+      </ol>
+    </template>
+  </EmailPreviewDialog>
 </template>
 
 <script setup>
@@ -235,6 +304,10 @@
 // got it and how it was set up. Shown in place of the editor once a broadcast
 // can no longer be changed.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
+import { siteTimeNow } from '@/utils'
+import LucideCalendarClock from '~icons/lucide/calendar-clock'
+import LucideX from '~icons/lucide/x'
 import LucideClock from '~icons/lucide/clock'
 import LucideCopy from '~icons/lucide/copy'
 import LucideDownload from '~icons/lucide/download'
@@ -243,6 +316,8 @@ import LucideSearch from '~icons/lucide/search'
 import {
   Badge,
   Breadcrumbs,
+  DateTimePicker,
+  Dialog,
   Dropdown,
   FormControl,
   TextInput,
@@ -297,7 +372,8 @@ const EXPORT_COLUMNS = [
   ['opened_at', 'Opened at'],
   ['read_at', 'Read at'],
   ['clicked_at', 'Clicked at'],
-  ['failure_reason', 'Failure reason'],
+  ['failure_label', 'Failure reason'],
+  ['failure_reason', 'Failure details'],
 ]
 
 const router = useRouter()
@@ -316,6 +392,36 @@ function statusTheme(status) {
   return STATUS_THEMES[status] || 'gray'
 }
 
+// --- the email one recipient got ---
+const sentEmail = ref({ open: false, loading: false, error: '', email: null, person: null })
+
+async function openSentEmail(person) {
+  sentEmail.value = { open: true, loading: true, error: '', email: null, person }
+  try {
+    const email = await call(`${API}.get_sent_email`, { name: name.value, recipient: person.name })
+    sentEmail.value = { ...sentEmail.value, email: { recipient_name: person.recipient_name, ...email } }
+  } catch (err) {
+    sentEmail.value = { ...sentEmail.value, error: err.messages?.[0] || __('Could not load the email') }
+  } finally {
+    sentEmail.value = { ...sentEmail.value, loading: false }
+  }
+}
+
+// How the email reached them: each step with its time, or where it stopped.
+const deliverySteps = computed(() => {
+  const e = sentEmail.value.email
+  if (!e) return []
+  const step = (label, at) => ({ label, at, text: at ? formatTime(at) : '—' })
+  const steps = [step(__('Sent'), e.sent_at), step(__('Delivered'), e.delivered_at), step(__('Opened'), e.opened_at)]
+  if (SHOW_CLICKS) steps.push(step(__('Clicked'), e.clicked_at))
+  if (['Failed', 'Bounced'].includes(e.status)) {
+    steps.push({ label: __(e.status), failed: true, at: true, text: e.failure_label || e.failure_reason || __(e.status) })
+  } else if (!e.sent_at) {
+    steps.unshift({ label: __('Status'), at: true, text: __(e.status) })
+  }
+  return steps
+})
+
 function formatTime(value) {
   return value ? dayjs(value).format('D MMM YYYY, h:mm a') : ''
 }
@@ -330,10 +436,18 @@ function pct(part, whole) {
 
 // --- facts line ---
 
-// When it went out (or will, while still scheduled).
-const sentAt = computed(() =>
-  formatTime(props.broadcast.launched_at || props.broadcast.scheduled_time),
-)
+// When it went out, or, while still scheduled, when it will: the broadcast's
+// time, or the earliest channel time when each channel has its own.
+const sentAt = computed(() => {
+  const b = props.broadcast
+  if (b.status !== 'Scheduled') return formatTime(b.launched_at || b.scheduled_time)
+  const times = channels.value
+    .filter((ch) => ch.status === 'Scheduled' && ch.scheduled_time)
+    .map((ch) => ch.scheduled_time)
+    .sort()
+  const at = formatTime(times[0] || b.scheduled_time)
+  return at ? __('Scheduled for {0}', [at]) : ''
+})
 
 // --- performance ---
 // Email counts opens; WhatsApp and SMS count read receipts.
@@ -473,6 +587,13 @@ async function loadRecipients(more = false) {
 }
 
 let searchTimer = null
+// After an action (cancel, pause, resume, retry) the broadcast reloads; its
+// recipients changed too, so load them again.
+watch(
+  () => [props.broadcast.status, props.broadcast.modified],
+  () => loadRecipients(),
+)
+
 watch(search, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => loadRecipients(), 300)
@@ -554,10 +675,50 @@ async function runAction(method, done) {
   }
 }
 
+// --- a scheduled broadcast: reschedule or cancel ---
+const isScheduled = computed(() => props.broadcast.status === 'Scheduled')
+const reschedule = ref({ open: false, time: '', min: '', error: '' })
+
+function openReschedule() {
+  const current = sentAtTime()
+  reschedule.value = { open: true, time: current, min: siteTimeNow(), error: '' }
+}
+
+// The waiting channels' send time, as saved: the broadcast's time, or the
+// earliest channel time when each channel has its own.
+function sentAtTime() {
+  const times = channels.value
+    .filter((ch) => ch.status === 'Scheduled' && ch.scheduled_time)
+    .map((ch) => ch.scheduled_time)
+    .sort()
+  return times[0] || props.broadcast.scheduled_time || ''
+}
+
+async function saveReschedule() {
+  const time = reschedule.value.time
+  if (!time || time <= siteTimeNow()) {
+    reschedule.value.error = __('Pick a time in the future')
+    return
+  }
+  busy.value = 'reschedule'
+  try {
+    await call(`${API}.reschedule_broadcast`, { name: name.value, scheduled_time: time })
+    reschedule.value.open = false
+    toast.success(__('Broadcast rescheduled'))
+    emit('reload')
+  } catch (err) {
+    reschedule.value.error = err.messages?.[0] || __('Could not reschedule the broadcast')
+  } finally {
+    busy.value = ''
+  }
+}
+
 function confirmCancel() {
   $dialog({
-    title: __('Cancel this broadcast?'),
-    message: __('Messages not sent yet will not go out. This cannot be undone.'),
+    title: isScheduled.value ? __('Cancel the scheduled send?') : __('Cancel this broadcast?'),
+    message: isScheduled.value
+      ? __('Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.')
+      : __('Messages not sent yet will not go out. This cannot be undone.'),
     size: 'sm',
     actions: [
       { label: __('Keep it'), onClick: ({ close }) => close() },
@@ -583,7 +744,8 @@ const menuOptions = computed(() => {
     options.push({ label: __('Resume'), icon: 'play', onClick: () => runAction('resume_broadcast', __('Broadcast resumed')) })
   if (sum('failed_count') > 0)
     options.push({ label: __('Retry failed'), icon: 'rotate-cw', onClick: () => runAction('retry_failed_broadcast', __('Retrying the failed messages')) })
-  if (statuses.some((s) => ['Scheduled', 'Queued', 'In Progress', 'Paused'].includes(s)))
+  // a scheduled one has its own Cancel schedule button in the header
+  if (!isScheduled.value && statuses.some((s) => ['Scheduled', 'Queued', 'In Progress', 'Paused'].includes(s)))
     options.push({ label: __('Cancel broadcast'), icon: 'x', onClick: confirmCancel })
   options.push({
     label: __('Open in Desk'),

@@ -14,7 +14,10 @@ frappe.ui.form.on("Broadcast", {
 	},
 
 	reference_doctype(frm) {
+		// Rows filled from a field belonged to the old doctype; fixed text stays.
+		const kept = (frm.doc.template_variable_map || []).filter((row) => row.fill_type === "Fixed text");
 		frm.clear_table("template_variable_map");
+		kept.forEach((row) => frm.add_child("template_variable_map", { variable: row.variable, fill_type: row.fill_type, value: row.value }));
 		set_template_variable_options(frm);
 	},
 });
