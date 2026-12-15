@@ -53,6 +53,9 @@
       </template>
 
       <template #footer="{ value: v, close }">
+        <p v-if="hasMore" class="px-2.5 pb-1 pt-1.5 text-sm text-ink-gray-5">
+          {{ __('Showing the first {0}. Type to find more.', [PAGE_LENGTH]) }}
+        </p>
         <div v-if="attrs.onCreate">
           <Button
             variant="ghost"
@@ -86,6 +89,8 @@ import { useAttrs, computed, ref, useId } from 'vue'
 const props = defineProps({
   doctype: { type: String, required: true },
   filters: { type: [Array, Object, String], default: () => [] },
+  // A whitelisted search query to use in place of the standard search.
+  query: { type: String, default: '' },
   modelValue: { type: String, default: '' },
   hideMe: { type: Boolean, default: false },
   variant: { type: String, default: 'subtle' },
@@ -135,6 +140,11 @@ watchDebounced(
   { debounce: 300, immediate: true },
 )
 
+// search_link sends 10 rows unless told otherwise; ask for more, and say so
+// when there may be still more to find by typing.
+const PAGE_LENGTH = 50
+const hasMore = ref(false)
+
 const options = createResource({
   url: 'frappe.desk.search.search_link',
   cache: [props.doctype, text.value, props.hideMe, props.filters],
@@ -142,6 +152,7 @@ const options = createResource({
   method: 'GET',
   params: searchParams(text.value, props.filters),
   transform: (data) => {
+    hasMore.value = data.length >= PAGE_LENGTH
     let allData = data.map((option) => {
       return {
         label: option.label || option.value,
@@ -193,7 +204,8 @@ function reload(val, force = false) {
 // A GET request sends every param as text, so filters go as JSON; without
 // this an object filter would arrive as "[object Object]".
 function searchParams(txt, filters) {
-  const params = { txt, doctype: props.doctype }
+  const params = { txt, doctype: props.doctype, page_length: PAGE_LENGTH }
+  if (props.query) params.query = props.query
   if (filters) {
     params.filters =
       typeof filters === 'string' ? filters : JSON.stringify(filters)

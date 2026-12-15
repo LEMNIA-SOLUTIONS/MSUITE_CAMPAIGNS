@@ -72,9 +72,26 @@ class RecipientList(Document):
 		"""
 		self.import_from_doctype = int(self.source == "DocType Import")
 		check_recipient_list_size_gate(self)
+		self.flag_malformed_emails()
 		if self.contacts:
 			sync_recipient_list_to_contacts(self)
 		self.recompute_rollups()
+
+	def flag_malformed_emails(self) -> None:
+		"""Mark each not yet checked, malformed email invalid, as validation would.
+
+		Rows added by hand, from a file or through the API arrive unchecked; a
+		malformed address needs no verification service to be known invalid.
+		"""
+		for c in self.contacts or []:
+			if c.email_status not in ("", None, "Pending"):
+				continue
+			email = (c.email_normalized or c.raw_email or "").strip()
+			if email and not email_validator.is_well_formed(email):
+				c.email_normalized = email.lower()
+				c.email_status = email_validator.INVALID
+				phone_reason = c.validation_error if c.raw_phone else ""
+				c.validation_error = phone_reason or _("Not a valid email address")
 
 	def recompute_rollups(self) -> None:
 		"""Recompute total and reachable counts across contacts.
@@ -99,7 +116,7 @@ class RecipientList(Document):
 			):
 				reachable += 1
 			if (
-				c.email_normalized
+				email_validator.is_well_formed(c.email_normalized or c.raw_email)
 				and email_validator.accepts(c.email_status)
 				and not c.unsubscribed_email
 			):
@@ -169,7 +186,10 @@ class RecipientList(Document):
 		contact.email_status = verdict["email_status"] or ("Pending" if not verdict["email_normalized"] else "")
 		if verdict["email_normalized"]:
 			contact.email_checked_at = now
-		contact.validation_error = verdict["phone_reason"] or verdict["email_reason"] or ""
+		# A contact without a phone gets the phone reason "Empty", which is not an
+		# error and would hide the email's reason.
+		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
+		contact.validation_error = phone_reason or verdict["email_reason"] or ""
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
@@ -348,6 +368,8 @@ class RecipientList(Document):
 			if channel == "Email":
 				if not c.email_normalized or c.unsubscribed_email:
 					continue
+				if not email_validator.is_well_formed(c.email_normalized):
+					continue
 				if not email_validator.accepts(c.email_status, accepted):
 					continue
 				email_addr = c.email_normalized.lower()
@@ -409,6 +431,8 @@ class RecipientList(Document):
 					bump("No email address")
 				elif c.unsubscribed_email:
 					bump("Unsubscribed from email")
+				elif not email_validator.is_well_formed(c.email_normalized):
+					bump("Not a valid email address")
 				elif not email_validator.accepts(c.email_status, accepted):
 					bump(f"Email verdict: {c.email_status or 'unchecked'}")
 				else:

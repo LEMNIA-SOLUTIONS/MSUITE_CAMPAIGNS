@@ -279,7 +279,13 @@
           <template v-else>
             <div class="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
               <FormControl v-model="manual.full_name" :label="__('Name')" @keydown.enter.prevent="addManual" />
-              <FormControl v-model="manual.raw_email" :label="__('Email')" @keydown.enter.prevent="addManual" />
+              <FormControl
+                v-model="manual.raw_email"
+                type="email"
+                :label="__('Email')"
+                :error="manualEmailError"
+                @keydown.enter.prevent="addManual"
+              />
               <FormControl v-model="manual.raw_phone" :label="__('Phone')" @keydown.enter.prevent="addManual" />
               <Button :label="__('Add to list')" @click="addManual">
                 <template #prefix><LucidePlus class="size-4" /></template>
@@ -347,13 +353,18 @@
               <span class="truncate">{{ contact.full_name || '—' }}</span>
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ contact.email_normalized || contact.raw_email || '—' }}</span>
-                <Badge
+                <span
                   v-if="contact.raw_email && contact.email_status"
-                  variant="subtle"
-                  size="sm"
-                  :theme="EMAIL_THEMES[contact.email_status] || 'gray'"
-                  :label="__(contact.email_status)"
-                />
+                  class="shrink-0"
+                  :title="emailBadge(contact).hint"
+                >
+                  <Badge
+                    variant="subtle"
+                    size="sm"
+                    :theme="emailBadge(contact).theme"
+                    :label="emailBadge(contact).label"
+                  />
+                </span>
               </span>
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ contact.phone_e164 || contact.raw_phone || '—' }}</span>
@@ -419,6 +430,7 @@ import {
 } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
   docname: { type: String, required: true },
@@ -449,13 +461,33 @@ const OPERATORS = [
 ]
 
 const PHONE_THEMES = { Valid: 'green', Invalid: 'red', Unparseable: 'red', Pending: 'gray' }
-const EMAIL_THEMES = { ok: 'green', catch_all: 'orange', unknown: 'gray', disposable: 'red', invalid: 'red' }
+// Million Verifier's verdicts. `error` is not a verdict: it means the check
+// service gave no answer, so the address is shown as not checked, not as bad.
+const EMAIL_BADGES = {
+  ok: { label: 'Valid', theme: 'green' },
+  catch_all: { label: 'Catch-all', theme: 'orange' },
+  unknown: { label: 'Unknown', theme: 'gray' },
+  disposable: { label: 'Disposable', theme: 'red' },
+  invalid: { label: 'Invalid', theme: 'red' },
+  error: { label: 'Not checked', theme: 'gray' },
+  Pending: { label: 'Pending', theme: 'gray' },
+}
+
+function emailBadge(contact) {
+  const badge = EMAIL_BADGES[contact.email_status] || { label: contact.email_status, theme: 'gray' }
+  const hint =
+    contact.email_status === 'error'
+      ? __('The email check service did not answer. Validate again later.')
+      : contact.validation_error || ''
+  return { label: __(badge.label), theme: badge.theme, hint }
+}
 
 const router = useRouter()
 const isNew = computed(() => props.docname === 'new')
 const loading = ref(true)
 const busy = ref('')
 const dirty = ref(false)
+useLeaveGuard(() => dirty.value)
 const search = ref('')
 const visible = ref(PAGE)
 const fieldOptions = ref([])
@@ -464,6 +496,15 @@ const file = ref(null)
 const filePreview = ref(null)
 const fileColumns = reactive({ name_column: '', phone_column: '', email_column: '' })
 const manual = reactive({ full_name: '', raw_phone: '', raw_email: '' })
+const manualEmailError = ref('')
+watch(() => manual.raw_email, () => (manualEmailError.value = ''))
+
+// One plain address: no spaces, commas or angle brackets, a dot in the domain.
+// The server applies the same rule and marks a malformed address invalid.
+const EMAIL_PATTERN = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]{2,}$/
+function isEmail(value) {
+  return EMAIL_PATTERN.test(value)
+}
 const filters = ref([])
 const dataFields = ref([])
 
@@ -824,6 +865,10 @@ function addManual() {
   }
   if (!contact.raw_phone && !contact.raw_email)
     return toast.error(__('Enter a phone number or an email.'))
+  if (contact.raw_email && !isEmail(contact.raw_email)) {
+    manualEmailError.value = __('Enter a valid email address')
+    return
+  }
   const duplicate = doc.contacts.some(
     (c) =>
       (contact.raw_phone && [c.raw_phone, c.phone_e164].includes(contact.raw_phone)) ||
@@ -893,7 +938,13 @@ async function validateContacts() {
       toast.info(__('Checking {0} contacts in the background.', [result.total]))
     } else {
       applyDoc(await call('frappe.client.get', { doctype: DOCTYPE, name: props.docname }))
-      toast.success(__('Contacts checked'))
+      const email = result.summary?.email || {}
+      const checked = Object.values(email).reduce((sum, n) => sum + n, 0)
+      if (checked && email.error === checked) {
+        toast.warning(__('The email check service is not available. Emails were not checked.'))
+      } else {
+        toast.success(__('Contacts checked'))
+      }
     }
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not check the contacts'))

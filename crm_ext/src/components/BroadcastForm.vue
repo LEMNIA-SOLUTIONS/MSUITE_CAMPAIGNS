@@ -207,6 +207,15 @@
                 {{ __(option.channel) }}
               </span>
               <Button
+                v-if="option.channel === 'Email'"
+                :label="__('Preview')"
+                :disabled="!rows.Email.email_template"
+                :tooltip="rows.Email.email_template ? '' : __('Pick a template first')"
+                @click="openPreview"
+              >
+                <template #prefix><LucideEye class="size-4" /></template>
+              </Button>
+              <Button
                 v-if="!onlyOneChannel && !hasLockedRow(option.channel) && editable"
                 variant="ghost"
                 :aria-label="__('Remove {0}', [__(option.channel)])"
@@ -236,50 +245,62 @@
                 <Link
                   :modelValue="doc.reference_doctype"
                   doctype="DocType"
-                  :label="__('Fill template variables from · optional')"
+                  :filters="{ name: ['in', VARIABLE_SOURCES] }"
+                  :label="__('Fill template variables from records · optional')"
                   :placeholder="__('e.g. CRM Lead')"
                   :disabled="!editable"
                   @update:modelValue="setReferenceDoctype"
                 />
-                <template v-if="doc.reference_doctype">
-                  <div
-                    v-for="(row, idx) in doc.template_variable_map"
-                    :key="idx"
-                    class="flex items-end gap-2"
-                  >
-                    <FormControl
-                      v-model="row.variable"
-                      class="flex-1"
-                      :label="idx === 0 ? __('Variable') : ''"
-                      :placeholder="__('e.g. 1')"
-                      :disabled="!editable"
-                    />
-                    <FormControl
-                      v-model="row.field"
-                      class="flex-1"
-                      type="select"
-                      :label="idx === 0 ? __('Fill with') : ''"
-                      :options="fieldOptions"
-                      :disabled="!editable"
-                    />
-                    <Button
-                      v-if="editable"
-                      variant="ghost"
-                      :aria-label="__('Remove')"
-                      @click="doc.template_variable_map.splice(idx, 1)"
-                    >
-                      <LucideX class="size-4" />
-                    </Button>
-                  </div>
+                <div
+                  v-for="(row, idx) in doc.template_variable_map"
+                  :key="idx"
+                  class="flex items-start gap-2"
+                >
+                  <FormControl
+                    v-model="row.variable"
+                    class="flex-1"
+                    :label="idx === 0 ? __('Variable') : ''"
+                    :placeholder="__('e.g. 1')"
+                    :disabled="!editable"
+                    :error="checkVariables && variableRowProblem(row) === 'variable' ? __('Name the variable') : undefined"
+                  />
+                  <FormControl
+                    :modelValue="row.fill_type === FIXED_TEXT ? FIXED_CHOICE : row.field"
+                    class="flex-1"
+                    type="select"
+                    :label="idx === 0 ? __('Fill with') : ''"
+                    :options="fillOptions"
+                    :disabled="!editable"
+                    :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick a field or Fixed text') : undefined"
+                    @update:modelValue="(v) => setFill(row, v)"
+                  />
+                  <FormControl
+                    v-if="row.fill_type === FIXED_TEXT"
+                    v-model="row.value"
+                    class="flex-1"
+                    :label="idx === 0 ? __('Text') : ''"
+                    :placeholder="__('Same for everyone')"
+                    :disabled="!editable"
+                    :error="checkVariables && variableRowProblem(row) === 'value' ? __('Enter the text') : undefined"
+                  />
                   <Button
                     v-if="editable"
-                    class="self-start"
-                    :label="__('Add variable')"
-                    @click="doc.template_variable_map.push({ variable: '', field: '' })"
+                    variant="ghost"
+                    :class="idx === 0 && 'mt-[22px]'"
+                    :aria-label="__('Remove')"
+                    @click="doc.template_variable_map.splice(idx, 1)"
                   >
-                    <template #prefix><LucidePlus class="size-4" /></template>
+                    <LucideX class="size-4" />
                   </Button>
-                </template>
+                </div>
+                <Button
+                  v-if="editable"
+                  class="self-start"
+                  :label="__('Add variable')"
+                  @click="doc.template_variable_map.push({ variable: '', fill_type: FILL_FIELD, field: '', value: '' })"
+                >
+                  <template #prefix><LucidePlus class="size-4" /></template>
+                </Button>
               </div>
 
               <!-- less used settings, opened on demand -->
@@ -395,6 +416,8 @@
             v-model="doc.scheduled_time"
             :placeholder="__('Pick date and time')"
             :disabled="!editable"
+            :min="siteNow"
+            :error="editable && isPast(doc.scheduled_time) ? __('Pick a time in the future') : undefined"
           />
           <p v-if="doc.schedule_mode === PER_CHANNEL" class="text-sm text-ink-gray-6">
             {{ __('Each channel above has its own send time. Leave one empty to send it right away.') }}
@@ -446,6 +469,28 @@
       />
     </template>
   </Dialog>
+
+  <!-- the email as a sample recipient will get it -->
+  <EmailPreviewDialog
+    v-model:open="preview.open"
+    :title="__('Email preview')"
+    :email="preview.email"
+    :loading="preview.loading"
+    :error="preview.error"
+    :note="preview.email && !preview.total ? __('No recipient picked yet, so variables from a recipient are empty.') : ''"
+  >
+    <template #header-extra>
+      <div v-if="preview.total > 1" class="flex items-center justify-end gap-2 text-sm text-ink-gray-6">
+        <span>{{ __('Recipient {0} of {1}', [preview.sample + 1, preview.total]) }}</span>
+        <Button variant="ghost" :aria-label="__('Previous recipient')" @click="loadPreview(preview.sample - 1 + preview.total)">
+          <LucideChevronLeft class="size-4" />
+        </Button>
+        <Button variant="ghost" :aria-label="__('Next recipient')" @click="loadPreview(preview.sample + 1)">
+          <LucideChevronRight class="size-4" />
+        </Button>
+      </div>
+    </template>
+  </EmailPreviewDialog>
   </template>
 </template>
 
@@ -457,6 +502,10 @@
 // msuite_campaigns' launch_broadcast.
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import BroadcastReport from '@/components/BroadcastReport.vue'
+import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
+import { siteTimeNow } from '@/utils'
+import LucideChevronLeft from '~icons/lucide/chevron-left'
+import LucideEye from '~icons/lucide/eye'
 import Link from '@/components/Controls/Link.vue'
 import { Panel } from '@/components/FormBlocks.js'
 import LucideCheck from '~icons/lucide/check'
@@ -482,8 +531,9 @@ import {
   toast,
 } from 'frappe-ui'
 import { globalStore } from '@/stores/global'
-import { computed, defineComponent, h, nextTick, reactive, ref, watch } from 'vue'
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
   docname: { type: String, required: true },
@@ -492,11 +542,21 @@ const props = defineProps({
 const DOCTYPE = 'Broadcast'
 const LAUNCH_METHOD =
   'msuite_campaigns.broadcast.api.v1.broadcast.launch_broadcast'
+// CRM's own record types: the ones template variables are filled from here.
+const VARIABLE_SOURCES = ['CRM Lead', 'CRM Deal', 'Contact', 'CRM Organization']
+// How a template variable is filled: from a field of each recipient's record,
+// or with the same text for everyone. FIXED_CHOICE stands for Fixed text in
+// the "Fill with" picker, beside the field names.
+const FILL_FIELD = 'Field'
+const FIXED_TEXT = 'Fixed text'
+const FIXED_CHOICE = '__fixed_text__'
 const SAME_FOR_ALL = 'Same for all channels'
 const PER_CHANNEL = 'Per channel'
 const SCHEDULE_MODES = [SAME_FOR_ALL, PER_CHANNEL]
 const RECIPIENT_SOURCES = ['Recipient List', 'Individual']
-const EDITABLE_STATUSES = ['Draft', 'Scheduled']
+// A scheduled broadcast is already launched (its recipients are fixed), so it
+// opens read-only, with Cancel broadcast, like any other launched one.
+const EDITABLE_STATUSES = ['Draft']
 // The Marketing campaign picker is hidden in CRM for now; a campaign already
 // on a broadcast is kept when it is saved. Set to true to bring it back.
 const SHOW_CAMPAIGN = false
@@ -611,8 +671,8 @@ const CHANNEL_OPTIONS = [
     hint: 'Email from one of your mail accounts',
     icon: LucideMail,
     fields: [
-      { fieldname: 'email_account', label: 'Send from', type: 'link', doctype: 'Email Account', required: true },
-      { fieldname: 'email_template', label: 'Template', type: 'link', doctype: 'Email Template', required: true },
+      { fieldname: 'email_account', label: 'Send from', type: 'link', doctype: 'Email Account', query: 'msuite_campaigns.broadcast.api.v1.broadcast.sending_email_accounts', required: true },
+      { fieldname: 'email_template', label: 'Template', type: 'link', doctype: 'Email Template', filters: { enabled: 1 }, required: true },
       { fieldname: 'subject_override', label: 'Subject · optional', type: 'data', placeholder: 'Uses the template subject' },
       { fieldname: 'from_name', label: 'Sender name · optional', type: 'data', placeholder: 'Account default' },
     ],
@@ -671,6 +731,8 @@ const FieldGrid = defineComponent({
           return h(Link, {
             ...common,
             doctype: field.doctype,
+            query: field.query,
+            filters: field.filters,
             modelValue: value || '',
             placeholder: __('Select {0}', [__(field.doctype)]),
             'onUpdate:modelValue': set,
@@ -702,6 +764,8 @@ const FieldGrid = defineComponent({
               modelValue: value || '',
               disabled: p.disabled,
               placeholder: __('Pick date and time'),
+              min: siteNow.value,
+              error: !p.disabled && isPast(value) ? __('Pick a time in the future') : undefined,
               'onUpdate:modelValue': set,
             }),
             common.description && h('p', { class: 'text-xs text-ink-gray-5' }, common.description),
@@ -1020,6 +1084,7 @@ const openItems = computed(() => checklist.value.filter((i) => !i.ok).length)
 
 // "Not saved" once anything changes after load or save.
 const dirty = ref(false)
+useLeaveGuard(() => dirty.value && editable.value)
 let tracking = false
 watch(
   [doc, rows, individualRows, sendLater],
@@ -1058,6 +1123,18 @@ const perChannelTimeFields = computed(() =>
     ? [{ fieldname: 'scheduled_time', label: 'Send at (empty: right away)', type: 'datetime' }]
     : [],
 )
+
+// The current time on the site's clock (see siteTimeNow), refreshed each
+// minute so the picker's earliest time keeps up.
+const siteNow = ref(siteTimeNow())
+const clock = setInterval(() => (siteNow.value = siteTimeNow()), 60 * 1000)
+onBeforeUnmount(() => clearInterval(clock))
+
+function isPast(value) {
+  if (!value) return false
+  const at = String(value).replace('T', ' ').slice(0, 19).padEnd(19, ':00')
+  return at <= siteTimeNow()
+}
 
 const isScheduled = computed(() =>
   doc.schedule_mode === PER_CHANNEL
@@ -1101,7 +1178,30 @@ function setSendLater(later) {
 
 function setReferenceDoctype(doctype) {
   doc.reference_doctype = doctype || ''
-  doc.template_variable_map = []
+  // Field rows belonged to the old record type; fixed text still applies.
+  doc.template_variable_map = doc.template_variable_map.filter((row) => row.fill_type === FIXED_TEXT)
+}
+
+// "Fill with" offers Fixed text, then the record type's fields when one is picked.
+const fillOptions = computed(() => [
+  { label: '', value: '' },
+  { label: __('Fixed text'), value: FIXED_CHOICE },
+  ...fieldOptions.value.filter((o) => o.value),
+])
+
+function setFill(row, value) {
+  if (value === FIXED_CHOICE) {
+    row.fill_type = FIXED_TEXT
+    row.field = ''
+  } else {
+    row.fill_type = FILL_FIELD
+    row.field = value
+    row.value = ''
+  }
+}
+
+function isFilled(row) {
+  return row.fill_type === FIXED_TEXT ? Boolean((row.value || '').trim()) : Boolean(row.field)
 }
 
 function addProduct() {
@@ -1124,7 +1224,12 @@ function applyDoc(loaded) {
     if (loaded[key] !== undefined && loaded[key] !== null) doc[key] = loaded[key]
   }
   doc.template_variable_map = (loaded.template_variable_map || []).map(
-    ({ variable, field }) => ({ variable, field }),
+    ({ variable, fill_type, field, value }) => ({
+      variable,
+      fill_type: fill_type || FILL_FIELD,
+      field: field || '',
+      value: value || '',
+    }),
   )
   doc.products = (loaded.products || []).map(({ item_code }) => ({ item_code }))
   for (const option of CHANNEL_OPTIONS) {
@@ -1195,6 +1300,59 @@ watch(
   { immediate: true },
 )
 
+// Shows the variable rows' inline errors once Save or Launch has been tried.
+const checkVariables = ref(false)
+
+// A half-filled variable row: 'field' when the variable has no field or fixed
+// text chosen, 'value' when Fixed text has no text, 'variable' when the fill is
+// set but the variable is not named. An empty row is not a problem; it is left
+// out when saving.
+function variableRowProblem(row) {
+  const variable = (row.variable || '').trim()
+  const fixed = row.fill_type === FIXED_TEXT
+  if (variable && fixed && !(row.value || '').trim()) return 'value'
+  if (variable && !fixed && !row.field) return 'field'
+  if (!variable && (fixed || row.field)) return 'variable'
+  return ''
+}
+
+function variableProblem() {
+  for (const row of doc.template_variable_map) {
+    const problem = variableRowProblem(row)
+    if (problem === 'field') return __('Pick a field for {0}.', [row.variable.trim()])
+    if (problem === 'value') return __('Enter the text for {0}.', [row.variable.trim()])
+    if (problem === 'variable') return __('Name the variable in each Template variables row.')
+  }
+  return ''
+}
+
+// --- email preview ---
+const preview = reactive({ open: false, loading: false, error: '', email: null, sample: 0, total: 0 })
+
+function openPreview() {
+  preview.open = true
+  loadPreview(0)
+}
+
+async function loadPreview(sample) {
+  preview.loading = true
+  preview.error = ''
+  try {
+    const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.preview_email', {
+      doc: JSON.stringify(buildDoc()),
+      individual_rows: JSON.stringify(doc.recipient_source === 'Individual' ? individualRows.value : []),
+      sample,
+    })
+    preview.email = res
+    preview.sample = res.sample
+    preview.total = res.total
+  } catch (err) {
+    preview.error = err.messages?.[0] || __('Could not build the preview')
+  } finally {
+    preview.loading = false
+  }
+}
+
 function missingInput() {
   if (!doc.title?.trim()) return __('Give the broadcast a title.')
   if (doc.recipient_source === 'Recipient List' && !doc.recipient_list)
@@ -1207,8 +1365,19 @@ function missingInput() {
         return __('{0}: fill in {1}.', [__(option.channel), __(field.label)])
     }
   }
+  const variables = variableProblem()
+  if (variables) {
+    checkVariables.value = true
+    return variables
+  }
   if (doc.schedule_mode === SAME_FOR_ALL && sendLater.value && !doc.scheduled_time)
     return __('Pick when to send it, or choose Send now.')
+  if (doc.schedule_mode === SAME_FOR_ALL && sendLater.value && isPast(doc.scheduled_time))
+    return __('Pick a time in the future')
+  if (doc.schedule_mode === PER_CHANNEL) {
+    const late = enabled.find((o) => channelEditable(o.channel) && isPast(rows[o.channel].scheduled_time))
+    if (late) return __('{0}: pick a time in the future.', [__(late.channel)])
+  }
   return ''
 }
 
@@ -1236,7 +1405,7 @@ function buildDoc() {
     schedule_mode: doc.schedule_mode,
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
     template_variable_map: doc.template_variable_map
-      .filter((r) => r.variable && r.field)
+      .filter((r) => r.variable?.trim() && isFilled(r))
       .map((r) => ({ ...r, doctype: 'Broadcast Template Variable' })),
     products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
     channels,
@@ -1245,8 +1414,17 @@ function buildDoc() {
 }
 
 // Saves the form; returns the saved name, or '' when it could not be saved.
-async function persist() {
-  const problem = missingInput()
+// Save Draft needs only a title (and no half-filled variable row, which would
+// otherwise be lost); everything else is checked when launching.
+function draftProblem() {
+  if (!doc.title?.trim()) return __('Give the broadcast a title.')
+  const variables = variableProblem()
+  if (variables) checkVariables.value = true
+  return variables
+}
+
+async function persist(check = missingInput) {
+  const problem = check()
   if (problem) {
     toast.error(problem)
     return ''
@@ -1264,7 +1442,7 @@ function openSaved(name) {
 async function save() {
   busy.value = 'save'
   try {
-    const name = await persist()
+    const name = await persist(draftProblem)
     if (!name) return
     toast.success(__('Draft saved'))
     openSaved(name)

@@ -19,7 +19,7 @@ from typing import Any
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, get_datetime, getdate, now_datetime, today
+from frappe.utils import add_days, cint, get_datetime, getdate, now_datetime, today, validate_email_address
 
 from msuite_campaigns.broadcast.constants import (
 	CHANNEL_EMAIL,
@@ -34,6 +34,7 @@ from msuite_campaigns.broadcast.constants import (
 	DATE_RANGE_TODAY,
 	DEFAULT_DRAFT_PAGE_LENGTH,
 	MAX_DRAFT_PAGE_LENGTH,
+	SCHEDULE_PER_CHANNEL,
 	SCHEDULE_SAME,
 	STATUS_CANCELLED,
 	STATUS_COMPLETED,
@@ -818,6 +819,8 @@ def save_broadcast(
 
 	results: dict[str, Any] = {}
 	if cint(launch):
+		b_doc.check_ready_to_launch()
+		_check_send_times_not_past(b_doc)
 		parsed_rows = _loads(individual_rows, [])
 		try:
 			from msuite_campaigns.broadcast import hub
@@ -850,6 +853,9 @@ def launch_broadcast(name: str, individual_rows: str = "[]") -> dict:
 		Updates Broadcast and channel statuses in the database; enqueues tasks.
 	"""
 	frappe.has_permission("Broadcast", "write", doc=name, throw=True)
+	broadcast_doc = frappe.get_doc("Broadcast", name)
+	broadcast_doc.check_ready_to_launch()
+	_check_send_times_not_past(broadcast_doc)
 	parsed_rows = _loads(individual_rows, [])
 
 	try:
@@ -943,6 +949,46 @@ def cancel_broadcast(name: str, channel: str = "") -> dict:
 
 	target_channel = str(channel).strip() if channel and str(channel).strip() else None
 	return hub.cancel(name, channel=target_channel)
+
+
+@frappe.whitelist(methods=["POST"])
+def reschedule_broadcast(name: str, scheduled_time: str) -> dict:
+	"""Move a scheduled broadcast to another send time.
+
+	Only channels still waiting (Scheduled) move; their recipients are already
+	set, so nothing else changes. With a time per channel, every waiting channel
+	moves to the new time.
+
+	Params:
+		name: Broadcast document name.
+		scheduled_time: New send time, in the site's time zone.
+
+	Returns:
+		dict: {"scheduled_time": new time} as saved.
+
+	Exceptions:
+		frappe.PermissionError: If user lacks write permission on Broadcast.
+		frappe.ValidationError: If no channel is waiting, or the time is not in the future.
+
+	Side effects:
+		Updates the Broadcast's and its waiting channel rows' scheduled times.
+	"""
+	frappe.has_permission("Broadcast", "write", doc=name, throw=True)
+	doc = frappe.get_doc("Broadcast", name, for_update=True)
+	waiting = [row for row in doc.channels or [] if row.status == STATUS_SCHEDULED]
+	if not waiting:
+		frappe.throw(_("Only a scheduled broadcast can be rescheduled."))
+
+	new_time = to_site_datetime(scheduled_time)
+	if not new_time or new_time <= now_datetime():
+		frappe.throw(_("Pick a time in the future."))
+
+	if doc.schedule_mode == SCHEDULE_PER_CHANNEL:
+		for row in waiting:
+			row.scheduled_time = new_time
+	doc.scheduled_time = new_time
+	doc.save()
+	return {"scheduled_time": doc.scheduled_time}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1201,7 +1247,7 @@ def get_broadcast_recipients(
 		truncated = len(rows) > EXPORT_LIMIT
 		if truncated:
 			rows = rows[:EXPORT_LIMIT]
-		return {"rows": rows, "total": len(rows), "truncated": truncated}
+		return {"rows": _with_failure_labels(rows), "total": len(rows), "truncated": truncated}
 
 	start = max(0, cint(start))
 	length = cint(length) if cint(length) > 0 else 50
@@ -1236,7 +1282,167 @@ def get_broadcast_recipients(
 		limit_page_length=length,
 	)
 
-	return {"rows": rows, "total": total}
+	return {"rows": _with_failure_labels(rows), "total": total}
+
+
+def _with_failure_labels(rows: list[dict]) -> list[dict]:
+	"""Add `failure_label`, a plain-language reason, beside each raw `failure_reason`."""
+	from msuite_campaigns.broadcast.failure_reasons import failure_label
+
+	for row in rows:
+		has_failure = row.get("failure_reason") or row.get("error_code")
+		row["failure_label"] = failure_label(row.get("failure_reason"), row.get("error_code")) if has_failure else ""
+	return rows
+
+
+def _email_adapter_call(key: str, *args) -> Any:
+	from msuite_campaigns.broadcast.adapters import get_channel_adapter
+
+	fn = (get_channel_adapter("Email") or {}).get(key)
+	if not callable(fn):
+		frappe.throw(_("Email preview is not available."))
+	return fn(*args)
+
+
+@frappe.whitelist()
+def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dict:
+	"""Render a broadcast's email for one sample recipient, before launch.
+
+	The broadcast may be unsaved: `doc` is the form's current content. Samples are
+	the recipients the Email channel would reach; `sample` picks one of them
+	(wrapping around), so the form can step through them.
+
+	Params:
+		doc: Broadcast as JSON (title, recipient_source, recipient_list,
+			reference_doctype, template_variable_map, channels...).
+		individual_rows: JSON list of {address, recipient_name} when the source is Individual.
+		sample: Index of the sample recipient.
+
+	Returns:
+		dict: subject, html, to, recipient_name, from_email, from_name,
+			sample (index shown) and total (number of samples).
+
+	Raises:
+		frappe.PermissionError: If the user cannot read Broadcasts or the Recipient List.
+		frappe.ValidationError: If there is no Email channel or no template.
+	"""
+	frappe.has_permission("Broadcast", "read", throw=True)
+	data = _loads(doc, {})
+	data["doctype"] = "Broadcast"
+	b_doc = frappe.get_doc(data)
+	b_doc._compile_template_variables()
+	row = next((r for r in b_doc.channels or [] if r.channel == "Email"), None)
+	if not row:
+		frappe.throw(_("Turn on the Email channel to preview it."))
+
+	samples: list[dict] = []
+	if b_doc.recipient_source == "Recipient List" and b_doc.recipient_list:
+		frappe.has_permission("Recipient List", "read", doc=b_doc.recipient_list, throw=True)
+		rec_list = frappe.get_doc("Recipient List", b_doc.recipient_list)
+		samples = [
+			{"address": c["email"], "recipient_name": c["full_name"], "recipient_data": c["recipient_data"]}
+			for c in rec_list.contacts_for("Email")
+		]
+	elif b_doc.recipient_source == "Individual":
+		for r in _loads(individual_rows, []):
+			address = (r.get("address") or r.get("email") or "").strip()
+			if address and validate_email_address(address, throw=False):
+				samples.append({"address": address, "recipient_name": r.get("recipient_name") or ""})
+
+	total = len(samples)
+	index = cint(sample) % total if total else 0
+	recipient = samples[index] if total else {"address": "", "recipient_name": ""}
+	return {**_email_adapter_call("preview", b_doc, row, recipient), "sample": index, "total": total}
+
+
+@frappe.whitelist()
+def get_sent_email(name: str, recipient: str) -> dict:
+	"""Show the email one recipient of a launched broadcast got, and how it went.
+
+	Uses the copy kept when it was sent, made safe to view (no open pixel, real
+	link addresses, inert unsubscribe link). When no copy was kept it is rebuilt
+	from the template, which may have changed since: `rebuilt` says so.
+
+	Params:
+		name: Broadcast name.
+		recipient: Broadcast Recipient name.
+
+	Returns:
+		dict: subject, html, to, from_email, from_name, rebuilt, and the delivery
+			steps: status, sent_at, delivered_at, opened_at, clicked_at, failure_reason.
+
+	Raises:
+		frappe.PermissionError: If the user cannot read the Broadcast.
+		frappe.DoesNotExistError: If the recipient is not on this broadcast's Email channel.
+	"""
+	frappe.has_permission("Broadcast", "read", doc=name, throw=True)
+	row = frappe.db.get_value(
+		"Broadcast Recipient",
+		{"name": recipient, "broadcast": name, "channel": "Email"},
+		[
+			"name", "address", "recipient_name", "recipient_data", "status", "provider_message_id",
+			"sent_at", "delivered_at", "opened_at", "clicked_at", "failure_reason", "error_code",
+		],
+		as_dict=True,
+	)
+	if not row:
+		frappe.throw(_("Recipient not found on this broadcast."), frappe.DoesNotExistError)
+
+	b_doc = frappe.get_doc("Broadcast", name)
+	channel_row = next((r for r in b_doc.channels or [] if r.channel == "Email"), None)
+	email = _email_adapter_call("sent_copy", b_doc, channel_row, row)
+	rebuilt = email is None
+	if rebuilt:
+		email = _email_adapter_call("preview", b_doc, channel_row, row)
+
+	from msuite_campaigns.broadcast.failure_reasons import failure_label
+
+	return {
+		**email,
+		"rebuilt": rebuilt,
+		"status": row.status,
+		"sent_at": row.sent_at,
+		"delivered_at": row.delivered_at,
+		"opened_at": row.opened_at,
+		"clicked_at": row.clicked_at,
+		"failure_reason": row.failure_reason,
+		"failure_label": failure_label(row.failure_reason, row.error_code) if row.failure_reason else "",
+	}
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def sending_email_accounts(
+	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | None = None
+) -> list[list[str]]:
+	"""Search query for a broadcast's "Send from": only accounts that can send.
+
+	Accounts with outgoing email turned off are left out, since a broadcast
+	cannot send through them. Each result carries the account's address, which
+	the picker shows under the name.
+
+	Params:
+		doctype: Always "Email Account" (set by search_link).
+		txt: Text typed in the picker; matched against name and address.
+		searchfield: Unused; required by the search query signature.
+		start: Offset of the first result.
+		page_len: Number of results.
+		filters: Unused; required by the search query signature.
+
+	Returns:
+		list[list[str]]: Rows of [account name, email address].
+	"""
+	term = f"%{txt or ''}%"
+	return frappe.get_list(
+		"Email Account",
+		filters={"enable_outgoing": 1},
+		or_filters=[["name", "like", term], ["email_id", "like", term]],
+		fields=["name", "email_id"],
+		order_by="name asc",
+		start=cint(start),
+		page_length=cint(page_len),
+		as_list=True,
+	)
 
 
 @frappe.whitelist()
@@ -1347,6 +1553,32 @@ def get_broadcast_draft_recipients(
 		})
 
 	return {"rows": rows, "total": total}
+
+
+def _check_send_times_not_past(doc: Any) -> None:
+	"""Refuse a launch whose set send time has already passed.
+
+	A past time would otherwise count as "now" and send at once, which is not
+	what someone who chose to schedule it asked for. Channels that already
+	left Draft are skipped: their time was checked when they were launched.
+
+	Params:
+		doc: Broadcast document about to be launched.
+
+	Raises:
+		frappe.ValidationError: If a Draft channel's send time is in the past.
+	"""
+	now = now_datetime()
+	for row in doc.channels or []:
+		if row.status != "Draft":
+			continue
+		send_at = to_site_datetime(doc.effective_time(row))
+		if send_at and send_at <= now:
+			frappe.throw(
+				_("The send time {0} has already passed. Pick a time in the future, or choose Send now.").format(
+					frappe.utils.format_datetime(send_at, "dd MMM yyyy, HH:mm")
+				)
+			)
 
 
 def _future_scheduled_time_or_none(scheduled_time: Any) -> Any:

@@ -1,5 +1,6 @@
 // `$dialog`, as Frappe CRM's own: an imperative dialog with a title, a message
-// (or html) and buttons, drawn by <MsuiteDialogs> at the app root.
+// (or html) and buttons, drawn by <MsuiteDialogs> at the app root. `onClose`
+// runs whenever it closes, by a button, Esc or a click outside.
 import { Dialog } from 'frappe-ui'
 import { defineComponent, h, reactive } from 'vue'
 
@@ -24,7 +25,10 @@ export const MsuiteDialogs = defineComponent({
             size: dialog.size,
             actions: dialog.actions,
             open: dialog.show,
-            'onUpdate:open': (value) => (dialog.show = value),
+            'onUpdate:open': (value) => {
+              dialog.show = value
+              if (!value) dialog.onClose?.()
+            },
           },
           {
             default: () => [
