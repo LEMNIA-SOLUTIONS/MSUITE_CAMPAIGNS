@@ -81,6 +81,7 @@
    "fieldname": "provider_message_id",
    "fieldtype": "Data",
    "label": "Provider Message ID",
+   "length": 500,
    "search_index": 1
   },
   {
