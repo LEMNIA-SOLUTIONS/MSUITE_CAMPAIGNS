@@ -658,3 +658,18 @@ class TestLabelledReasons(IntegrationTestCase):
 			doc.contacts[0].validation_error,
 			"Phone: Not a possible number for its country code; Email: Relay down",
 		)
+
+	def test_invalid_email_gets_its_own_reason_beside_the_phone(self):
+		"""MillionVerifier's invalid verdict has no text: the email still says why."""
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}lbl3", "source": "Manual",
+			"contacts": [{"raw_phone": "12345", "raw_email": "not-an-email"}]})
+		verdict = {
+			"phone": "12345", "phone_e164": "", "phone_country": "", "phone_type": "", "phone_status": "Invalid",
+			"phone_reason": "Not a possible number for its country code",
+			"email_normalized": "not-an-email", "email_status": "invalid", "email_reason": "",
+		}
+		doc.apply_verdict(doc.contacts[0], verdict, frappe.utils.now_datetime())
+		self.assertEqual(
+			doc.contacts[0].validation_error,
+			"Phone: Not a possible number for its country code; Email: Not a valid email address",
+		)
