@@ -141,6 +141,13 @@
                 <span class="block truncate text-sm text-ink-gray-5">
                   {{ person.address }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
                 </span>
+                <span
+                  v-if="person.channel === 'Email'"
+                  class="mt-0.5 inline-flex items-center gap-1 text-sm text-ink-blue-3 group-hover:underline"
+                >
+                  <LucideMail class="size-3.5" />
+                  {{ __('View email and delivery') }}
+                </span>
               </component>
             </span>
             <span class="min-w-0">
@@ -312,6 +319,7 @@ import LucideClock from '~icons/lucide/clock'
 import LucideCopy from '~icons/lucide/copy'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
+import LucideMail from '~icons/lucide/mail'
 import LucideSearch from '~icons/lucide/search'
 import {
   Badge,

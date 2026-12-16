@@ -18,7 +18,13 @@ class TestFailureLabel(unittest.TestCase):
 		cases = {
 			"(535, b'5.7.8 Username and Password not accepted. For more information, go to\\n5.7.8  https://support.google.com/mail/?p=BadCredentials')":
 				"Email account could not log in to the mail server",
+			"(530, b'5.7.57 Client not authenticated to send mail. [PN3PR01CA0123.INDPRD01.PROD.OUTLOOK.COM]')":
+				"Email account could not log in to the mail server",
+			"(530, b'5.7.0 Authentication Required. Learn more at https://support.google.com/mail/?p=WantAuthError')":
+				"Email account could not log in to the mail server",
 			"{'not-an-email': (553, b'5.1.3 The recipient address <not-an-email> is not a valid RFC 5321 address.')}":
+				"Invalid email address",
+			"{'not-an-email': (501, b'5.1.3 Invalid address')}":
 				"Invalid email address",
 			"{'nobody@example.com': (550, b'5.1.1 The email account that you tried to reach does not exist.')}":
 				"Mailbox does not exist",

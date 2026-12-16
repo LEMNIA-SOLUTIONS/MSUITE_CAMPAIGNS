@@ -838,16 +838,15 @@ async function importFromFile() {
   if (!fileColumns.phone_column && !fileColumns.email_column)
     return toast.error(__('Pick a phone column or an email column.'))
   busy.value = 'import'
-  const used = Object.values(fileColumns).filter(Boolean)
   try {
     appendContacts(
       await call(`${API}.preview_file_import`, {
         doc: JSON.stringify(formState()),
         file_url: file.value.file_url,
         ...fileColumns,
-        data_columns: JSON.stringify(
-          (filePreview.value.columns || []).filter((c) => !used.includes(c)),
-        ),
+        // Every column, the name, email and phone ones included, so a template
+        // can use any column header as a variable, such as {{ Name }}.
+        data_columns: JSON.stringify(filePreview.value.columns || []),
       }),
     )
   } catch (err) {
@@ -940,11 +939,7 @@ async function validateContacts() {
       applyDoc(await call('frappe.client.get', { doctype: DOCTYPE, name: props.docname }))
       const email = result.summary?.email || {}
       const checked = Object.values(email).reduce((sum, n) => sum + n, 0)
-      if (result.summary?.email_format_only) {
-        toast.info(
-          __('Emails were checked for format only. Set up MillionVerifier on the MSuite provider to check that mailboxes exist.'),
-        )
-      } else if (checked && email.error === checked) {
+      if (checked && email.error === checked) {
         toast.warning(__('The email check service is not available. Emails were not checked.'))
       } else {
         toast.success(__('Contacts checked'))

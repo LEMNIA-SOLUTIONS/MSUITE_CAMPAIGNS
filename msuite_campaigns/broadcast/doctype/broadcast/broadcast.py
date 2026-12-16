@@ -282,6 +282,56 @@ class Broadcast(Document):
 			if callable(validate_channel):
 				validate_channel(self, row)
 
+		self.check_email_variables_filled()
+
+	def check_email_variables_filled(self) -> None:
+		"""Refuse a launch when the email template uses a variable nothing fills.
+
+		Frappe leaves such a variable in the email as literal `{{ name }}` text.
+
+		Raises:
+			frappe.ValidationError: Naming each unfilled variable and how many recipients it is empty for.
+		"""
+		from msuite_campaigns.broadcast import template_check
+
+		row = next(
+			(
+				r
+				for r in self.channels or []
+				if r.channel == "Email" and (r.get("status") or STATUS_DRAFT) == STATUS_DRAFT and r.email_template
+			),
+			None,
+		)
+		if not row:
+			return
+		used = template_check.template_variables(row.email_template, row.subject_override)
+		if not used - template_check.BUILTIN_VARIABLES:
+			return
+
+		recipients: list = []
+		if self.recipient_source == "Recipient List" and self.recipient_list:
+			rec_list = frappe.get_doc("Recipient List", self.recipient_list)
+			recipients = [c["recipient_data"] for c in rec_list.contacts_for("Email")]
+		missing = template_check.unfilled_variables(used, template_check.mapped_variables(row), recipients)
+		if not missing:
+			return
+
+		total = len(recipients) or 1
+		lines = "".join(
+			"<li>{0}</li>".format(
+				_("{0}: empty for {1} of {2} recipients").format(f"{{{{ {name} }}}}", count, total)
+			)
+			for name, count in missing.items()
+		)
+		frappe.throw(
+			_("The email template uses variables that nothing fills, so they would go out as written:")
+			+ f"<ul>{lines}</ul>"
+			+ _(
+				"Fill each one under Template variables, or upload the recipient list with a column of the same name."
+			),
+			title=_("Template variables not filled"),
+		)
+
 	def _validate_locked_rows(self) -> None:
 		"""Ensure locked channel rows (not Draft or Scheduled) cannot be removed or rescheduled.
 

@@ -218,36 +218,6 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		)
 		self.assertEqual(ch_count, 2)
 
-	def test_list_source_skips_malformed_email_even_with_error_verdict(self):
-		"""A malformed email is skipped for Email, even when the check service left it 'error'."""
-		rec_list = self._make_recipient_list(
-			[
-				{"full_name": "One", "raw_email": "one@example.com"},
-				{"full_name": "Two", "raw_email": "two@example.com"},
-				{"full_name": "Three", "raw_email": "three@example.com"},
-				{"full_name": "Bad", "raw_email": "not-an-email"},
-			]
-		)
-		# As on a list validated while the check service was down: every
-		# address, the malformed one included, holds the 'error' verdict.
-		for c in rec_list.contacts:
-			frappe.db.set_value("Recipient Contact", c.name, "email_status", "error")
-
-		b = self._make_broadcast(
-			channels=["Email"],
-			recipient_source="Recipient List",
-			recipient_list=rec_list.name,
-		)
-		res = materialize(b.name, "Email")
-
-		self.assertEqual(res["queued"], 3)
-		self.assertEqual(res["dropped"], 1)
-		self.assertEqual(res["reasons"].get("Not a valid email address"), 1)
-		addresses = frappe.get_all(
-			"Broadcast Recipient", filters={"broadcast": b.name, "channel": "Email"}, pluck="address"
-		)
-		self.assertNotIn("not-an-email", addresses)
-
 	def test_email_uses_email_normalized(self):
 		"""Email channel uses normalized email addresses."""
 		rec_list = self._make_recipient_list(

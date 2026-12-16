@@ -1352,7 +1352,20 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 	total = len(samples)
 	index = cint(sample) % total if total else 0
 	recipient = samples[index] if total else {"address": "", "recipient_name": ""}
-	return {**_email_adapter_call("preview", b_doc, row, recipient), "sample": index, "total": total}
+
+	from msuite_campaigns.broadcast import template_check
+
+	unfilled = template_check.unfilled_variables(
+		template_check.template_variables(row.email_template, row.subject_override),
+		template_check.mapped_variables(row),
+		[recipient.get("recipient_data")],
+	)
+	return {
+		**_email_adapter_call("preview", b_doc, row, recipient),
+		"sample": index,
+		"total": total,
+		"unfilled": list(unfilled),
+	}
 
 
 @frappe.whitelist()

@@ -477,8 +477,22 @@
     :email="preview.email"
     :loading="preview.loading"
     :error="preview.error"
-    :note="preview.email && !preview.total ? __('No recipient picked yet, so variables from a recipient are empty.') : ''"
+    :note="
+      preview.email && !preview.total
+        ? doc.recipient_source === 'Individual'
+          ? __('Add people under Recipients to preview the email as one of them would get it.')
+          : __('Pick a recipient list under Recipients to preview the email as one of them would get it.')
+        : ''
+    "
   >
+    <template #before>
+      <div
+        v-if="preview.email?.unfilled?.length"
+        class="rounded-lg border border-outline-amber-1 bg-surface-amber-1 px-4 py-3 text-base text-ink-gray-8"
+      >
+        {{ unfilledNote(preview.email.unfilled) }}
+      </div>
+    </template>
     <template #header-extra>
       <div v-if="preview.total > 1" class="flex items-center justify-end gap-2 text-sm text-ink-gray-6">
         <span>{{ __('Recipient {0} of {1}', [preview.sample + 1, preview.total]) }}</span>
@@ -1332,6 +1346,19 @@ const preview = reactive({ open: false, loading: false, error: '', email: null, 
 function openPreview() {
   preview.open = true
   loadPreview(0)
+}
+
+// Variables written as {{ name }}: built in code, since the template parser reads
+// "{{" inside an interpolation as its own delimiter.
+const OPEN = '{' + '{'
+const CLOSE = '}' + '}'
+
+function unfilledNote(names) {
+  const list = names.map((name) => `${OPEN} ${name} ${CLOSE}`).join(', ')
+  return __(
+    'Not filled for this recipient, so it shows as written: {0}. Fill it under Template variables, or add a column with this name to the recipient list.',
+    [list],
+  )
 }
 
 async function loadPreview(sample) {
