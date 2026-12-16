@@ -257,6 +257,9 @@ def launch(
 				new_status = launch_res.get(row.channel) or frappe.db.get_value("Broadcast Channel", row.name, "status")
 
 			frappe.db.release_savepoint(sp)
+			# An earlier failed launch left its error here; this one went out.
+			if row.get("launch_error"):
+				frappe.db.set_value("Broadcast Channel", row.name, "launch_error", "", update_modified=False)
 			results[row.channel] = {
 				"status": new_status,
 				"queued": queued,
@@ -275,6 +278,10 @@ def launch(
 				"dropped": 0,
 				"error": err_msg,
 			}
+
+	launched = [r for r in results.values() if r["queued"]]
+	if launched and not any(r["error"] for r in results.values()) and doc.launch_error:
+		frappe.db.set_value("Broadcast", broadcast, "launch_error", "", update_modified=False)
 
 	return results
 

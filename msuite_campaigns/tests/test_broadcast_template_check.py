@@ -145,6 +145,31 @@ class TestUploadKeepsEveryColumn(IntegrationTestCase):
 		self.assertEqual(out[0]["recipient_data"], {"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"})
 
 
+class TestUploadDefaultsKeepEveryColumn(IntegrationTestCase):
+	"""Without explicit columns, the upload preview and import keep every column."""
+
+	def test_preview_suggests_every_column(self):
+		from msuite_campaigns.audience import validation_import_adapter as adapter
+
+		rows = [{"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"}]
+		with patch.object(adapter, "_read", return_value=(rows, ["Name", "Email", "Company"])):
+			out = adapter.preview("/files/x.csv")
+		self.assertEqual(out["data_columns"], ["Name", "Email", "Company"])
+
+	def test_import_without_data_columns_keeps_every_column(self):
+		from msuite_campaigns.audience import validation_import_adapter as adapter
+		from msuite_campaigns.audience.api.v1 import recipient_list as rl_api
+
+		frappe.set_user("Administrator")
+		rows = [{"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"}]
+		with (
+			patch.object(adapter, "_read", return_value=(rows, ["Name", "Email", "Company"])),
+			patch("msuite_core.utils.files.require_file_read"),
+		):
+			out = rl_api.parse_file_rows(file_url="/files/x.csv", email_column="Email", name_column="Name")
+		self.assertEqual(out[0]["recipient_data"], {"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"})
+
+
 class TestPreviewReportsUnfilled(IntegrationTestCase):
 	"""The preview lists the variables left as written for the recipient shown."""
 

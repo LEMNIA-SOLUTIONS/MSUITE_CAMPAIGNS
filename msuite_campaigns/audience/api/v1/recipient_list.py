@@ -536,7 +536,7 @@ def parse_file_rows(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 
 
@@ -676,7 +676,7 @@ def import_contacts(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 	added = doc.add_contacts(rows)
 	doc.source = "CSV Upload"
@@ -800,7 +800,7 @@ def preview_file_import(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 	return _new_contacts(recipient_list, rows)
 
