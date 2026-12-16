@@ -42,6 +42,15 @@ from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
 
 
+# Why an email is not sent to, for MillionVerifier results that carry no text.
+EMAIL_STATUS_REASONS = {
+	"invalid": "Not a valid email address",
+	"disposable": "Disposable email address",
+	"catch_all": "The domain accepts every address, so this mailbox cannot be confirmed",
+	"unknown": "The mail server did not confirm this mailbox",
+}
+
+
 def labelled_reasons(phone_reason: str | None, email_reason: str | None) -> str:
 	"""Join a contact's phone and email check reasons, each named by its check.
 
@@ -52,7 +61,7 @@ def labelled_reasons(phone_reason: str | None, email_reason: str | None) -> str:
 	if phone_reason:
 		parts.append(_("Phone: {0}").format(phone_reason))
 	if email_reason:
-		parts.append(_("Email: {0}").format(email_reason))
+		parts.append(_("Email: {0}").format(_(email_reason)))
 	return "; ".join(parts)
 
 
@@ -186,7 +195,8 @@ class RecipientList(Document):
 		# A contact without a phone gets the phone reason "Empty", which is not an
 		# error and would hide the email's reason.
 		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
-		contact.validation_error = labelled_reasons(phone_reason, verdict["email_reason"])
+		email_reason = verdict["email_reason"] or EMAIL_STATUS_REASONS.get(contact.email_status, "")
+		contact.validation_error = labelled_reasons(phone_reason, email_reason)
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 

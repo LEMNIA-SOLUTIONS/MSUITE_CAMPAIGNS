@@ -485,8 +485,13 @@ function emailBadge(contact) {
   return { label: __(badge.label), theme: badge.theme, hint: badge.hint ? __(badge.hint) : '' }
 }
 
+// validation_error reads "Phone: ...; Email: ...": show the phone part only.
 function phoneHint(contact) {
-  return contact.phone_status && contact.phone_status !== 'Valid' ? contact.validation_error || '' : ''
+  if (!contact.phone_status || contact.phone_status === 'Valid') return ''
+  const phonePrefix = `${__('Phone: {0}', ['']).trim()}`
+  const parts = (contact.validation_error || '').split('; ')
+  const phone = parts.find((p) => p.startsWith(phonePrefix))
+  return phone ? phone.slice(phonePrefix.length).trim() : parts.length === 1 ? parts[0] : ''
 }
 
 const router = useRouter()

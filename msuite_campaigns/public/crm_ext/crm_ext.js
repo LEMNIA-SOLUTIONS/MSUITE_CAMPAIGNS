@@ -28903,7 +28903,9 @@ var Nj = { class: "flex items-center gap-2" }, Pj = { class: "flex-1 overflow-y-
 				};
 			}
 			function s(e) {
-				return e.phone_status && e.phone_status !== "Valid" && e.validation_error || "";
+				if (!e.phone_status || e.phone_status === "Valid") return "";
+				let t = `${__("Phone: {0}", [""]).trim()}`, n = (e.validation_error || "").split("; "), r = n.find((e) => e.startsWith(t));
+				return r ? r.slice(t.length).trim() : n.length === 1 ? n[0] : "";
 			}
 			let c = Gv(), l = Q(() => t.docname === "new"), u = /* @__PURE__ */ I(!0), d = /* @__PURE__ */ I(""), f = /* @__PURE__ */ I(!1);
 			Mj(() => f.value);
