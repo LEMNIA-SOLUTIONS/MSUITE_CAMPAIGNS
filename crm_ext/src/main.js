@@ -8,6 +8,7 @@ import App from './App.vue'
 import { ROUTES } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
+import { startTemplateTools } from './templateTools.js'
 import './style.css'
 import {
   Alert,
@@ -74,6 +75,7 @@ function start(router) {
     show(router.currentRoute.value)
   }
   startSidebar(router)
+  startTemplateTools()
 }
 
 function show(to) {
