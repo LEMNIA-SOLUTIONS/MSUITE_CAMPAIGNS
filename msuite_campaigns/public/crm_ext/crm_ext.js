@@ -29287,7 +29287,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 							name: t.docname
 						}));
 						let n = e.summary?.email || {}, r = Object.values(n).reduce((e, t) => e + t, 0);
-						r && n.error === r ? iO.warning(__("The email check service is not available. Emails were not checked.")) : iO.success(__("Contacts checked"));
+						e.summary?.email_format_only ? iO.info(__("Emails were checked for format only. Set up MillionVerifier on the MSuite provider to check that mailboxes exist.")) : r && n.error === r ? iO.warning(__("The email check service is not available. Emails were not checked.")) : iO.success(__("Contacts checked"));
 					}
 				} catch (e) {
 					iO.error(e.messages?.[0] || __("Could not check the contacts"));
