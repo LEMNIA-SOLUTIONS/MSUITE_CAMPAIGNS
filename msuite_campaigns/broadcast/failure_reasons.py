@@ -31,7 +31,8 @@ _CODE_LABELS: dict[str, str] = {
 _RULES: tuple[tuple[str, str], ...] = (
 	(
 		"Email account could not log in to the mail server",
-		r"\b535\b|\b534\b|5\.7\.8|5\.7\.9|smtpauthenticationerror|authentication (failed|unsuccessful)"
+		r"\b535\b|\b534\b|\b530\b|5\.7\.8|5\.7\.9|5\.7\.57|5\.7\.139|smtpauthenticationerror"
+		r"|authentication (failed|unsuccessful|required)|not authenticated"
 		r"|username and password not accepted|invalid credentials|login failed|auth.*fail",
 	),
 	(

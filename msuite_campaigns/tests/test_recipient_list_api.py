@@ -601,7 +601,7 @@ class TestRecipientListApi(IntegrationTestCase):
 
 
 class TestValidEmailCount(IntegrationTestCase):
-	"""Valid emails counts only well-formed addresses the risk policy accepts."""
+	"""Valid emails counts the addresses MillionVerifier's verdict lets through."""
 
 	def setUp(self):
 		super().setUp()
@@ -611,8 +611,8 @@ class TestValidEmailCount(IntegrationTestCase):
 		frappe.db.rollback()
 		super().tearDown()
 
-	def test_malformed_and_invalid_addresses_are_not_counted(self):
-		"""Three real addresses count; a malformed and an invalid one do not, even when the check service failed."""
+	def test_invalid_verdict_is_not_counted_or_sent(self):
+		"""ok, catch_all and error count; an invalid verdict does not, and is not sent."""
 		doc = frappe.get_doc({
 			"doctype": "Recipient List",
 			"list_name": f"{TEST_PREFIX}count-{frappe.generate_hash(length=6)}",
@@ -621,7 +621,6 @@ class TestValidEmailCount(IntegrationTestCase):
 				{"raw_email": "one@example.com", "email_normalized": "one@example.com", "email_status": "error"},
 				{"raw_email": "two@example.com", "email_normalized": "two@example.com", "email_status": "ok"},
 				{"raw_email": "three@example.com", "email_normalized": "three@example.com", "email_status": "catch_all"},
-				{"raw_email": "not-an-email", "email_normalized": "not-an-email", "email_status": "error"},
 				{"raw_email": "bad@example.com", "email_normalized": "bad@example.com", "email_status": "invalid"},
 			],
 		})
@@ -630,24 +629,5 @@ class TestValidEmailCount(IntegrationTestCase):
 
 		self.assertEqual(doc.valid_email_count, 3)
 		sent_to = {m["email"] for m in doc.contacts_for("Email")}
-		self.assertNotIn("not-an-email", sent_to)
-		self.assertEqual(doc.rejection_breakdown("Email").get("Not a valid email address"), 1)
-
-	def test_malformed_email_is_flagged_invalid_on_save(self):
-		"""A row added unchecked with a malformed email is saved as invalid, without validation."""
-		doc = frappe.get_doc({
-			"doctype": "Recipient List",
-			"list_name": f"{TEST_PREFIX}flag-{frappe.generate_hash(length=6)}",
-			"source": "Manual",
-			"contacts": [
-				{"full_name": "Invalid Email Row", "raw_email": "not-an-email", "raw_phone": "12345", "email_status": "Pending"},
-				{"full_name": "Good Row", "raw_email": "good@example.com", "email_status": "Pending"},
-			],
-		})
-		doc.flags.ignore_permissions = True
-		doc.insert()
-
-		bad, good = doc.contacts
-		self.assertEqual(bad.email_status, "invalid")
-		self.assertEqual(good.email_status, "Pending")
-		self.assertEqual(doc.valid_email_count, 1)
+		self.assertNotIn("bad@example.com", sent_to)
+		self.assertEqual(doc.rejection_breakdown("Email").get("Email verdict: invalid"), 1)
