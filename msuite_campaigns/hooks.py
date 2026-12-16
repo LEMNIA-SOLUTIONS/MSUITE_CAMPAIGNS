@@ -49,6 +49,10 @@ permission_query_conditions = {
 }
 
 doc_events = {
+	# CRM's New Template form does not set use_html from its Content Type (see crm_ext.py).
+	"Email Template": {
+		"before_insert": "msuite_campaigns.crm_ext.set_template_html_flag",
+	},
 	"Broadcast": {
 		"before_insert": f"{PE}.check_broadcast",
 		"before_save": f"{PE}.check_broadcast",

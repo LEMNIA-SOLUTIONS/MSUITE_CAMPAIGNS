@@ -127,28 +127,26 @@
               >
                 {{ initial(person) }}
               </span>
-              <component
-                :is="person.channel === 'Email' ? 'button' : 'span'"
-                class="min-w-0 text-left"
-                :class="person.channel === 'Email' && 'group rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'"
-                :type="person.channel === 'Email' ? 'button' : undefined"
-                :title="person.channel === 'Email' ? __('View the email sent to {0}', [person.address]) : undefined"
-                @click="person.channel === 'Email' && openSentEmail(person)"
-              >
-                <span class="block truncate font-medium text-ink-gray-9 group-hover:underline">
+              <span class="flex min-w-0 flex-col items-start gap-0.5">
+                <span class="block w-full truncate font-medium leading-5 text-ink-gray-9">
                   {{ person.recipient_name || person.address }}
                 </span>
-                <span class="block truncate text-sm text-ink-gray-5">
+                <span class="block w-full truncate text-sm leading-5 text-ink-gray-5">
                   {{ person.address }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
                 </span>
-                <span
+                <!-- its own small control: CRM styles every button with a fixed
+                     height, so a button around all three lines overflowed -->
+                <button
                   v-if="person.channel === 'Email'"
-                  class="mt-0.5 inline-flex items-center gap-1 text-sm text-ink-blue-3 group-hover:underline"
+                  type="button"
+                  class="inline-flex !h-auto !min-h-0 items-center gap-1 rounded !border-0 !bg-transparent !p-0 text-sm leading-5 text-ink-blue-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
+                  :title="__('View the email sent to {0}', [person.address])"
+                  @click="openSentEmail(person)"
                 >
-                  <LucideMail class="size-3.5" />
+                  <LucideMail class="size-3.5 shrink-0" />
                   {{ __('View email and delivery') }}
-                </span>
-              </component>
+                </button>
+              </span>
             </span>
             <span class="min-w-0">
               <Badge variant="subtle" :theme="statusTheme(person.status)" :label="__(person.status)" />
