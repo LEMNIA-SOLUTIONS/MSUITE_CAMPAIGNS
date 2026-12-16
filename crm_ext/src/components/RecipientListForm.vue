@@ -368,13 +368,14 @@
               </span>
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ contact.phone_e164 || contact.raw_phone || '—' }}</span>
-                <Badge
-                  v-if="contact.raw_phone && contact.phone_status"
-                  variant="subtle"
-                  size="sm"
-                  :theme="PHONE_THEMES[contact.phone_status] || 'gray'"
-                  :label="__(contact.phone_status)"
-                />
+                <span v-if="contact.raw_phone && contact.phone_status" class="shrink-0" :title="phoneHint(contact)">
+                  <Badge
+                    variant="subtle"
+                    size="sm"
+                    :theme="PHONE_THEMES[contact.phone_status] || 'gray'"
+                    :label="__(contact.phone_status)"
+                  />
+                </span>
               </span>
               <Button variant="ghost" :aria-label="__('Remove')" @click="removeContact(contact)">
                 <LucideTrash2 class="size-4" />
@@ -464,22 +465,28 @@ const PHONE_THEMES = { Valid: 'green', Invalid: 'red', Unparseable: 'red', Pendi
 // Million Verifier's verdicts. `error` is not a verdict: it means the check
 // service gave no answer, so the address is shown as not checked, not as bad.
 const EMAIL_BADGES = {
-  ok: { label: 'Valid', theme: 'green' },
-  catch_all: { label: 'Catch-all', theme: 'orange' },
-  unknown: { label: 'Unknown', theme: 'gray' },
-  disposable: { label: 'Disposable', theme: 'red' },
-  invalid: { label: 'Invalid', theme: 'red' },
-  error: { label: 'Not checked', theme: 'gray' },
-  Pending: { label: 'Pending', theme: 'gray' },
+  ok: { label: 'Valid', theme: 'green', hint: 'The mailbox exists and accepts email.' },
+  catch_all: {
+    label: 'Catch-all',
+    theme: 'orange',
+    hint: 'The domain accepts every address, so this mailbox cannot be confirmed.',
+  },
+  unknown: { label: 'Unknown', theme: 'gray', hint: 'The mail server did not confirm this mailbox.' },
+  disposable: { label: 'Disposable', theme: 'red', hint: 'A throwaway address. It is not sent to.' },
+  invalid: { label: 'Invalid', theme: 'red', hint: 'This address cannot receive email. It is not sent to.' },
+  error: { label: 'Not checked', theme: 'gray', hint: 'The email check service did not answer. Validate again later.' },
+  Pending: { label: 'Pending', theme: 'gray', hint: 'Not checked yet. Click Validate contacts.' },
 }
 
+// The email badge explains the email result only. The contact's validation_error
+// is shared with the phone check, so it belongs to the phone badge.
 function emailBadge(contact) {
   const badge = EMAIL_BADGES[contact.email_status] || { label: contact.email_status, theme: 'gray' }
-  const hint =
-    contact.email_status === 'error'
-      ? __('The email check service did not answer. Validate again later.')
-      : contact.validation_error || ''
-  return { label: __(badge.label), theme: badge.theme, hint }
+  return { label: __(badge.label), theme: badge.theme, hint: badge.hint ? __(badge.hint) : '' }
+}
+
+function phoneHint(contact) {
+  return contact.phone_status && contact.phone_status !== 'Valid' ? contact.validation_error || '' : ''
 }
 
 const router = useRouter()
