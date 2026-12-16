@@ -54,35 +54,6 @@ def is_well_formed_email(email: str | None) -> bool:
 	return validate_email_address(value, throw=False) == value
 
 
-# Errors the provider relay returns when its MillionVerifier record is missing,
-# inactive or has no API key.
-VERIFIER_NOT_CONFIGURED_MARKERS = ("NOT_CONFIGURED", "No active MSuite App", "has no app_secret")
-
-
-def verifier_not_configured(reason: str | None) -> bool:
-	"""Return True when an email check failed because MillionVerifier is not set up."""
-	return any(marker in (reason or "") for marker in VERIFIER_NOT_CONFIGURED_MARKERS)
-
-
-def format_only_verdict(email: str, status: str, reason: str) -> tuple[str, str]:
-	"""Fall back to a format check when the verifier is not set up.
-
-	Args:
-		email: The normalized address.
-		status: Status returned by the email check.
-		reason: Error text returned by the email check.
-
-	Returns:
-		tuple[str, str]: The status and reason to store. Unchanged unless the
-		check errored because MillionVerifier is not configured.
-	"""
-	if status != email_validator.ERROR or not verifier_not_configured(reason):
-		return status, reason
-	if is_well_formed_email(email):
-		return email_validator.OK, ""
-	return email_validator.INVALID, "Not a valid email address"
-
-
 class RecipientList(Document):
 	"""Recipient List document managing contacts across messaging channels."""
 
@@ -204,26 +175,12 @@ class RecipientList(Document):
 		out = pipeline.validate_rows(rows, self.region(), force=bool(force))
 
 		now = now_datetime()
-		format_only = False
 		for contact, verdict in zip(self.contacts, out["rows"], strict=True):
-			format_only |= verifier_not_configured(verdict.get("email_reason"))
 			self.apply_verdict(contact, verdict, now)
 
 		self.last_validated_at = now
 		self.save(ignore_permissions=True)
-		summary = out["summary"]
-		if format_only:
-			# The pipeline counted these as errors; report what was stored instead.
-			email_counts: dict[str, int] = {}
-			for contact in self.contacts:
-				if contact.email_normalized:
-					email_counts[contact.email_status] = email_counts.get(contact.email_status, 0) + 1
-			summary["email"] = email_counts
-			summary["email_accepted"] = sum(
-				n for status, n in email_counts.items() if email_validator.accepts(status)
-			)
-			summary["email_format_only"] = True
-		return summary
+		return out["summary"]
 
 	def apply_verdict(self, contact, verdict: dict, now) -> None:
 		"""Write one pipeline verdict onto one contact row.
@@ -238,16 +195,13 @@ class RecipientList(Document):
 		contact.phone_type = verdict["phone_type"]
 		contact.phone_status = verdict["phone_status"]
 		contact.email_normalized = verdict["email_normalized"]
-		email_status, email_reason = format_only_verdict(
-			verdict["email_normalized"], verdict["email_status"], verdict["email_reason"]
-		)
-		contact.email_status = email_status or ("Pending" if not verdict["email_normalized"] else "")
+		contact.email_status = verdict["email_status"] or ("Pending" if not verdict["email_normalized"] else "")
 		if verdict["email_normalized"]:
 			contact.email_checked_at = now
 		# A contact without a phone gets the phone reason "Empty", which is not an
 		# error and would hide the email's reason.
 		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
-		contact.validation_error = phone_reason or email_reason or ""
+		contact.validation_error = phone_reason or verdict["email_reason"] or ""
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
