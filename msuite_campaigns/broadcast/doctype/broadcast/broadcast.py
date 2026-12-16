@@ -68,8 +68,30 @@ CHANNEL_SPECIFIC_FIELDS: dict[str, tuple[str, ...]] = {
 }
 
 
+# How a Template Variables row is filled.
+FILL_FIELD = "Field"
+FILL_FIXED = "Fixed text"
+
+
 class Broadcast(Document):
 	"""Broadcast document managing multi-channel outbound message campaigns."""
+
+	@staticmethod
+	def default_list_data() -> dict:
+		"""Columns for the Broadcasts page in the Frappe CRM sidebar."""
+		columns = [
+			{"label": "Title", "type": "Data", "key": "title", "width": "16rem"},
+			{"label": "Status", "type": "Select", "key": "status", "width": "9rem"},
+			{"label": "Recipient List", "type": "Link", "key": "recipient_list", "width": "12rem"},
+			{"label": "Recipients", "type": "Int", "key": "total_recipients", "width": "8rem"},
+			{"label": "Scheduled Time", "type": "Datetime", "key": "scheduled_time", "width": "10rem"},
+			{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"},
+		]
+		rows = [
+			"name", "title", "status", "recipient_list",
+			"total_recipients", "scheduled_time", "modified",
+		]
+		return {"columns": columns, "rows": rows}
 
 	def before_validate(self) -> None:
 		"""Prepare Broadcast fields before validation.
@@ -190,12 +212,12 @@ class Broadcast(Document):
 		Order of validation:
 		1. Derive parent scheduled_time in Per channel mode if not already run.
 		2. Locked channel rows cannot be removed or have scheduled_time changed.
-		3. At least one channel row is present.
+		3. At least one channel row is present (not for a draft: see check_ready_to_launch).
 		4. At most one row per channel type (names duplicate channel on failure).
-		5. Each channel row contains its required account and template fields.
+		5. Each launched channel row contains its required account and template fields.
 		6. Channel rows do not carry fields belonging to another channel.
-		7. Recipient list is required when recipient_source is 'Recipient List'
-		   and must be empty when 'Individual'.
+		7. Recipient list is required when recipient_source is 'Recipient List' (not for a
+		   draft) and must be empty when 'Individual'.
 		8. Broadcast products child rows are only allowed when a WhatsApp channel is present.
 		9. Schedule mode and channel row scheduled times are valid.
 		10. Scheduled time cannot be in the past when status is 'Scheduled'.
@@ -217,6 +239,48 @@ class Broadcast(Document):
 		self._compile_template_variables()
 		self._validate_schedule_mode()
 		self._validate_scheduled_time()
+
+	def is_draft(self) -> bool:
+		"""Return True while nothing of this broadcast has been launched.
+
+		A draft can be saved with only a title, so work can be kept early; what a
+		launch needs is checked by check_ready_to_launch.
+		"""
+		return (self.status or STATUS_DRAFT) == STATUS_DRAFT and all(
+			(row.get("status") or STATUS_DRAFT) == STATUS_DRAFT for row in self.channels or []
+		)
+
+	def check_ready_to_launch(self) -> None:
+		"""Refuse a launch while the draft is missing what sending needs.
+
+		Raises:
+			frappe.ValidationError: If there is no channel, a Draft channel row lacks its
+				account or template or fails its channel's own checks (such as a disabled
+				template), or the Recipient List is not picked.
+		"""
+		if not self.channels:
+			frappe.throw(_("Turn on at least one channel before launching."))
+		child_meta = frappe.get_meta("Broadcast Channel")
+		for row in self.channels:
+			if (row.get("status") or STATUS_DRAFT) != STATUS_DRAFT:
+				continue
+			for fieldname in REQUIRED_CHANNEL_FIELDS.get(row.channel, ()):
+				if not row.get(fieldname):
+					label = child_meta.get_label(fieldname) or fieldname
+					frappe.throw(_("{0} is required for channel {1}.").format(label, row.channel))
+		if self.recipient_source == "Recipient List" and not self.recipient_list:
+			frappe.throw(_("Pick a recipient list before launching."))
+
+		# Each channel's own checks (account can send, template exists and is
+		# enabled, ...), so a launch is refused before anything goes out.
+		from msuite_campaigns.broadcast.adapters import get_channel_adapter
+
+		for row in self.channels:
+			if (row.get("status") or STATUS_DRAFT) != STATUS_DRAFT:
+				continue
+			validate_channel = (get_channel_adapter(row.channel) or {}).get("validate_channel")
+			if callable(validate_channel):
+				validate_channel(self, row)
 
 	def _validate_locked_rows(self) -> None:
 		"""Ensure locked channel rows (not Draft or Scheduled) cannot be removed or rescheduled.
@@ -281,7 +345,7 @@ class Broadcast(Document):
 		Side effects:
 			None.
 		"""
-		if not self.channels:
+		if not self.channels and not self.is_draft():
 			frappe.throw(_("At least one channel is required."))
 
 	def _validate_unique_channels(self) -> None:
@@ -316,6 +380,9 @@ class Broadcast(Document):
 		"""
 		child_meta = frappe.get_meta("Broadcast Channel")
 		for row in self.channels:
+			# A draft row may be half set up; launching checks it (check_ready_to_launch).
+			if (row.get("status") or STATUS_DRAFT) == STATUS_DRAFT:
+				continue
 			channel = row.get("channel")
 			required_fields = REQUIRED_CHANNEL_FIELDS.get(channel, ())
 			for fieldname in required_fields:
@@ -363,7 +430,7 @@ class Broadcast(Document):
 		rs_label = meta.get_label("recipient_source") or "Recipient Source"
 
 		if self.recipient_source == "Recipient List":
-			if not self.recipient_list:
+			if not self.recipient_list and not self.is_draft():
 				frappe.throw(_("{0} is required when {1} is Recipient List.").format(rl_label, rs_label))
 		elif self.recipient_source == "Individual":
 			if self.recipient_list:
@@ -387,33 +454,45 @@ class Broadcast(Document):
 	def _compile_template_variables(self) -> None:
 		"""Write the Template Variables table into each channel row's `template_variables` JSON.
 
-		Builds `{variable: {"type": "field", "value": fieldname}}`, the mapping the channel
-		senders already read; each value comes from the recipient's `recipient_data` at
-		send time. Channel rows already launched keep their current JSON. Nothing changes
-		when the table is empty.
+		Builds `{variable: {"type": "field", "value": fieldname}}` for rows filled from a
+		field, read from the recipient's `recipient_data` at send time, and
+		`{variable: {"type": "static", "value": text}}` for rows filled with fixed text,
+		the same for every recipient. Both are shapes the channel senders read. Channel
+		rows already launched keep their current JSON. Nothing changes when the table
+		is empty.
 
 		Raises:
-			frappe.ValidationError: If rows exist without a Reference Doctype, or a row
-				names a field that does not exist on it.
+			frappe.ValidationError: If a field row exists without a Reference Doctype, a
+				row names a field that does not exist on it, or a fixed-text row has no text.
 
 		Side effects:
 			Sets `template_variables` on editable channel rows.
 		"""
 		if not self.template_variable_map:
 			return
-		if not self.reference_doctype:
-			frappe.throw(_("Set Reference Doctype to use Template Variables."))
 
-		meta = frappe.get_meta(self.reference_doctype)
+		field_rows = [v for v in self.template_variable_map if (v.fill_type or FILL_FIELD) == FILL_FIELD]
+		if field_rows and not self.reference_doctype:
+			frappe.throw(_("Set Reference Doctype to fill Template Variables from a field."))
+		meta = frappe.get_meta(self.reference_doctype) if self.reference_doctype else None
+
 		mapping: dict[str, dict[str, str]] = {}
 		for var in self.template_variable_map:
+			name = var.variable.strip()
+			if (var.fill_type or FILL_FIELD) == FILL_FIXED:
+				if not (var.value or "").strip():
+					frappe.throw(_("Template Variables row {0}: enter the text for {1}.").format(var.idx, name))
+				mapping[name] = {"type": "static", "value": var.value}
+				continue
+			if not var.field:
+				frappe.throw(_("Template Variables row {0}: pick a field for {1}.").format(var.idx, name))
 			if var.field != "name" and not meta.has_field(var.field):
 				frappe.throw(
 					_("Template Variables row {0}: {1} has no field {2}.").format(
 						var.idx, self.reference_doctype, var.field
 					)
 				)
-			mapping[var.variable.strip()] = {"type": "field", "value": var.field}
+			mapping[name] = {"type": "field", "value": var.field}
 
 		compiled = frappe.as_json(mapping, indent=None)
 		for row in self.channels or []:

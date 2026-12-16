@@ -1,0 +1,10 @@
+@tailwind components;
+@tailwind utilities;
+
+/* On one of these pages CRM's own sidebar keeps the item of the page before
+   marked active; draw it as inactive (main.js sets the attribute). */
+html[data-msuite-page] [data-slot='sidebar-item'][data-state='active']:not([data-msuite-item]) {
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--ink-gray-6, oklch(43.9% 0 0));
+}

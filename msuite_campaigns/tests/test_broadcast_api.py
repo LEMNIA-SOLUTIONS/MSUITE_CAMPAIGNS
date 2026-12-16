@@ -570,6 +570,24 @@ class TestBroadcastApi(IntegrationTestCase):
 			self.assertIn("results", res)
 			mock_hub.launch.assert_called_once()
 
+	def test_launch_refuses_past_send_time(self):
+		"""A broadcast scheduled for a time already passed is not launched."""
+		frappe.set_user(self.user_cm)
+		b = self._create_broadcast("Past Time Launch Test", status="Draft")
+		frappe.db.set_value("Broadcast", b.name, "scheduled_time", add_days(now_datetime(), -2))
+
+		mock_hub = MagicMock()
+		with patch.dict("sys.modules", {"msuite_campaigns.broadcast.hub": mock_hub}):
+			with self.assertRaises(frappe.ValidationError) as ctx:
+				broadcast_api.launch_broadcast(b.name)
+		self.assertIn("already passed", str(ctx.exception))
+		mock_hub.launch.assert_not_called()
+
+		frappe.db.set_value("Broadcast", b.name, "scheduled_time", add_days(now_datetime(), 2))
+		with patch.dict("sys.modules", {"msuite_campaigns.broadcast.hub": mock_hub}):
+			broadcast_api.launch_broadcast(b.name)
+		mock_hub.launch.assert_called_once()
+
 	def test_launch_pause_resume_cancel_retry(self):
 		"""Lifecycle actions transition channels and return {channel: status}."""
 		frappe.set_user(self.user_cm)

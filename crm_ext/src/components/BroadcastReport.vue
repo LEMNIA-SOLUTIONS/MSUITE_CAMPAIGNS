@@ -1,0 +1,788 @@
+<template>
+  <LayoutHeader>
+    <template #left-header>
+      <Breadcrumbs :items="breadcrumbs" />
+    </template>
+    <template #right-header>
+      <!-- still waiting to go out: move it or stop it -->
+      <template v-if="isScheduled">
+        <Button :label="__('Reschedule')" :disabled="Boolean(busy)" @click="openReschedule">
+          <template #prefix><LucideCalendarClock class="size-4" /></template>
+        </Button>
+        <Button :label="__('Cancel schedule')" theme="red" :disabled="Boolean(busy)" @click="confirmCancel">
+          <template #prefix><LucideX class="size-4" /></template>
+        </Button>
+      </template>
+      <Button :label="__('Duplicate')" :loading="busy === 'duplicate'" @click="duplicate">
+        <template #prefix><LucideCopy class="size-4" /></template>
+      </Button>
+      <Button :label="__('Export report')" :loading="busy === 'export'" @click="exportReport">
+        <template #prefix><LucideDownload class="size-4" /></template>
+      </Button>
+      <Dropdown v-if="menuOptions.length" :options="menuOptions" placement="right">
+        <Button :loading="busy === 'menu'">
+          <LucideEllipsis class="size-4" />
+        </Button>
+      </Dropdown>
+    </template>
+  </LayoutHeader>
+
+  <div class="flex-1 overflow-y-auto">
+    <div class="flex flex-col gap-4 px-6 py-5">
+      <!-- title and facts -->
+      <div class="flex flex-col gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="text-2xl font-semibold text-ink-gray-9">{{ broadcast.title }}</h1>
+          <Badge
+            variant="subtle"
+            size="lg"
+            :theme="statusTheme(broadcast.status)"
+            :label="__(broadcast.status)"
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-ink-gray-6">
+          <span v-if="sentAt" class="flex items-center gap-1.5">
+            <LucideClock class="size-4" />
+            {{ sentAt }}
+          </span>
+        </div>
+      </div>
+
+      <div
+        v-if="broadcast.launch_error"
+        class="rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
+      >
+        {{ broadcast.launch_error }}
+      </div>
+
+      <!-- performance -->
+      <div class="rounded-xl border border-outline-gray-2">
+        <div class="flex items-center justify-between border-b border-outline-gray-2 px-5 py-3.5">
+          <span class="text-base font-semibold text-ink-gray-9">{{ __('Performance') }}</span>
+        </div>
+        <!-- every number in one row -->
+        <div class="grid" :class="SHOW_CLICKS ? 'grid-cols-8' : 'grid-cols-7'">
+          <div
+            v-for="(step, idx) in metrics"
+            :key="step.label"
+            class="flex min-w-0 flex-col gap-1 border-outline-gray-2 px-4 py-3.5"
+            :class="idx > 0 && 'border-l'"
+          >
+            <span class="truncate text-sm text-ink-gray-6">{{ step.label }}</span>
+            <span class="text-2xl font-semibold text-ink-gray-9">{{ step.value }}</span>
+            <span
+              class="truncate text-sm"
+              :class="step.warn ? 'text-ink-amber-3' : 'text-ink-gray-6'"
+              :title="step.note"
+            >
+              {{ step.note }}
+            </span>
+            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-gray-3">
+              <div
+                class="h-full rounded-full"
+                :class="step.bad ? 'bg-surface-red-5' : 'bg-surface-blue-3'"
+                :style="{ width: `${step.pct}%` }"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+        <!-- recipients -->
+        <div class="rounded-xl border border-outline-gray-2 xl:col-span-2">
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b border-outline-gray-2 px-5 py-3"
+          >
+            <span class="text-base font-semibold text-ink-gray-9">
+              {{ __('Recipients') }}
+              <span class="font-normal text-ink-gray-5">· {{ recipientTotal }}</span>
+            </span>
+            <TextInput
+              v-model="search"
+              class="w-full sm:w-60"
+              :placeholder="__('Search recipients')"
+            >
+              <template #prefix><LucideSearch class="size-4 text-ink-gray-5" /></template>
+            </TextInput>
+          </div>
+          <div
+            class="grid gap-3 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6"
+            :class="rowGrid"
+          >
+            <span>{{ __('Contact') }}</span>
+            <span>{{ __('Status') }}</span>
+            <span>{{ openedLabel }}</span>
+            <span v-if="SHOW_CLICKS">{{ __('Clicked') }}</span>
+          </div>
+          <div
+            v-for="person in recipients"
+            :key="person.name"
+            :class="rowGrid"
+            class="grid items-center gap-3 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"
+          >
+            <span class="flex min-w-0 items-center gap-3">
+              <span
+                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-gray-3 text-sm font-medium text-ink-gray-8"
+              >
+                {{ initial(person) }}
+              </span>
+              <component
+                :is="person.channel === 'Email' ? 'button' : 'span'"
+                class="min-w-0 text-left"
+                :class="person.channel === 'Email' && 'group rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'"
+                :type="person.channel === 'Email' ? 'button' : undefined"
+                :title="person.channel === 'Email' ? __('View the email sent to {0}', [person.address]) : undefined"
+                @click="person.channel === 'Email' && openSentEmail(person)"
+              >
+                <span class="block truncate font-medium text-ink-gray-9 group-hover:underline">
+                  {{ person.recipient_name || person.address }}
+                </span>
+                <span class="block truncate text-sm text-ink-gray-5">
+                  {{ person.address }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
+                </span>
+              </component>
+            </span>
+            <span class="min-w-0">
+              <Badge variant="subtle" :theme="statusTheme(person.status)" :label="__(person.status)" />
+              <span
+                v-if="person.failure_label || person.failure_reason"
+                class="mt-0.5 block line-clamp-2 text-sm"
+                :class="['Failed', 'Bounced'].includes(person.status) ? 'text-ink-red-4' : 'text-ink-gray-5'"
+                :title="person.failure_reason || undefined"
+              >
+                {{ person.failure_label || person.failure_reason }}
+              </span>
+            </span>
+            <span :class="person.opened_at || person.read_at ? 'text-ink-gray-9' : 'text-ink-gray-5'">
+              {{ person.opened_at || person.read_at ? __('Yes') : '—' }}
+            </span>
+            <span
+              v-if="SHOW_CLICKS"
+              :class="person.clicked_at ? 'text-ink-gray-9' : 'text-ink-gray-5'"
+            >
+              {{ person.clicked_at ? __('Yes') : '—' }}
+            </span>
+          </div>
+          <p v-if="!recipients.length" class="px-5 py-6 text-base text-ink-gray-5">
+            {{ search ? __('No one matches your search.') : __('No recipients yet.') }}
+          </p>
+          <div v-if="recipients.length < recipientTotal" class="px-5 py-3">
+            <Button :label="__('Show more')" :loading="busy === 'more'" @click="loadRecipients(true)" />
+          </div>
+        </div>
+
+        <!-- setup -->
+        <div class="rounded-xl border border-outline-gray-2">
+          <div class="flex items-center justify-between border-b border-outline-gray-2 px-5 py-3.5">
+            <span class="text-base font-semibold text-ink-gray-9">{{ __('Setup') }}</span>
+          </div>
+          <div class="flex flex-col px-5 py-2">
+            <template v-for="group in setup" :key="group.title">
+              <div
+                v-if="setup.length > 1 && group.title"
+                class="pt-3 text-sm font-medium text-ink-gray-7"
+              >
+                {{ group.title }}
+              </div>
+              <div
+                v-for="item in group.items"
+                :key="item.label"
+                class="flex items-center justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
+              >
+                <span class="shrink-0 text-ink-gray-6">{{ item.label }}</span>
+                <router-link
+                  v-if="item.to"
+                  :to="item.to"
+                  class="truncate text-right text-ink-gray-9 underline underline-offset-2"
+                >
+                  {{ item.value }}
+                </router-link>
+                <a
+                  v-else-if="item.href"
+                  :href="item.href"
+                  target="_blank"
+                  class="truncate text-right text-ink-gray-9 underline underline-offset-2"
+                >
+                  {{ item.value }}
+                </a>
+                <span v-else class="truncate text-right text-ink-gray-9">{{ item.value }}</span>
+              </div>
+            </template>
+          </div>
+
+          <!-- note -->
+          <div class="px-5 pb-4 pt-1">
+            <div v-if="editingNote" class="flex flex-col gap-2">
+              <FormControl v-model="noteDraft" type="textarea" :rows="3" :placeholder="__('Add a note')" />
+              <div class="flex justify-end gap-2">
+                <Button :label="__('Cancel')" @click="editingNote = false" />
+                <Button
+                  variant="solid"
+                  :label="__('Save')"
+                  :loading="busy === 'note'"
+                  @click="saveNote"
+                />
+              </div>
+            </div>
+            <button
+              v-else-if="broadcast.description"
+              class="w-full whitespace-pre-wrap rounded-lg bg-surface-gray-2 px-3 py-2 text-left text-base text-ink-gray-8"
+              :title="__('Edit note')"
+              @click="startNote"
+            >
+              {{ broadcast.description }}
+            </button>
+            <button
+              v-else
+              class="w-full rounded-lg border border-dashed border-outline-gray-3 py-2 text-base text-ink-gray-6 hover:bg-surface-gray-2"
+              @click="startNote"
+            >
+              + {{ __('Add a note') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- a new send time for a scheduled broadcast -->
+  <Dialog v-model:open="reschedule.open" :title="__('Reschedule')" size="sm">
+    <template #default>
+      <div class="flex flex-col gap-2">
+        <span class="text-base text-ink-gray-7">{{ __('Send it at') }}</span>
+        <DateTimePicker
+          v-model="reschedule.time"
+          :placeholder="__('Pick date and time')"
+          :min="reschedule.min"
+          :error="reschedule.error || undefined"
+        />
+      </div>
+    </template>
+    <template #actions>
+      <div class="flex justify-end gap-2">
+        <Button :label="__('Keep current time')" @click="reschedule.open = false" />
+        <Button
+          variant="solid"
+          :label="__('Reschedule')"
+          :loading="busy === 'reschedule'"
+          @click="saveReschedule"
+        />
+      </div>
+    </template>
+  </Dialog>
+
+  <!-- the email one recipient got, and how it reached them -->
+  <EmailPreviewDialog
+    v-model:open="sentEmail.open"
+    :title="__('Email sent to {0}', [sentEmail.person?.recipient_name || sentEmail.person?.address || ''])"
+    :email="sentEmail.email"
+    :loading="sentEmail.loading"
+    :error="sentEmail.error"
+    :note="sentEmail.email?.rebuilt ? __('Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.') : ''"
+  >
+    <template #before>
+      <ol class="flex flex-wrap gap-2">
+        <li
+          v-for="step in deliverySteps"
+          :key="step.label"
+          class="min-w-[9rem] flex-1 rounded-lg border px-3 py-2"
+          :class="step.failed ? 'border-outline-red-2 bg-surface-red-1' : step.at ? 'border-outline-gray-2' : 'border-dashed border-outline-gray-2'"
+        >
+          <span class="block text-sm" :class="step.failed ? 'text-ink-red-4' : 'text-ink-gray-5'">{{ step.label }}</span>
+          <span class="block text-base" :class="step.failed ? 'text-ink-red-4' : step.at ? 'text-ink-gray-9' : 'text-ink-gray-4'">
+            {{ step.text }}
+          </span>
+        </li>
+      </ol>
+    </template>
+  </EmailPreviewDialog>
+</template>
+
+<script setup>
+// Read-only report of a launched broadcast: what went out, how it did, who
+// got it and how it was set up. Shown in place of the editor once a broadcast
+// can no longer be changed.
+import LayoutHeader from '@/components/LayoutHeader.vue'
+import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
+import { siteTimeNow } from '@/utils'
+import LucideCalendarClock from '~icons/lucide/calendar-clock'
+import LucideX from '~icons/lucide/x'
+import LucideClock from '~icons/lucide/clock'
+import LucideCopy from '~icons/lucide/copy'
+import LucideDownload from '~icons/lucide/download'
+import LucideEllipsis from '~icons/lucide/ellipsis'
+import LucideSearch from '~icons/lucide/search'
+import {
+  Badge,
+  Breadcrumbs,
+  DateTimePicker,
+  Dialog,
+  Dropdown,
+  FormControl,
+  TextInput,
+  call,
+  dayjs,
+  toast,
+} from 'frappe-ui'
+import { globalStore } from '@/stores/global'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+
+const props = defineProps({
+  broadcast: { type: Object, required: true },
+})
+const emit = defineEmits(['reload'])
+
+const API = 'msuite_campaigns.broadcast.api.v1.broadcast'
+const PAGE = 50
+const ACTIVE_STATUSES = ['Queued', 'In Progress']
+const REFRESH_MS = 5000
+const STATUS_THEMES = {
+  Draft: 'gray',
+  Scheduled: 'blue',
+  Queued: 'blue',
+  'In Progress': 'orange',
+  Paused: 'orange',
+  Completed: 'green',
+  'Partially Failed': 'orange',
+  Failed: 'red',
+  Cancelled: 'gray',
+  Sent: 'blue',
+  Delivered: 'green',
+  Read: 'green',
+  Bounced: 'red',
+  Unsubscribed: 'gray',
+  Retrying: 'orange',
+  Sending: 'orange',
+}
+// Clicks are hidden in CRM for now. Set to true to show them again.
+const SHOW_CLICKS = false
+const rowGrid = SHOW_CLICKS
+  ? 'grid-cols-[minmax(0,2.5fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]'
+  : 'grid-cols-[minmax(0,2.5fr)_minmax(0,1.2fr)_minmax(0,1fr)]'
+
+const EXPORT_COLUMNS = [
+  ['recipient_name', 'Name'],
+  ['address', 'Address'],
+  ['channel', 'Channel'],
+  ['status', 'Status'],
+  ['sent_at', 'Sent at'],
+  ['delivered_at', 'Delivered at'],
+  ['opened_at', 'Opened at'],
+  ['read_at', 'Read at'],
+  ['clicked_at', 'Clicked at'],
+  ['failure_label', 'Failure reason'],
+  ['failure_reason', 'Failure details'],
+]
+
+const router = useRouter()
+const { $dialog } = globalStore()
+const busy = ref('')
+
+const channels = computed(() => props.broadcast.channels || [])
+const name = computed(() => props.broadcast.name)
+
+const breadcrumbs = computed(() => [
+  { label: __('Broadcasts'), route: { name: 'Broadcasts' } },
+  { label: props.broadcast.title || name.value, route: { name: 'Broadcast', params: { docname: name.value } } },
+])
+
+function statusTheme(status) {
+  return STATUS_THEMES[status] || 'gray'
+}
+
+// --- the email one recipient got ---
+const sentEmail = ref({ open: false, loading: false, error: '', email: null, person: null })
+
+async function openSentEmail(person) {
+  sentEmail.value = { open: true, loading: true, error: '', email: null, person }
+  try {
+    const email = await call(`${API}.get_sent_email`, { name: name.value, recipient: person.name })
+    sentEmail.value = { ...sentEmail.value, email: { recipient_name: person.recipient_name, ...email } }
+  } catch (err) {
+    sentEmail.value = { ...sentEmail.value, error: err.messages?.[0] || __('Could not load the email') }
+  } finally {
+    sentEmail.value = { ...sentEmail.value, loading: false }
+  }
+}
+
+// How the email reached them: each step with its time, or where it stopped.
+const deliverySteps = computed(() => {
+  const e = sentEmail.value.email
+  if (!e) return []
+  const step = (label, at) => ({ label, at, text: at ? formatTime(at) : '—' })
+  const steps = [step(__('Sent'), e.sent_at), step(__('Delivered'), e.delivered_at), step(__('Opened'), e.opened_at)]
+  if (SHOW_CLICKS) steps.push(step(__('Clicked'), e.clicked_at))
+  if (['Failed', 'Bounced'].includes(e.status)) {
+    steps.push({ label: __(e.status), failed: true, at: true, text: e.failure_label || e.failure_reason || __(e.status) })
+  } else if (!e.sent_at) {
+    steps.unshift({ label: __('Status'), at: true, text: __(e.status) })
+  }
+  return steps
+})
+
+function formatTime(value) {
+  return value ? dayjs(value).format('D MMM YYYY, h:mm a') : ''
+}
+
+function sum(field) {
+  return channels.value.reduce((total, ch) => total + (ch[field] || 0), 0)
+}
+
+function pct(part, whole) {
+  return whole ? Math.round((part / whole) * 100) : 0
+}
+
+// --- facts line ---
+
+// When it went out, or, while still scheduled, when it will: the broadcast's
+// time, or the earliest channel time when each channel has its own.
+const sentAt = computed(() => {
+  const b = props.broadcast
+  if (b.status !== 'Scheduled') return formatTime(b.launched_at || b.scheduled_time)
+  const times = channels.value
+    .filter((ch) => ch.status === 'Scheduled' && ch.scheduled_time)
+    .map((ch) => ch.scheduled_time)
+    .sort()
+  const at = formatTime(times[0] || b.scheduled_time)
+  return at ? __('Scheduled for {0}', [at]) : ''
+})
+
+// --- performance ---
+// Email counts opens; WhatsApp and SMS count read receipts.
+const hasEmail = computed(() => channels.value.some((ch) => ch.channel === 'Email'))
+const openedLabel = computed(() => (hasEmail.value ? __('Opened') : __('Read')))
+
+const funnel = computed(() => {
+  const recipientsN = sum('recipient_count')
+  const sent = sum('sent_count')
+  const delivered = sum('delivered_count')
+  const opened = channels.value.reduce(
+    (total, ch) => total + (ch.channel === 'Email' ? ch.opened_count || 0 : ch.read_count || 0),
+    0,
+  )
+  const openBase = delivered || sent
+  const clicked = sum('clicked_count')
+  return [
+    { label: __('Sent'), value: sent, pct: pct(sent, recipientsN), note: __('{0}% of recipients', [pct(sent, recipientsN)]) },
+    {
+      label: __('Delivered'),
+      value: delivered,
+      pct: pct(delivered, sent),
+      warn: sent > 0 && delivered === 0,
+      note:
+        sent > 0 && delivered === 0
+          ? __('No delivery receipts yet')
+          : __('{0}% of sent', [pct(delivered, sent)]),
+    },
+    {
+      label: openedLabel.value,
+      value: opened,
+      pct: pct(opened, openBase),
+      note: delivered
+        ? __('{0}% of delivered', [pct(opened, openBase)])
+        : __('{0}% of sent', [pct(opened, openBase)]),
+    },
+    ...(SHOW_CLICKS
+      ? [{ label: __('Clicked'), value: clicked, pct: pct(clicked, opened), note: __('{0}% of opened', [pct(clicked, opened)]) }]
+      : []),
+  ]
+})
+
+// Problems, as a share of what was sent.
+const extras = computed(() => {
+  const sent = sum('sent_count')
+  const share = (n) => ({ pct: pct(n, sent), note: __('{0}% of sent', [pct(n, sent)]) })
+  return [
+    { label: __('Failed'), value: sum('failed_count'), bad: true, ...share(sum('failed_count')) },
+    { label: __('Bounced'), value: sum('bounced_count'), bad: true, ...share(sum('bounced_count')) },
+    { label: __('Unsubscribed'), value: sum('unsubscribed_count'), bad: true, ...share(sum('unsubscribed_count')) },
+    { label: __('Retries'), value: sum('retry_count'), pct: 0, note: __('extra attempts') },
+  ]
+})
+
+const metrics = computed(() => [...funnel.value, ...extras.value])
+
+// --- setup ---
+function deskLink(doctype, value) {
+  return value ? `/desk/${doctype.toLowerCase().replace(/ /g, '-')}/${encodeURIComponent(value)}` : ''
+}
+
+function channelItems(ch) {
+  if (ch.channel === 'Email')
+    return [
+      { label: __('Send from'), value: ch.email_account || '—' },
+      { label: __('Template'), value: ch.email_template || '—', href: deskLink('Email Template', ch.email_template) },
+      { label: __('Subject'), value: ch.subject_override || __('From template') },
+      { label: __('Sender name'), value: ch.from_name || __('Account default') },
+    ]
+  if (ch.channel === 'WhatsApp')
+    return [
+      { label: __('Send from'), value: ch.whatsapp_account || '—' },
+      { label: __('Template'), value: ch.whatsapp_template || '—', href: deskLink('WhatsApp Templates', ch.whatsapp_template) },
+      ...(ch.from_number ? [{ label: __('From number'), value: ch.from_number }] : []),
+    ]
+  return [
+    { label: __('Send from'), value: ch.sms_account || '—' },
+    { label: __('Template'), value: ch.sms_template || '—' },
+  ]
+}
+
+function deliveryLine(ch) {
+  const parts = []
+  if (ch.delivery_engine && ch.delivery_engine !== 'Standard') parts.push(ch.delivery_engine)
+  if (ch.use_batched_enqueue) parts.push(__('in batches'))
+  return parts.length ? parts.join(', ') : __('Default settings')
+}
+
+const setup = computed(() => {
+  const b = props.broadcast
+  const variables = (b.template_variable_map || []).length
+  const groups = channels.value.map((ch) => ({
+    title: __(ch.channel),
+    items: [...channelItems(ch), { label: __('Delivery'), value: deliveryLine(ch) }],
+  }))
+  groups.push({
+    title: __('Broadcast'),
+    items: [
+      b.recipient_source === 'Recipient List' && b.recipient_list
+        ? { label: __('Audience'), value: b.recipient_list, to: { name: 'Recipient List', params: { docname: b.recipient_list } } }
+        : { label: __('Audience'), value: __('Added by hand') },
+      {
+        label: __('Variables'),
+        value: variables
+          ? __('{0} from {1}', [variables, __(b.reference_doctype || 'records')])
+          : __('Not used'),
+      },
+      // the campaign is hidden in CRM for now, as on the broadcast form
+    ],
+  })
+  return groups
+})
+
+// --- recipients ---
+const recipients = ref([])
+const recipientTotal = ref(0)
+const search = ref('')
+
+async function loadRecipients(more = false) {
+  if (more) busy.value = 'more'
+  const term = search.value
+  try {
+    const res = await call(`${API}.get_broadcast_recipients`, {
+      name: name.value,
+      search: term,
+      start: more ? recipients.value.length : 0,
+      length: PAGE,
+    })
+    if (term !== search.value) return
+    recipients.value = more ? [...recipients.value, ...(res?.rows || [])] : res?.rows || []
+    recipientTotal.value = res?.total || 0
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not load the recipients'))
+  } finally {
+    if (more) busy.value = ''
+  }
+}
+
+let searchTimer = null
+// After an action (cancel, pause, resume, retry) the broadcast reloads; its
+// recipients changed too, so load them again.
+watch(
+  () => [props.broadcast.status, props.broadcast.modified],
+  () => loadRecipients(),
+)
+
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => loadRecipients(), 300)
+})
+
+loadRecipients()
+
+// Keep the numbers fresh while it is still sending.
+const sending = computed(() => channels.value.some((ch) => ACTIVE_STATUSES.includes(ch.status)))
+let refreshTimer = null
+watch(
+  sending,
+  (on) => {
+    clearInterval(refreshTimer)
+    if (on)
+      refreshTimer = setInterval(() => {
+        emit('reload')
+        if (!search.value) loadRecipients()
+      }, REFRESH_MS)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  clearInterval(refreshTimer)
+  clearTimeout(searchTimer)
+})
+
+// --- actions ---
+async function duplicate() {
+  busy.value = 'duplicate'
+  try {
+    const copy = await call(`${API}.clone_broadcast`, { name: name.value })
+    toast.success(__('Copied to a new draft'))
+    router.push({ name: 'Broadcast', params: { docname: copy.name } })
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not duplicate the broadcast'))
+  } finally {
+    busy.value = ''
+  }
+}
+
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value)
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+async function exportReport() {
+  busy.value = 'export'
+  try {
+    const res = await call(`${API}.get_broadcast_recipients`, { name: name.value, export: 1 })
+    const lines = [
+      EXPORT_COLUMNS.map(([, label]) => csvCell(__(label))).join(','),
+      ...(res?.rows || []).map((row) => EXPORT_COLUMNS.map(([key]) => csvCell(row[key])).join(',')),
+    ]
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `${props.broadcast.title || name.value} - report.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+    if (res?.truncated) toast.warning(__('The report holds the first rows only; the list is too long for one file.'))
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not export the report'))
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function runAction(method, done) {
+  busy.value = 'menu'
+  try {
+    await call(`${API}.${method}`, { name: name.value })
+    toast.success(done)
+    emit('reload')
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('That did not work'))
+  } finally {
+    busy.value = ''
+  }
+}
+
+// --- a scheduled broadcast: reschedule or cancel ---
+const isScheduled = computed(() => props.broadcast.status === 'Scheduled')
+const reschedule = ref({ open: false, time: '', min: '', error: '' })
+
+function openReschedule() {
+  const current = sentAtTime()
+  reschedule.value = { open: true, time: current, min: siteTimeNow(), error: '' }
+}
+
+// The waiting channels' send time, as saved: the broadcast's time, or the
+// earliest channel time when each channel has its own.
+function sentAtTime() {
+  const times = channels.value
+    .filter((ch) => ch.status === 'Scheduled' && ch.scheduled_time)
+    .map((ch) => ch.scheduled_time)
+    .sort()
+  return times[0] || props.broadcast.scheduled_time || ''
+}
+
+async function saveReschedule() {
+  const time = reschedule.value.time
+  if (!time || time <= siteTimeNow()) {
+    reschedule.value.error = __('Pick a time in the future')
+    return
+  }
+  busy.value = 'reschedule'
+  try {
+    await call(`${API}.reschedule_broadcast`, { name: name.value, scheduled_time: time })
+    reschedule.value.open = false
+    toast.success(__('Broadcast rescheduled'))
+    emit('reload')
+  } catch (err) {
+    reschedule.value.error = err.messages?.[0] || __('Could not reschedule the broadcast')
+  } finally {
+    busy.value = ''
+  }
+}
+
+function confirmCancel() {
+  $dialog({
+    title: isScheduled.value ? __('Cancel the scheduled send?') : __('Cancel this broadcast?'),
+    message: isScheduled.value
+      ? __('Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.')
+      : __('Messages not sent yet will not go out. This cannot be undone.'),
+    size: 'sm',
+    actions: [
+      { label: __('Keep it'), onClick: ({ close }) => close() },
+      {
+        label: __('Cancel broadcast'),
+        variant: 'solid',
+        theme: 'red',
+        onClick: ({ close }) => {
+          close()
+          runAction('cancel_broadcast', __('Broadcast cancelled'))
+        },
+      },
+    ],
+  })
+}
+
+const menuOptions = computed(() => {
+  const statuses = channels.value.map((ch) => ch.status)
+  const options = []
+  if (statuses.some((s) => ACTIVE_STATUSES.includes(s)))
+    options.push({ label: __('Pause'), icon: 'pause', onClick: () => runAction('pause_broadcast', __('Broadcast paused')) })
+  if (statuses.includes('Paused'))
+    options.push({ label: __('Resume'), icon: 'play', onClick: () => runAction('resume_broadcast', __('Broadcast resumed')) })
+  if (sum('failed_count') > 0)
+    options.push({ label: __('Retry failed'), icon: 'rotate-cw', onClick: () => runAction('retry_failed_broadcast', __('Retrying the failed messages')) })
+  // a scheduled one has its own Cancel schedule button in the header
+  if (!isScheduled.value && statuses.some((s) => ['Scheduled', 'Queued', 'In Progress', 'Paused'].includes(s)))
+    options.push({ label: __('Cancel broadcast'), icon: 'x', onClick: confirmCancel })
+  options.push({
+    label: __('Open in Desk'),
+    icon: 'external-link',
+    onClick: () => window.open(deskLink('Broadcast', name.value), '_blank'),
+  })
+  return options
+})
+
+// --- note ---
+const editingNote = ref(false)
+const noteDraft = ref('')
+
+function startNote() {
+  noteDraft.value = props.broadcast.description || ''
+  editingNote.value = true
+}
+
+async function saveNote() {
+  busy.value = 'note'
+  try {
+    await call('frappe.client.set_value', {
+      doctype: 'Broadcast',
+      name: name.value,
+      fieldname: 'description',
+      value: noteDraft.value.trim(),
+    })
+    editingNote.value = false
+    emit('reload')
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not save the note'))
+  } finally {
+    busy.value = ''
+  }
+}
+
+function initial(person) {
+  return (person.recipient_name || person.address || '?').trim().charAt(0).toUpperCase()
+}
+</script>

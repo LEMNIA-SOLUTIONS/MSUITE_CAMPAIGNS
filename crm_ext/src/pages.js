@@ -1,0 +1,55 @@
+// The pages added to Frappe CRM: a list and a record page for each DocType.
+// Route names match what the pages navigate to.
+import BroadcastForm from '@/components/BroadcastForm.vue'
+import RecipientListForm from '@/components/RecipientListForm.vue'
+
+export const SECTIONS = [
+  {
+    label: 'Recipients',
+    icon: 'users',
+    doctype: 'Recipient List',
+    listRoute: 'Recipient Lists',
+    recordRoute: 'Recipient List',
+    path: '/recipient-lists',
+    newLabel: 'New Recipient List',
+    form: RecipientListForm,
+    columns: [
+      { key: 'list_name', label: 'List name', width: '2fr' },
+      { key: 'source', label: 'Source', width: '1fr' },
+      { key: 'total_contacts', label: 'Contacts', width: '1fr', type: 'number' },
+      { key: 'valid_phone_count', label: 'Valid phones', width: '1fr', type: 'number' },
+      { key: 'valid_email_count', label: 'Valid emails', width: '1fr', type: 'number' },
+      { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
+    ],
+    searchField: 'list_name',
+  },
+  {
+    label: 'Broadcasts',
+    icon: 'send',
+    doctype: 'Broadcast',
+    listRoute: 'Broadcasts',
+    recordRoute: 'Broadcast',
+    path: '/broadcasts',
+    newLabel: 'New Broadcast',
+    form: BroadcastForm,
+    columns: [
+      { key: 'title', label: 'Title', width: '2fr' },
+      { key: 'status', label: 'Status', width: '1.2fr', type: 'status' },
+      { key: 'recipient_list', label: 'Recipient list', width: '1.5fr' },
+      { key: 'total_recipients', label: 'Recipients', width: '1fr', type: 'number' },
+      { key: 'scheduled_time', label: 'Scheduled', width: '1.4fr', type: 'datetime' },
+      { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
+    ],
+    searchField: 'title',
+  },
+]
+
+/** Each CRM route added, with the section and the kind of page it shows. */
+export const ROUTES = SECTIONS.flatMap((section) => [
+  { name: section.listRoute, path: section.path, section, kind: 'list' },
+  { name: section.recordRoute, path: `${section.path}/:docname`, section, kind: 'record' },
+])
+
+export function routeFor(name) {
+  return ROUTES.find((route) => route.name === name)
+}

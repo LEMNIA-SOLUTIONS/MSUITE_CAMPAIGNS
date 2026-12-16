@@ -15,7 +15,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import now_datetime, validate_email_address
 
 try:
 	from msuite_campaigns.audience.doctype.audience.audience import existing_reason_from_verdict
@@ -42,8 +42,66 @@ from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
 
 
+def is_well_formed_email(email: str | None) -> bool:
+	"""Return True when ``email`` is a single, syntactically valid address.
+
+	Kept in this app so a site without the matching msuite_core release
+	still works.
+	"""
+	value = (email or "").strip()
+	if not value or "," in value or ";" in value:
+		return False
+	return validate_email_address(value, throw=False) == value
+
+
+# Errors the provider relay returns when its MillionVerifier record is missing,
+# inactive or has no API key.
+VERIFIER_NOT_CONFIGURED_MARKERS = ("NOT_CONFIGURED", "No active MSuite App", "has no app_secret")
+
+
+def verifier_not_configured(reason: str | None) -> bool:
+	"""Return True when an email check failed because MillionVerifier is not set up."""
+	return any(marker in (reason or "") for marker in VERIFIER_NOT_CONFIGURED_MARKERS)
+
+
+def format_only_verdict(email: str, status: str, reason: str) -> tuple[str, str]:
+	"""Fall back to a format check when the verifier is not set up.
+
+	Args:
+		email: The normalized address.
+		status: Status returned by the email check.
+		reason: Error text returned by the email check.
+
+	Returns:
+		tuple[str, str]: The status and reason to store. Unchanged unless the
+		check errored because MillionVerifier is not configured.
+	"""
+	if status != email_validator.ERROR or not verifier_not_configured(reason):
+		return status, reason
+	if is_well_formed_email(email):
+		return email_validator.OK, ""
+	return email_validator.INVALID, "Not a valid email address"
+
+
 class RecipientList(Document):
 	"""Recipient List document managing contacts across messaging channels."""
+
+	@staticmethod
+	def default_list_data() -> dict:
+		"""Columns for the Recipient Lists page in the Frappe CRM sidebar."""
+		columns = [
+			{"label": "List Name", "type": "Data", "key": "list_name", "width": "16rem"},
+			{"label": "Source", "type": "Select", "key": "source", "width": "10rem"},
+			{"label": "Contacts", "type": "Int", "key": "total_contacts", "width": "8rem"},
+			{"label": "Valid Phones", "type": "Int", "key": "valid_phone_count", "width": "8rem"},
+			{"label": "Valid Emails", "type": "Int", "key": "valid_email_count", "width": "8rem"},
+			{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"},
+		]
+		rows = [
+			"name", "list_name", "source", "total_contacts",
+			"valid_phone_count", "valid_email_count", "modified",
+		]
+		return {"columns": columns, "rows": rows}
 
 	def validate(self) -> None:
 		"""Validate Recipient List: enforce plan gates, sync contacts to master, recompute rollups.
@@ -55,9 +113,26 @@ class RecipientList(Document):
 		"""
 		self.import_from_doctype = int(self.source == "DocType Import")
 		check_recipient_list_size_gate(self)
+		self.flag_malformed_emails()
 		if self.contacts:
 			sync_recipient_list_to_contacts(self)
 		self.recompute_rollups()
+
+	def flag_malformed_emails(self) -> None:
+		"""Mark each not yet checked, malformed email invalid, as validation would.
+
+		Rows added by hand, from a file or through the API arrive unchecked; a
+		malformed address needs no verification service to be known invalid.
+		"""
+		for c in self.contacts or []:
+			if c.email_status not in ("", None, "Pending"):
+				continue
+			email = (c.email_normalized or c.raw_email or "").strip()
+			if email and not is_well_formed_email(email):
+				c.email_normalized = email.lower()
+				c.email_status = email_validator.INVALID
+				phone_reason = c.validation_error if c.raw_phone else ""
+				c.validation_error = phone_reason or _("Not a valid email address")
 
 	def recompute_rollups(self) -> None:
 		"""Recompute total and reachable counts across contacts.
@@ -82,7 +157,7 @@ class RecipientList(Document):
 			):
 				reachable += 1
 			if (
-				c.email_normalized
+				is_well_formed_email(c.email_normalized or c.raw_email)
 				and email_validator.accepts(c.email_status)
 				and not c.unsubscribed_email
 			):
@@ -129,12 +204,26 @@ class RecipientList(Document):
 		out = pipeline.validate_rows(rows, self.region(), force=bool(force))
 
 		now = now_datetime()
+		format_only = False
 		for contact, verdict in zip(self.contacts, out["rows"], strict=True):
+			format_only |= verifier_not_configured(verdict.get("email_reason"))
 			self.apply_verdict(contact, verdict, now)
 
 		self.last_validated_at = now
 		self.save(ignore_permissions=True)
-		return out["summary"]
+		summary = out["summary"]
+		if format_only:
+			# The pipeline counted these as errors; report what was stored instead.
+			email_counts: dict[str, int] = {}
+			for contact in self.contacts:
+				if contact.email_normalized:
+					email_counts[contact.email_status] = email_counts.get(contact.email_status, 0) + 1
+			summary["email"] = email_counts
+			summary["email_accepted"] = sum(
+				n for status, n in email_counts.items() if email_validator.accepts(status)
+			)
+			summary["email_format_only"] = True
+		return summary
 
 	def apply_verdict(self, contact, verdict: dict, now) -> None:
 		"""Write one pipeline verdict onto one contact row.
@@ -149,10 +238,16 @@ class RecipientList(Document):
 		contact.phone_type = verdict["phone_type"]
 		contact.phone_status = verdict["phone_status"]
 		contact.email_normalized = verdict["email_normalized"]
-		contact.email_status = verdict["email_status"] or ("Pending" if not verdict["email_normalized"] else "")
+		email_status, email_reason = format_only_verdict(
+			verdict["email_normalized"], verdict["email_status"], verdict["email_reason"]
+		)
+		contact.email_status = email_status or ("Pending" if not verdict["email_normalized"] else "")
 		if verdict["email_normalized"]:
 			contact.email_checked_at = now
-		contact.validation_error = verdict["phone_reason"] or verdict["email_reason"] or ""
+		# A contact without a phone gets the phone reason "Empty", which is not an
+		# error and would hide the email's reason.
+		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
+		contact.validation_error = phone_reason or email_reason or ""
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
@@ -331,6 +426,8 @@ class RecipientList(Document):
 			if channel == "Email":
 				if not c.email_normalized or c.unsubscribed_email:
 					continue
+				if not is_well_formed_email(c.email_normalized):
+					continue
 				if not email_validator.accepts(c.email_status, accepted):
 					continue
 				email_addr = c.email_normalized.lower()
@@ -392,6 +489,8 @@ class RecipientList(Document):
 					bump("No email address")
 				elif c.unsubscribed_email:
 					bump("Unsubscribed from email")
+				elif not is_well_formed_email(c.email_normalized):
+					bump("Not a valid email address")
 				elif not email_validator.accepts(c.email_status, accepted):
 					bump(f"Email verdict: {c.email_status or 'unchecked'}")
 				else:
