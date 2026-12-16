@@ -673,3 +673,29 @@ class TestLabelledReasons(IntegrationTestCase):
 			doc.contacts[0].validation_error,
 			"Phone: Not a possible number for its country code; Email: Not a valid email address",
 		)
+
+	def test_contact_without_phone_has_no_phone_status(self):
+		"""No phone number is not a bad one: the phone status stays empty."""
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}nophone-{frappe.generate_hash(length=6)}", "source": "Manual"})
+		doc.add_contacts([{"full_name": "Email only", "raw_email": "only@example.com"}])
+		self.assertEqual(doc.contacts[0].phone_status, "")
+		verdict = {
+			"phone": "", "phone_e164": "", "phone_country": "", "phone_type": "", "phone_status": "Unparseable",
+			"phone_reason": "Empty", "email_normalized": "only@example.com", "email_status": "ok", "email_reason": "",
+		}
+		doc.apply_verdict(doc.contacts[0], verdict, frappe.utils.now_datetime())
+		self.assertEqual(doc.contacts[0].phone_status, "")
+		self.assertEqual(doc.contacts[0].validation_error, "")
+
+	def test_patch_clears_unparseable_on_contacts_without_phone(self):
+		from msuite_campaigns.patches.clear_missing_phone_status import execute
+
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}nophone2-{frappe.generate_hash(length=6)}", "source": "Manual",
+			"contacts": [{"raw_email": "a@example.com"}, {"raw_phone": "12345", "raw_email": "b@example.com"}]})
+		doc.flags.ignore_permissions = True
+		doc.insert()
+		for c in doc.contacts:
+			frappe.db.set_value("Recipient Contact", c.name, "phone_status", "Unparseable")
+		execute()
+		statuses = [frappe.db.get_value("Recipient Contact", c.name, "phone_status") for c in doc.contacts]
+		self.assertEqual(statuses, ["", "Unparseable"])

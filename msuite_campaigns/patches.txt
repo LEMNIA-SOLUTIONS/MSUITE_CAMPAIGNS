@@ -10,3 +10,4 @@ msuite_campaigns.patches.migrate_bulk_to_broadcast
 msuite_campaigns.patches.remove_legacy_bulk_doctypes
 msuite_campaigns.patches.set_broadcast_schedule_mode
 msuite_campaigns.patches.clear_stale_broadcast_launch_errors
+msuite_campaigns.patches.clear_missing_phone_status
