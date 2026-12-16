@@ -631,3 +631,30 @@ class TestValidEmailCount(IntegrationTestCase):
 		sent_to = {m["email"] for m in doc.contacts_for("Email")}
 		self.assertNotIn("bad@example.com", sent_to)
 		self.assertEqual(doc.rejection_breakdown("Email").get("Email verdict: invalid"), 1)
+
+
+class TestLabelledReasons(IntegrationTestCase):
+	"""A contact's check reasons say whether they are about the phone or the email."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_phone_reason_is_labelled_on_add(self):
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}lbl-{frappe.generate_hash(length=6)}", "source": "Manual"})
+		doc.add_contacts([{"full_name": "Row", "raw_phone": "12345", "raw_email": "not-an-email"}])
+		self.assertTrue(doc.contacts[0].validation_error.startswith("Phone: "))
+
+	def test_apply_verdict_labels_both_reasons(self):
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}lbl2", "source": "Manual",
+			"contacts": [{"raw_phone": "12345", "raw_email": "x@example.com"}]})
+		verdict = {
+			"phone": "12345", "phone_e164": "", "phone_country": "", "phone_type": "", "phone_status": "Invalid",
+			"phone_reason": "Not a possible number for its country code",
+			"email_normalized": "x@example.com", "email_status": "error", "email_reason": "Relay down",
+		}
+		doc.apply_verdict(doc.contacts[0], verdict, frappe.utils.now_datetime())
+		self.assertEqual(
+			doc.contacts[0].validation_error,
+			"Phone: Not a possible number for its country code; Email: Relay down",
+		)

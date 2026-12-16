@@ -42,6 +42,20 @@ from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
 
 
+def labelled_reasons(phone_reason: str | None, email_reason: str | None) -> str:
+	"""Join a contact's phone and email check reasons, each named by its check.
+
+	A contact has one `validation_error` for both checks, so an unlabelled phone
+	reason read as if it were about the email.
+	"""
+	parts = []
+	if phone_reason:
+		parts.append(_("Phone: {0}").format(phone_reason))
+	if email_reason:
+		parts.append(_("Email: {0}").format(email_reason))
+	return "; ".join(parts)
+
+
 class RecipientList(Document):
 	"""Recipient List document managing contacts across messaging channels."""
 
@@ -172,7 +186,7 @@ class RecipientList(Document):
 		# A contact without a phone gets the phone reason "Empty", which is not an
 		# error and would hide the email's reason.
 		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
-		contact.validation_error = phone_reason or verdict["email_reason"] or ""
+		contact.validation_error = labelled_reasons(phone_reason, verdict["email_reason"])
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
@@ -314,7 +328,7 @@ class RecipientList(Document):
 					"raw_email": raw_email,
 					"email_normalized": email,
 					"email_status": "Pending" if email else "",
-					"validation_error": verdict["reason"],
+					"validation_error": labelled_reasons(verdict["reason"] if raw_phone else "", ""),
 					"recipient_data": json.dumps(data) if isinstance(data, dict) else (data or "{}"),
 				},
 			)

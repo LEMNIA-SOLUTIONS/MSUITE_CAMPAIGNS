@@ -24877,28 +24877,33 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 			["clicked_at", "Clicked at"],
 			["failure_label", "Failure reason"],
 			["failure_reason", "Failure details"]
-		], c = Gv(), { $dialog: l } = UO(), u = /* @__PURE__ */ I(""), d = Q(() => n.broadcast.channels || []), f = Q(() => n.broadcast.name), p = Q(() => [{
+		], c = Gv(), { $dialog: l } = UO(), u = /* @__PURE__ */ I(""), d = Q(() => n.broadcast.channels || []), f = [
+			"Queued",
+			"In Progress",
+			"Paused",
+			"Completed"
+		], p = Q(() => !!n.broadcast.launch_error && !(f.includes(n.broadcast.status) && !d.value.some((e) => e.status === "Failed"))), m = Q(() => n.broadcast.name), h = Q(() => [{
 			label: __("Broadcasts"),
 			route: { name: "Broadcasts" }
 		}, {
-			label: n.broadcast.title || f.value,
+			label: n.broadcast.title || m.value,
 			route: {
 				name: "Broadcast",
-				params: { docname: f.value }
+				params: { docname: m.value }
 			}
 		}]);
-		function m(e) {
+		function g(e) {
 			return a[e] || "gray";
 		}
-		let h = /* @__PURE__ */ I({
+		let _ = /* @__PURE__ */ I({
 			open: !1,
 			loading: !1,
 			error: "",
 			email: null,
 			person: null
 		});
-		async function g(e) {
-			h.value = {
+		async function v(e) {
+			_.value = {
 				open: !0,
 				loading: !0,
 				error: "",
@@ -24907,35 +24912,35 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 			};
 			try {
 				let t = await OE(`${Ik}.get_sent_email`, {
-					name: f.value,
+					name: m.value,
 					recipient: e.name
 				});
-				h.value = {
-					...h.value,
+				_.value = {
+					..._.value,
 					email: {
 						recipient_name: e.recipient_name,
 						...t
 					}
 				};
 			} catch (e) {
-				h.value = {
-					...h.value,
+				_.value = {
+					..._.value,
 					error: e.messages?.[0] || __("Could not load the email")
 				};
 			} finally {
-				h.value = {
-					...h.value,
+				_.value = {
+					..._.value,
 					loading: !1
 				};
 			}
 		}
-		let _ = Q(() => {
-			let e = h.value.email;
+		let y = Q(() => {
+			let e = _.value.email;
 			if (!e) return [];
 			let t = (e, t) => ({
 				label: e,
 				at: t,
-				text: t ? v(t) : "—"
+				text: t ? b(t) : "—"
 			}), n = [
 				t(__("Sent"), e.sent_at),
 				t(__("Delivered"), e.delivered_at),
@@ -24952,79 +24957,79 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 				text: __(e.status)
 			}), n;
 		});
-		function v(e) {
+		function b(e) {
 			return e ? rC(e).format("D MMM YYYY, h:mm a") : "";
 		}
-		function y(e) {
+		function x(e) {
 			return d.value.reduce((t, n) => t + (n[e] || 0), 0);
 		}
-		function b(e, t) {
+		function S(e, t) {
 			return t ? Math.round(e / t * 100) : 0;
 		}
-		let x = Q(() => {
+		let C = Q(() => {
 			let e = n.broadcast;
-			if (e.status !== "Scheduled") return v(e.launched_at || e.scheduled_time);
-			let t = v(d.value.filter((e) => e.status === "Scheduled" && e.scheduled_time).map((e) => e.scheduled_time).sort()[0] || e.scheduled_time);
+			if (e.status !== "Scheduled") return b(e.launched_at || e.scheduled_time);
+			let t = b(d.value.filter((e) => e.status === "Scheduled" && e.scheduled_time).map((e) => e.scheduled_time).sort()[0] || e.scheduled_time);
 			return t ? __("Scheduled for {0}", [t]) : "";
-		}), S = Q(() => d.value.some((e) => e.channel === "Email")), C = Q(() => S.value ? __("Opened") : __("Read")), w = Q(() => {
-			let e = y("recipient_count"), t = y("sent_count"), n = y("delivered_count"), r = d.value.reduce((e, t) => e + (t.channel === "Email" ? t.opened_count || 0 : t.read_count || 0), 0), i = n || t;
-			return y("clicked_count"), [
+		}), w = Q(() => d.value.some((e) => e.channel === "Email")), T = Q(() => w.value ? __("Opened") : __("Read")), E = Q(() => {
+			let e = x("recipient_count"), t = x("sent_count"), n = x("delivered_count"), r = d.value.reduce((e, t) => e + (t.channel === "Email" ? t.opened_count || 0 : t.read_count || 0), 0), i = n || t;
+			return x("clicked_count"), [
 				{
 					label: __("Sent"),
 					value: t,
-					pct: b(t, e),
-					note: __("{0}% of recipients", [b(t, e)])
+					pct: S(t, e),
+					note: __("{0}% of recipients", [S(t, e)])
 				},
 				{
 					label: __("Delivered"),
 					value: n,
-					pct: b(n, t),
+					pct: S(n, t),
 					warn: t > 0 && n === 0,
-					note: t > 0 && n === 0 ? __("No delivery receipts yet") : __("{0}% of sent", [b(n, t)])
+					note: t > 0 && n === 0 ? __("No delivery receipts yet") : __("{0}% of sent", [S(n, t)])
 				},
 				{
-					label: C.value,
+					label: T.value,
 					value: r,
-					pct: b(r, i),
-					note: n ? __("{0}% of delivered", [b(r, i)]) : __("{0}% of sent", [b(r, i)])
+					pct: S(r, i),
+					note: n ? __("{0}% of delivered", [S(r, i)]) : __("{0}% of sent", [S(r, i)])
 				}
 			];
-		}), T = Q(() => {
-			let e = y("sent_count"), t = (t) => ({
-				pct: b(t, e),
-				note: __("{0}% of sent", [b(t, e)])
+		}), D = Q(() => {
+			let e = x("sent_count"), t = (t) => ({
+				pct: S(t, e),
+				note: __("{0}% of sent", [S(t, e)])
 			});
 			return [
 				{
 					label: __("Failed"),
-					value: y("failed_count"),
+					value: x("failed_count"),
 					bad: !0,
-					...t(y("failed_count"))
+					...t(x("failed_count"))
 				},
 				{
 					label: __("Bounced"),
-					value: y("bounced_count"),
+					value: x("bounced_count"),
 					bad: !0,
-					...t(y("bounced_count"))
+					...t(x("bounced_count"))
 				},
 				{
 					label: __("Unsubscribed"),
-					value: y("unsubscribed_count"),
+					value: x("unsubscribed_count"),
 					bad: !0,
-					...t(y("unsubscribed_count"))
+					...t(x("unsubscribed_count"))
 				},
 				{
 					label: __("Retries"),
-					value: y("retry_count"),
+					value: x("retry_count"),
 					pct: 0,
 					note: __("extra attempts")
 				}
 			];
-		}), E = Q(() => [...w.value, ...T.value]);
-		function D(e, t) {
+		}), O = Q(() => [...E.value, ...D.value]);
+		function k(e, t) {
 			return t ? `/desk/${e.toLowerCase().replace(/ /g, "-")}/${encodeURIComponent(t)}` : "";
 		}
-		function O(e) {
+		function A(e) {
 			return e.channel === "Email" ? [
 				{
 					label: __("Send from"),
@@ -25033,7 +25038,7 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 				{
 					label: __("Template"),
 					value: e.email_template || "—",
-					href: D("Email Template", e.email_template)
+					href: k("Email Template", e.email_template)
 				},
 				{
 					label: __("Subject"),
@@ -25051,7 +25056,7 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 				{
 					label: __("Template"),
 					value: e.whatsapp_template || "—",
-					href: D("WhatsApp Templates", e.whatsapp_template)
+					href: k("WhatsApp Templates", e.whatsapp_template)
 				},
 				...e.from_number ? [{
 					label: __("From number"),
@@ -25065,16 +25070,16 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 				value: e.sms_template || "—"
 			}];
 		}
-		function k(e) {
+		function j(e) {
 			let t = [];
 			return e.delivery_engine && e.delivery_engine !== "Standard" && t.push(e.delivery_engine), e.use_batched_enqueue && t.push(__("in batches")), t.length ? t.join(", ") : __("Default settings");
 		}
-		let A = Q(() => {
+		let ee = Q(() => {
 			let e = n.broadcast, t = (e.template_variable_map || []).length, r = d.value.map((e) => ({
 				title: __(e.channel),
-				items: [...O(e), {
+				items: [...A(e), {
 					label: __("Delivery"),
-					value: k(e)
+					value: j(e)
 				}]
 			}));
 			return r.push({
@@ -25094,41 +25099,41 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 					value: t ? __("{0} from {1}", [t, __(e.reference_doctype || "records")]) : __("Not used")
 				}]
 			}), r;
-		}), j = /* @__PURE__ */ I([]), ee = /* @__PURE__ */ I(0), te = /* @__PURE__ */ I("");
-		async function ne(e = !1) {
+		}), te = /* @__PURE__ */ I([]), ne = /* @__PURE__ */ I(0), re = /* @__PURE__ */ I("");
+		async function M(e = !1) {
 			e && (u.value = "more");
-			let t = te.value;
+			let t = re.value;
 			try {
 				let n = await OE(`${Ik}.get_broadcast_recipients`, {
-					name: f.value,
+					name: m.value,
 					search: t,
-					start: e ? j.value.length : 0,
+					start: e ? te.value.length : 0,
 					length: Lk
 				});
-				if (t !== te.value) return;
-				j.value = e ? [...j.value, ...n?.rows || []] : n?.rows || [], ee.value = n?.total || 0;
+				if (t !== re.value) return;
+				te.value = e ? [...te.value, ...n?.rows || []] : n?.rows || [], ne.value = n?.total || 0;
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not load the recipients"));
 			} finally {
 				e && (u.value = "");
 			}
 		}
-		let re = null;
-		B(() => [n.broadcast.status, n.broadcast.modified], () => ne()), B(te, () => {
-			clearTimeout(re), re = setTimeout(() => ne(), 300);
-		}), ne();
-		let M = Q(() => d.value.some((e) => i.includes(e.status))), ie = null;
-		B(M, (e) => {
-			clearInterval(ie), e && (ie = setInterval(() => {
-				r("reload"), te.value || ne();
+		let ie = null;
+		B(() => [n.broadcast.status, n.broadcast.modified], () => M()), B(re, () => {
+			clearTimeout(ie), ie = setTimeout(() => M(), 300);
+		}), M();
+		let ae = Q(() => d.value.some((e) => i.includes(e.status))), oe = null;
+		B(ae, (e) => {
+			clearInterval(oe), e && (oe = setInterval(() => {
+				r("reload"), re.value || M();
 			}, Rk));
 		}, { immediate: !0 }), Ui(() => {
-			clearInterval(ie), clearTimeout(re);
+			clearInterval(oe), clearTimeout(ie);
 		});
-		async function ae() {
+		async function se() {
 			u.value = "duplicate";
 			try {
-				let e = await OE(`${Ik}.clone_broadcast`, { name: f.value });
+				let e = await OE(`${Ik}.clone_broadcast`, { name: m.value });
 				iO.success(__("Copied to a new draft")), c.push({
 					name: "Broadcast",
 					params: { docname: e.name }
@@ -25139,74 +25144,74 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 				u.value = "";
 			}
 		}
-		function oe(e) {
+		function ce(e) {
 			let t = e == null ? "" : String(e);
 			return /[",\n]/.test(t) ? `"${t.replace(/"/g, "\"\"")}"` : t;
 		}
-		async function se() {
+		async function le() {
 			u.value = "export";
 			try {
 				let e = await OE(`${Ik}.get_broadcast_recipients`, {
-					name: f.value,
+					name: m.value,
 					export: 1
-				}), t = [s.map(([, e]) => oe(__(e))).join(","), ...(e?.rows || []).map((e) => s.map(([t]) => oe(e[t])).join(","))], r = new Blob([t.join("\n")], { type: "text/csv;charset=utf-8" }), i = document.createElement("a");
-				i.href = URL.createObjectURL(r), i.download = `${n.broadcast.title || f.value} - report.csv`, i.click(), URL.revokeObjectURL(i.href), e?.truncated && iO.warning(__("The report holds the first rows only; the list is too long for one file."));
+				}), t = [s.map(([, e]) => ce(__(e))).join(","), ...(e?.rows || []).map((e) => s.map(([t]) => ce(e[t])).join(","))], r = new Blob([t.join("\n")], { type: "text/csv;charset=utf-8" }), i = document.createElement("a");
+				i.href = URL.createObjectURL(r), i.download = `${n.broadcast.title || m.value} - report.csv`, i.click(), URL.revokeObjectURL(i.href), e?.truncated && iO.warning(__("The report holds the first rows only; the list is too long for one file."));
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not export the report"));
 			} finally {
 				u.value = "";
 			}
 		}
-		async function ce(e, t) {
+		async function ue(e, t) {
 			u.value = "menu";
 			try {
-				await OE(`${Ik}.${e}`, { name: f.value }), iO.success(t), r("reload");
+				await OE(`${Ik}.${e}`, { name: m.value }), iO.success(t), r("reload");
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("That did not work"));
 			} finally {
 				u.value = "";
 			}
 		}
-		let le = Q(() => n.broadcast.status === "Scheduled"), ue = /* @__PURE__ */ I({
+		let fe = Q(() => n.broadcast.status === "Scheduled"), pe = /* @__PURE__ */ I({
 			open: !1,
 			time: "",
 			min: "",
 			error: ""
 		});
-		function fe() {
-			let e = pe();
-			ue.value = {
+		function me() {
+			let e = he();
+			pe.value = {
 				open: !0,
 				time: e,
 				min: MO(),
 				error: ""
 			};
 		}
-		function pe() {
+		function he() {
 			return d.value.filter((e) => e.status === "Scheduled" && e.scheduled_time).map((e) => e.scheduled_time).sort()[0] || n.broadcast.scheduled_time || "";
 		}
-		async function me() {
-			let e = ue.value.time;
+		async function P() {
+			let e = pe.value.time;
 			if (!e || e <= MO()) {
-				ue.value.error = __("Pick a time in the future");
+				pe.value.error = __("Pick a time in the future");
 				return;
 			}
 			u.value = "reschedule";
 			try {
 				await OE(`${Ik}.reschedule_broadcast`, {
-					name: f.value,
+					name: m.value,
 					scheduled_time: e
-				}), ue.value.open = !1, iO.success(__("Broadcast rescheduled")), r("reload");
+				}), pe.value.open = !1, iO.success(__("Broadcast rescheduled")), r("reload");
 			} catch (e) {
-				ue.value.error = e.messages?.[0] || __("Could not reschedule the broadcast");
+				pe.value.error = e.messages?.[0] || __("Could not reschedule the broadcast");
 			} finally {
 				u.value = "";
 			}
 		}
-		function he() {
+		function ge() {
 			l({
-				title: le.value ? __("Cancel the scheduled send?") : __("Cancel this broadcast?"),
-				message: le.value ? __("Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.") : __("Messages not sent yet will not go out. This cannot be undone."),
+				title: fe.value ? __("Cancel the scheduled send?") : __("Cancel this broadcast?"),
+				message: fe.value ? __("Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.") : __("Messages not sent yet will not go out. This cannot be undone."),
 				size: "sm",
 				actions: [{
 					label: __("Keep it"),
@@ -25216,26 +25221,26 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 					variant: "solid",
 					theme: "red",
 					onClick: ({ close: e }) => {
-						e(), ce("cancel_broadcast", __("Broadcast cancelled"));
+						e(), ue("cancel_broadcast", __("Broadcast cancelled"));
 					}
 				}]
 			});
 		}
-		let P = Q(() => {
+		let _e = Q(() => {
 			let e = d.value.map((e) => e.status), t = [];
 			return e.some((e) => i.includes(e)) && t.push({
 				label: __("Pause"),
 				icon: "pause",
-				onClick: () => ce("pause_broadcast", __("Broadcast paused"))
+				onClick: () => ue("pause_broadcast", __("Broadcast paused"))
 			}), e.includes("Paused") && t.push({
 				label: __("Resume"),
 				icon: "play",
-				onClick: () => ce("resume_broadcast", __("Broadcast resumed"))
-			}), y("failed_count") > 0 && t.push({
+				onClick: () => ue("resume_broadcast", __("Broadcast resumed"))
+			}), x("failed_count") > 0 && t.push({
 				label: __("Retry failed"),
 				icon: "rotate-cw",
-				onClick: () => ce("retry_failed_broadcast", __("Retrying the failed messages"))
-			}), !le.value && e.some((e) => [
+				onClick: () => ue("retry_failed_broadcast", __("Retrying the failed messages"))
+			}), !fe.value && e.some((e) => [
 				"Scheduled",
 				"Queued",
 				"In Progress",
@@ -25243,44 +25248,44 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 			].includes(e)) && t.push({
 				label: __("Cancel broadcast"),
 				icon: "x",
-				onClick: he
+				onClick: ge
 			}), t.push({
 				label: __("Open in Desk"),
 				icon: "external-link",
-				onClick: () => window.open(D("Broadcast", f.value), "_blank")
+				onClick: () => window.open(k("Broadcast", m.value), "_blank")
 			}), t;
-		}), ge = /* @__PURE__ */ I(!1), _e = /* @__PURE__ */ I("");
-		function ve() {
-			_e.value = n.broadcast.description || "", ge.value = !0;
+		}), ve = /* @__PURE__ */ I(!1), ye = /* @__PURE__ */ I("");
+		function be() {
+			ye.value = n.broadcast.description || "", ve.value = !0;
 		}
-		async function ye() {
+		async function xe() {
 			u.value = "note";
 			try {
 				await OE("frappe.client.set_value", {
 					doctype: "Broadcast",
-					name: f.value,
+					name: m.value,
 					fieldname: "description",
-					value: _e.value.trim()
-				}), ge.value = !1, r("reload");
+					value: ye.value.trim()
+				}), ve.value = !1, r("reload");
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not save the note"));
 			} finally {
 				u.value = "";
 			}
 		}
-		function be(e) {
+		function Se(e) {
 			return (e.recipient_name || e.address || "?").trim().charAt(0).toUpperCase();
 		}
 		return (t, n) => {
 			let r = Zi("Button"), i = Zi("router-link");
 			return W(), G(U, null, [
 				J(uu, null, {
-					"left-header": z(() => [J(L(BD), { items: p.value }, null, 8, ["items"])]),
+					"left-header": z(() => [J(L(BD), { items: h.value }, null, 8, ["items"])]),
 					"right-header": z(() => [
-						le.value ? (W(), G(U, { key: 0 }, [J(r, {
+						fe.value ? (W(), G(U, { key: 0 }, [J(r, {
 							label: t.__("Reschedule"),
 							disabled: !!u.value,
-							onClick: fe
+							onClick: me
 						}, {
 							prefix: z(() => [J(L(NO), { class: "size-4" })]),
 							_: 1
@@ -25288,7 +25293,7 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 							label: t.__("Cancel schedule"),
 							theme: "red",
 							disabled: !!u.value,
-							onClick: he
+							onClick: ge
 						}, {
 							prefix: z(() => [J(L(PO), { class: "size-4" })]),
 							_: 1
@@ -25296,7 +25301,7 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 						J(r, {
 							label: t.__("Duplicate"),
 							loading: u.value === "duplicate",
-							onClick: ae
+							onClick: se
 						}, {
 							prefix: z(() => [J(L(IO), { class: "size-4" })]),
 							_: 1
@@ -25304,14 +25309,14 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 						J(r, {
 							label: t.__("Export report"),
 							loading: u.value === "export",
-							onClick: se
+							onClick: le
 						}, {
 							prefix: z(() => [J(L(LO), { class: "size-4" })]),
 							_: 1
 						}, 8, ["label", "loading"]),
-						P.value.length ? (W(), K(L(jD), {
+						_e.value.length ? (W(), K(L(jD), {
 							key: 1,
-							options: P.value,
+							options: _e.value,
 							placement: "right"
 						}, {
 							default: z(() => [J(r, { loading: u.value === "menu" }, {
@@ -25327,11 +25332,11 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 					q("div", KO, [q("div", qO, [q("h1", JO, F(e.broadcast.title), 1), J(L(iD), {
 						variant: "subtle",
 						size: "lg",
-						theme: m(e.broadcast.status),
+						theme: g(e.broadcast.status),
 						label: t.__(e.broadcast.status)
-					}, null, 8, ["theme", "label"])]), q("div", YO, [x.value ? (W(), G("span", XO, [J(L(FO), { class: "size-4" }), fs(" " + F(x.value), 1)])) : X("", !0)])]),
-					e.broadcast.launch_error ? (W(), G("div", ZO, F(e.broadcast.launch_error), 1)) : X("", !0),
-					q("div", QO, [q("div", $O, [q("span", ek, F(t.__("Performance")), 1)]), q("div", { class: N(["grid", "grid-cols-7"]) }, [(W(!0), G(U, null, ra(E.value, (e, t) => (W(), G("div", {
+					}, null, 8, ["theme", "label"])]), q("div", YO, [C.value ? (W(), G("span", XO, [J(L(FO), { class: "size-4" }), fs(" " + F(C.value), 1)])) : X("", !0)])]),
+					p.value ? (W(), G("div", ZO, F(e.broadcast.launch_error), 1)) : X("", !0),
+					q("div", QO, [q("div", $O, [q("span", ek, F(t.__("Performance")), 1)]), q("div", { class: N(["grid", "grid-cols-7"]) }, [(W(!0), G(U, null, ra(O.value, (e, t) => (W(), G("div", {
 						key: e.label,
 						class: N(["flex min-w-0 flex-col gap-1 border-outline-gray-2 px-4 py-3.5", t > 0 && "border-l"])
 					}, [
@@ -25347,9 +25352,9 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 						}, null, 6)])
 					], 2))), 128))], 2)]),
 					q("div", ak, [q("div", ok, [
-						q("div", sk, [q("span", ck, [fs(F(t.__("Recipients")) + " ", 1), q("span", lk, "· " + F(ee.value), 1)]), J(L(Py), {
-							modelValue: te.value,
-							"onUpdate:modelValue": n[0] ||= (e) => te.value = e,
+						q("div", sk, [q("span", ck, [fs(F(t.__("Recipients")) + " ", 1), q("span", lk, "· " + F(ne.value), 1)]), J(L(Py), {
+							modelValue: re.value,
+							"onUpdate:modelValue": n[0] ||= (e) => re.value = e,
 							class: "w-full sm:w-60",
 							placeholder: t.__("Search recipients")
 						}, {
@@ -25359,14 +25364,14 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 						q("div", { class: N(["grid gap-3 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6", L(o)]) }, [
 							q("span", null, F(t.__("Contact")), 1),
 							q("span", null, F(t.__("Status")), 1),
-							q("span", null, F(C.value), 1),
+							q("span", null, F(T.value), 1),
 							X("", !0)
 						], 2),
-						(W(!0), G(U, null, ra(j.value, (e) => (W(), G("div", {
+						(W(!0), G(U, null, ra(te.value, (e) => (W(), G("div", {
 							key: e.name,
 							class: N([L(o), "grid items-center gap-3 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"])
 						}, [
-							q("span", uk, [q("span", dk, F(be(e)), 1), q("span", fk, [
+							q("span", uk, [q("span", dk, F(Se(e)), 1), q("span", fk, [
 								q("span", pk, F(e.recipient_name || e.address), 1),
 								q("span", mk, [fs(F(e.address), 1), d.value.length > 1 ? (W(), G(U, { key: 0 }, [fs(" · " + F(t.__(e.channel)), 1)], 64)) : X("", !0)]),
 								e.channel === "Email" ? (W(), G("button", {
@@ -25374,12 +25379,12 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 									type: "button",
 									class: "inline-flex !h-auto !min-h-0 items-center gap-1 rounded !border-0 !bg-transparent !p-0 text-sm leading-5 text-ink-blue-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4",
 									title: t.__("View the email sent to {0}", [e.address]),
-									onClick: (t) => g(e)
+									onClick: (t) => v(e)
 								}, [J(L(zO), { class: "size-3.5 shrink-0" }), fs(" " + F(t.__("View email and delivery")), 1)], 8, hk)) : X("", !0)
 							])]),
 							q("span", gk, [J(L(iD), {
 								variant: "subtle",
-								theme: m(e.status),
+								theme: g(e.status),
 								label: t.__(e.status)
 							}, null, 8, ["theme", "label"]), e.failure_label || e.failure_reason ? (W(), G("span", {
 								key: 0,
@@ -25389,15 +25394,15 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 							q("span", { class: N(e.opened_at || e.read_at ? "text-ink-gray-9" : "text-ink-gray-5") }, F(e.opened_at || e.read_at ? t.__("Yes") : "—"), 3),
 							X("", !0)
 						], 2))), 128)),
-						j.value.length ? X("", !0) : (W(), G("p", vk, F(te.value ? t.__("No one matches your search.") : t.__("No recipients yet.")), 1)),
-						j.value.length < ee.value ? (W(), G("div", yk, [J(r, {
+						te.value.length ? X("", !0) : (W(), G("p", vk, F(re.value ? t.__("No one matches your search.") : t.__("No recipients yet.")), 1)),
+						te.value.length < ne.value ? (W(), G("div", yk, [J(r, {
 							label: t.__("Show more"),
 							loading: u.value === "more",
-							onClick: n[1] ||= (e) => ne(!0)
+							onClick: n[1] ||= (e) => M(!0)
 						}, null, 8, ["label", "loading"])])) : X("", !0)
 					]), q("div", bk, [
 						q("div", xk, [q("span", Sk, F(t.__("Setup")), 1)]),
-						q("div", Ck, [(W(!0), G(U, null, ra(A.value, (e) => (W(), G(U, { key: e.title }, [A.value.length > 1 && e.title ? (W(), G("div", wk, F(e.title), 1)) : X("", !0), (W(!0), G(U, null, ra(e.items, (e) => (W(), G("div", {
+						q("div", Ck, [(W(!0), G(U, null, ra(ee.value, (e) => (W(), G(U, { key: e.title }, [ee.value.length > 1 && e.title ? (W(), G("div", wk, F(e.title), 1)) : X("", !0), (W(!0), G(U, null, ra(e.items, (e) => (W(), G("div", {
 							key: e.label,
 							class: "flex items-center justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
 						}, [q("span", Tk, F(e.label), 1), e.to ? (W(), K(i, {
@@ -25413,44 +25418,44 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 							target: "_blank",
 							class: "truncate text-right text-ink-gray-9 underline underline-offset-2"
 						}, F(e.value), 9, Ek)) : (W(), G("span", Dk, F(e.value), 1))]))), 128))], 64))), 128))]),
-						q("div", Ok, [ge.value ? (W(), G("div", kk, [J(L(hw), {
-							modelValue: _e.value,
-							"onUpdate:modelValue": n[2] ||= (e) => _e.value = e,
+						q("div", Ok, [ve.value ? (W(), G("div", kk, [J(L(hw), {
+							modelValue: ye.value,
+							"onUpdate:modelValue": n[2] ||= (e) => ye.value = e,
 							type: "textarea",
 							rows: 3,
 							placeholder: t.__("Add a note")
 						}, null, 8, ["modelValue", "placeholder"]), q("div", Ak, [J(r, {
 							label: t.__("Cancel"),
-							onClick: n[3] ||= (e) => ge.value = !1
+							onClick: n[3] ||= (e) => ve.value = !1
 						}, null, 8, ["label"]), J(r, {
 							variant: "solid",
 							label: t.__("Save"),
 							loading: u.value === "note",
-							onClick: ye
+							onClick: xe
 						}, null, 8, ["label", "loading"])])])) : e.broadcast.description ? (W(), G("button", {
 							key: 1,
 							class: "w-full whitespace-pre-wrap rounded-lg bg-surface-gray-2 px-3 py-2 text-left text-base text-ink-gray-8",
 							title: t.__("Edit note"),
-							onClick: ve
+							onClick: be
 						}, F(e.broadcast.description), 9, jk)) : (W(), G("button", {
 							key: 2,
 							class: "w-full rounded-lg border border-dashed border-outline-gray-3 py-2 text-base text-ink-gray-6 hover:bg-surface-gray-2",
-							onClick: ve
+							onClick: be
 						}, " + " + F(t.__("Add a note")), 1))])
 					])])
 				])]),
 				J(L(QD), {
-					open: ue.value.open,
-					"onUpdate:open": n[6] ||= (e) => ue.value.open = e,
+					open: pe.value.open,
+					"onUpdate:open": n[6] ||= (e) => pe.value.open = e,
 					title: t.__("Reschedule"),
 					size: "sm"
 				}, {
 					default: z(() => [q("div", Mk, [q("span", Nk, F(t.__("Send it at")), 1), J(L(mw), {
-						modelValue: ue.value.time,
-						"onUpdate:modelValue": n[4] ||= (e) => ue.value.time = e,
+						modelValue: pe.value.time,
+						"onUpdate:modelValue": n[4] ||= (e) => pe.value.time = e,
 						placeholder: t.__("Pick date and time"),
-						min: ue.value.min,
-						error: ue.value.error || void 0
+						min: pe.value.min,
+						error: pe.value.error || void 0
 					}, null, 8, [
 						"modelValue",
 						"placeholder",
@@ -25459,25 +25464,25 @@ var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4
 					])])]),
 					actions: z(() => [q("div", Pk, [J(r, {
 						label: t.__("Keep current time"),
-						onClick: n[5] ||= (e) => ue.value.open = !1
+						onClick: n[5] ||= (e) => pe.value.open = !1
 					}, null, 8, ["label"]), J(r, {
 						variant: "solid",
 						label: t.__("Reschedule"),
 						loading: u.value === "reschedule",
-						onClick: me
+						onClick: P
 					}, null, 8, ["label", "loading"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
 				J(AO, {
-					open: h.value.open,
-					"onUpdate:open": n[7] ||= (e) => h.value.open = e,
-					title: t.__("Email sent to {0}", [h.value.person?.recipient_name || h.value.person?.address || ""]),
-					email: h.value.email,
-					loading: h.value.loading,
-					error: h.value.error,
-					note: h.value.email?.rebuilt ? t.__("Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.") : ""
+					open: _.value.open,
+					"onUpdate:open": n[7] ||= (e) => _.value.open = e,
+					title: t.__("Email sent to {0}", [_.value.person?.recipient_name || _.value.person?.address || ""]),
+					email: _.value.email,
+					loading: _.value.loading,
+					error: _.value.error,
+					note: _.value.email?.rebuilt ? t.__("Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.") : ""
 				}, {
-					before: z(() => [q("ol", Fk, [(W(!0), G(U, null, ra(_.value, (e) => (W(), G("li", {
+					before: z(() => [q("ol", Fk, [(W(!0), G(U, null, ra(y.value, (e) => (W(), G("li", {
 						key: e.label,
 						class: N(["min-w-[9rem] flex-1 rounded-lg border px-3 py-2", e.failed ? "border-outline-red-2 bg-surface-red-1" : e.at ? "border-outline-gray-2" : "border-dashed border-outline-gray-2"])
 					}, [q("span", { class: N(["block text-sm", e.failed ? "text-ink-red-4" : "text-ink-gray-5"]) }, F(e.label), 3), q("span", { class: N(["block text-base", e.failed ? "text-ink-red-4" : e.at ? "text-ink-gray-9" : "text-ink-gray-4"]) }, F(e.text), 3)], 2))), 128))])]),

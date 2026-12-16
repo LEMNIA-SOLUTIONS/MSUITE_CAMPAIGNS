@@ -49,7 +49,7 @@
       </div>
 
       <div
-        v-if="broadcast.launch_error"
+        v-if="showLaunchError"
         class="rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
       >
         {{ broadcast.launch_error }}
@@ -387,6 +387,15 @@ const { $dialog } = globalStore()
 const busy = ref('')
 
 const channels = computed(() => props.broadcast.channels || [])
+
+// An error left by an earlier failed launch stays on the record until a launch
+// clears it; once the broadcast went out with no failed channel it is not news.
+const WENT_OUT = ['Queued', 'In Progress', 'Paused', 'Completed']
+const showLaunchError = computed(
+  () =>
+    Boolean(props.broadcast.launch_error) &&
+    !(WENT_OUT.includes(props.broadcast.status) && !channels.value.some((c) => c.status === 'Failed')),
+)
 const name = computed(() => props.broadcast.name)
 
 const breadcrumbs = computed(() => [
