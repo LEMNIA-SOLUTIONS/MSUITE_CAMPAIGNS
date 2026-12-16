@@ -24774,18 +24774,35 @@ var NO = {
 			innerHTML: "<circle cx=\"12\" cy=\"12\" r=\"1\" /><circle cx=\"19\" cy=\"12\" r=\"1\" /><circle cx=\"5\" cy=\"12\" r=\"1\" />"
 		});
 	}
-}, zO = /* @__PURE__ */ qt([]);
-function BO(e) {
+}, zO = {
+	inheritAttrs: !1,
+	render() {
+		return Q("svg", {
+			xmlns: "http://www.w3.org/2000/svg",
+			width: "24",
+			height: "24",
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.5",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			...this.$attrs,
+			innerHTML: "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" /><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />"
+		});
+	}
+}, BO = /* @__PURE__ */ qt([]);
+function VO(e) {
 	let t = /* @__PURE__ */ qt({
 		...e,
 		show: !1
 	});
-	zO.push(t), setTimeout(() => t.show = !0, 0);
+	BO.push(t), setTimeout(() => t.show = !0, 0);
 }
-var VO = /* @__PURE__ */ B({
+var HO = /* @__PURE__ */ B({
 	name: "MsuiteDialogs",
 	setup() {
-		return () => zO.map((e, t) => Q(QD, {
+		return () => BO.map((e, t) => Q(QD, {
 			key: t,
 			title: e.title,
 			size: e.size,
@@ -24797,33 +24814,36 @@ var VO = /* @__PURE__ */ B({
 		}, { default: () => [e.message && Q("p", { class: "text-p-base text-ink-gray-7" }, e.message), e.html && Q("div", { innerHTML: e.html })] }));
 	}
 });
-function HO() {
-	return { $dialog: BO };
+function UO() {
+	return { $dialog: VO };
 }
 //#endregion
 //#region src/components/BroadcastReport.vue
-var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4 px-6 py-5" }, GO = { class: "flex flex-col gap-2" }, KO = { class: "flex flex-wrap items-center gap-3" }, qO = { class: "text-2xl font-semibold text-ink-gray-9" }, JO = { class: "flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-ink-gray-6" }, YO = {
+var WO = { class: "flex-1 overflow-y-auto" }, GO = { class: "flex flex-col gap-4 px-6 py-5" }, KO = { class: "flex flex-col gap-2" }, qO = { class: "flex flex-wrap items-center gap-3" }, JO = { class: "text-2xl font-semibold text-ink-gray-9" }, YO = { class: "flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-ink-gray-6" }, XO = {
 	key: 0,
 	class: "flex items-center gap-1.5"
-}, XO = {
+}, ZO = {
 	key: 0,
 	class: "rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
-}, ZO = { class: "rounded-xl border border-outline-gray-2" }, QO = { class: "flex items-center justify-between border-b border-outline-gray-2 px-5 py-3.5" }, $O = { class: "text-base font-semibold text-ink-gray-9" }, ek = { class: "truncate text-sm text-ink-gray-6" }, tk = { class: "text-2xl font-semibold text-ink-gray-9" }, nk = ["title"], rk = { class: "mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-gray-3" }, ik = { class: "grid grid-cols-1 items-start gap-4 xl:grid-cols-3" }, ak = { class: "rounded-xl border border-outline-gray-2 xl:col-span-2" }, ok = { class: "flex flex-wrap items-center justify-between gap-3 border-b border-outline-gray-2 px-5 py-3" }, sk = { class: "text-base font-semibold text-ink-gray-9" }, ck = { class: "font-normal text-ink-gray-5" }, lk = { class: "flex min-w-0 items-center gap-3" }, uk = { class: "flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-gray-3 text-sm font-medium text-ink-gray-8" }, dk = { class: "block truncate font-medium text-ink-gray-9 group-hover:underline" }, fk = { class: "block truncate text-sm text-ink-gray-5" }, pk = { class: "min-w-0" }, mk = ["title"], hk = {
+}, QO = { class: "rounded-xl border border-outline-gray-2" }, $O = { class: "flex items-center justify-between border-b border-outline-gray-2 px-5 py-3.5" }, ek = { class: "text-base font-semibold text-ink-gray-9" }, tk = { class: "truncate text-sm text-ink-gray-6" }, nk = { class: "text-2xl font-semibold text-ink-gray-9" }, rk = ["title"], ik = { class: "mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-gray-3" }, ak = { class: "grid grid-cols-1 items-start gap-4 xl:grid-cols-3" }, ok = { class: "rounded-xl border border-outline-gray-2 xl:col-span-2" }, sk = { class: "flex flex-wrap items-center justify-between gap-3 border-b border-outline-gray-2 px-5 py-3" }, ck = { class: "text-base font-semibold text-ink-gray-9" }, lk = { class: "font-normal text-ink-gray-5" }, uk = { class: "flex min-w-0 items-center gap-3" }, dk = { class: "flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-gray-3 text-sm font-medium text-ink-gray-8" }, fk = { class: "block truncate font-medium text-ink-gray-9 group-hover:underline" }, pk = { class: "block truncate text-sm text-ink-gray-5" }, mk = {
+	key: 0,
+	class: "mt-0.5 inline-flex items-center gap-1 text-sm text-ink-blue-3 group-hover:underline"
+}, hk = { class: "min-w-0" }, gk = ["title"], _k = {
 	key: 0,
 	class: "px-5 py-6 text-base text-ink-gray-5"
-}, gk = {
+}, vk = {
 	key: 1,
 	class: "px-5 py-3"
-}, _k = { class: "rounded-xl border border-outline-gray-2" }, vk = { class: "flex items-center justify-between border-b border-outline-gray-2 px-5 py-3.5" }, yk = { class: "text-base font-semibold text-ink-gray-9" }, bk = { class: "flex flex-col px-5 py-2" }, xk = {
+}, yk = { class: "rounded-xl border border-outline-gray-2" }, bk = { class: "flex items-center justify-between border-b border-outline-gray-2 px-5 py-3.5" }, xk = { class: "text-base font-semibold text-ink-gray-9" }, Sk = { class: "flex flex-col px-5 py-2" }, Ck = {
 	key: 0,
 	class: "pt-3 text-sm font-medium text-ink-gray-7"
-}, Sk = { class: "shrink-0 text-ink-gray-6" }, Ck = ["href"], wk = {
+}, wk = { class: "shrink-0 text-ink-gray-6" }, Tk = ["href"], Ek = {
 	key: 2,
 	class: "truncate text-right text-ink-gray-9"
-}, Tk = { class: "px-5 pb-4 pt-1" }, Ek = {
+}, Dk = { class: "px-5 pb-4 pt-1" }, Ok = {
 	key: 0,
 	class: "flex flex-col gap-2"
-}, Dk = { class: "flex justify-end gap-2" }, Ok = ["title"], kk = { class: "flex flex-col gap-2" }, Ak = { class: "text-base text-ink-gray-7" }, jk = { class: "flex justify-end gap-2" }, Mk = { class: "flex flex-wrap gap-2" }, Nk = "msuite_campaigns.broadcast.api.v1.broadcast", Pk = 50, Fk = 5e3, Ik = {
+}, kk = { class: "flex justify-end gap-2" }, Ak = ["title"], jk = { class: "flex flex-col gap-2" }, Mk = { class: "text-base text-ink-gray-7" }, Nk = { class: "flex justify-end gap-2" }, Pk = { class: "flex flex-wrap gap-2" }, Fk = "msuite_campaigns.broadcast.api.v1.broadcast", Ik = 50, Lk = 5e3, Rk = {
 	__name: "BroadcastReport",
 	props: { broadcast: {
 		type: Object,
@@ -24860,7 +24880,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 			["clicked_at", "Clicked at"],
 			["failure_label", "Failure reason"],
 			["failure_reason", "Failure details"]
-		], c = Gv(), { $dialog: l } = HO(), u = /* @__PURE__ */ F(""), d = Z(() => n.broadcast.channels || []), f = Z(() => n.broadcast.name), p = Z(() => [{
+		], c = Gv(), { $dialog: l } = UO(), u = /* @__PURE__ */ F(""), d = Z(() => n.broadcast.channels || []), f = Z(() => n.broadcast.name), p = Z(() => [{
 			label: __("Broadcasts"),
 			route: { name: "Broadcasts" }
 		}, {
@@ -24889,7 +24909,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 				person: e
 			};
 			try {
-				let t = await OE(`${Nk}.get_sent_email`, {
+				let t = await OE(`${Fk}.get_sent_email`, {
 					name: f.value,
 					recipient: e.name
 				});
@@ -25082,11 +25102,11 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 			e && (u.value = "more");
 			let t = ne.value;
 			try {
-				let n = await OE(`${Nk}.get_broadcast_recipients`, {
+				let n = await OE(`${Fk}.get_broadcast_recipients`, {
 					name: f.value,
 					search: t,
 					start: e ? A.value.length : 0,
-					length: Pk
+					length: Ik
 				});
 				if (t !== ne.value) return;
 				A.value = e ? [...A.value, ...n?.rows || []] : n?.rows || [], te.value = n?.total || 0;
@@ -25104,14 +25124,14 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 		z(j, (e) => {
 			clearInterval(ae), e && (ae = setInterval(() => {
 				r("reload"), ne.value || re();
-			}, Fk));
+			}, Lk));
 		}, { immediate: !0 }), Wi(() => {
 			clearInterval(ae), clearTimeout(ie);
 		});
 		async function oe() {
 			u.value = "duplicate";
 			try {
-				let e = await OE(`${Nk}.clone_broadcast`, { name: f.value });
+				let e = await OE(`${Fk}.clone_broadcast`, { name: f.value });
 				iO.success(__("Copied to a new draft")), c.push({
 					name: "Broadcast",
 					params: { docname: e.name }
@@ -25129,7 +25149,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 		async function ce() {
 			u.value = "export";
 			try {
-				let e = await OE(`${Nk}.get_broadcast_recipients`, {
+				let e = await OE(`${Fk}.get_broadcast_recipients`, {
 					name: f.value,
 					export: 1
 				}), t = [s.map(([, e]) => se(__(e))).join(","), ...(e?.rows || []).map((e) => s.map(([t]) => se(e[t])).join(","))], r = new Blob([t.join("\n")], { type: "text/csv;charset=utf-8" }), i = document.createElement("a");
@@ -25143,7 +25163,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 		async function le(e, t) {
 			u.value = "menu";
 			try {
-				await OE(`${Nk}.${e}`, { name: f.value }), iO.success(t), r("reload");
+				await OE(`${Fk}.${e}`, { name: f.value }), iO.success(t), r("reload");
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("That did not work"));
 			} finally {
@@ -25176,7 +25196,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 			}
 			u.value = "reschedule";
 			try {
-				await OE(`${Nk}.reschedule_broadcast`, {
+				await OE(`${Fk}.reschedule_broadcast`, {
 					name: f.value,
 					scheduled_time: e
 				}), de.value.open = !1, iO.success(__("Broadcast rescheduled")), r("reload");
@@ -25306,31 +25326,31 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 					]),
 					_: 1
 				}),
-				K("div", UO, [K("div", WO, [
-					K("div", GO, [K("div", KO, [K("h1", qO, P(e.broadcast.title), 1), q(I(iD), {
+				K("div", WO, [K("div", GO, [
+					K("div", KO, [K("div", qO, [K("h1", JO, P(e.broadcast.title), 1), q(I(iD), {
 						variant: "subtle",
 						size: "lg",
 						theme: m(e.broadcast.status),
 						label: t.__(e.broadcast.status)
-					}, null, 8, ["theme", "label"])]), K("div", JO, [x.value ? (U(), W("span", YO, [q(I(FO), { class: "size-4" }), ps(" " + P(x.value), 1)])) : Y("", !0)])]),
-					e.broadcast.launch_error ? (U(), W("div", XO, P(e.broadcast.launch_error), 1)) : Y("", !0),
-					K("div", ZO, [K("div", QO, [K("span", $O, P(t.__("Performance")), 1)]), K("div", { class: M(["grid", "grid-cols-7"]) }, [(U(!0), W(H, null, ia(E.value, (e, t) => (U(), W("div", {
+					}, null, 8, ["theme", "label"])]), K("div", YO, [x.value ? (U(), W("span", XO, [q(I(FO), { class: "size-4" }), ps(" " + P(x.value), 1)])) : Y("", !0)])]),
+					e.broadcast.launch_error ? (U(), W("div", ZO, P(e.broadcast.launch_error), 1)) : Y("", !0),
+					K("div", QO, [K("div", $O, [K("span", ek, P(t.__("Performance")), 1)]), K("div", { class: M(["grid", "grid-cols-7"]) }, [(U(!0), W(H, null, ia(E.value, (e, t) => (U(), W("div", {
 						key: e.label,
 						class: M(["flex min-w-0 flex-col gap-1 border-outline-gray-2 px-4 py-3.5", t > 0 && "border-l"])
 					}, [
-						K("span", ek, P(e.label), 1),
-						K("span", tk, P(e.value), 1),
+						K("span", tk, P(e.label), 1),
+						K("span", nk, P(e.value), 1),
 						K("span", {
 							class: M(["truncate text-sm", e.warn ? "text-ink-amber-3" : "text-ink-gray-6"]),
 							title: e.note
-						}, P(e.note), 11, nk),
-						K("div", rk, [K("div", {
+						}, P(e.note), 11, rk),
+						K("div", ik, [K("div", {
 							class: M(["h-full rounded-full", e.bad ? "bg-surface-red-5" : "bg-surface-blue-3"]),
 							style: fe({ width: `${e.pct}%` })
 						}, null, 6)])
 					], 2))), 128))], 2)]),
-					K("div", ik, [K("div", ak, [
-						K("div", ok, [K("span", sk, [ps(P(t.__("Recipients")) + " ", 1), K("span", ck, "· " + P(te.value), 1)]), q(I(Py), {
+					K("div", ak, [K("div", ok, [
+						K("div", sk, [K("span", ck, [ps(P(t.__("Recipients")) + " ", 1), K("span", lk, "· " + P(te.value), 1)]), q(I(Py), {
 							modelValue: ne.value,
 							"onUpdate:modelValue": n[0] ||= (e) => ne.value = e,
 							class: "w-full sm:w-60",
@@ -25349,13 +25369,17 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 							key: e.name,
 							class: M([I(o), "grid items-center gap-3 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"])
 						}, [
-							K("span", lk, [K("span", uk, P(xe(e)), 1), (U(), G(ea(e.channel === "Email" ? "button" : "span"), {
+							K("span", uk, [K("span", dk, P(xe(e)), 1), (U(), G(ea(e.channel === "Email" ? "button" : "span"), {
 								class: M(["min-w-0 text-left", e.channel === "Email" && "group rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"]),
 								type: e.channel === "Email" ? "button" : void 0,
 								title: e.channel === "Email" ? t.__("View the email sent to {0}", [e.address]) : void 0,
 								onClick: (t) => e.channel === "Email" && g(e)
 							}, {
-								default: R(() => [K("span", dk, P(e.recipient_name || e.address), 1), K("span", fk, [ps(P(e.address), 1), d.value.length > 1 ? (U(), W(H, { key: 0 }, [ps(" · " + P(t.__(e.channel)), 1)], 64)) : Y("", !0)])]),
+								default: R(() => [
+									K("span", fk, P(e.recipient_name || e.address), 1),
+									K("span", pk, [ps(P(e.address), 1), d.value.length > 1 ? (U(), W(H, { key: 0 }, [ps(" · " + P(t.__(e.channel)), 1)], 64)) : Y("", !0)]),
+									e.channel === "Email" ? (U(), W("span", mk, [q(I(zO), { class: "size-3.5" }), ps(" " + P(t.__("View email and delivery")), 1)])) : Y("", !0)
+								]),
 								_: 2
 							}, 1032, [
 								"class",
@@ -25363,7 +25387,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 								"title",
 								"onClick"
 							]))]),
-							K("span", pk, [q(I(iD), {
+							K("span", hk, [q(I(iD), {
 								variant: "subtle",
 								theme: m(e.status),
 								label: t.__(e.status)
@@ -25371,22 +25395,22 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 								key: 0,
 								class: M(["mt-0.5 block line-clamp-2 text-sm", ["Failed", "Bounced"].includes(e.status) ? "text-ink-red-4" : "text-ink-gray-5"]),
 								title: e.failure_reason || void 0
-							}, P(e.failure_label || e.failure_reason), 11, mk)) : Y("", !0)]),
+							}, P(e.failure_label || e.failure_reason), 11, gk)) : Y("", !0)]),
 							K("span", { class: M(e.opened_at || e.read_at ? "text-ink-gray-9" : "text-ink-gray-5") }, P(e.opened_at || e.read_at ? t.__("Yes") : "—"), 3),
 							Y("", !0)
 						], 2))), 128)),
-						A.value.length ? Y("", !0) : (U(), W("p", hk, P(ne.value ? t.__("No one matches your search.") : t.__("No recipients yet.")), 1)),
-						A.value.length < te.value ? (U(), W("div", gk, [q(r, {
+						A.value.length ? Y("", !0) : (U(), W("p", _k, P(ne.value ? t.__("No one matches your search.") : t.__("No recipients yet.")), 1)),
+						A.value.length < te.value ? (U(), W("div", vk, [q(r, {
 							label: t.__("Show more"),
 							loading: u.value === "more",
 							onClick: n[1] ||= (e) => re(!0)
 						}, null, 8, ["label", "loading"])])) : Y("", !0)
-					]), K("div", _k, [
-						K("div", vk, [K("span", yk, P(t.__("Setup")), 1)]),
-						K("div", bk, [(U(!0), W(H, null, ia(k.value, (e) => (U(), W(H, { key: e.title }, [k.value.length > 1 && e.title ? (U(), W("div", xk, P(e.title), 1)) : Y("", !0), (U(!0), W(H, null, ia(e.items, (e) => (U(), W("div", {
+					]), K("div", yk, [
+						K("div", bk, [K("span", xk, P(t.__("Setup")), 1)]),
+						K("div", Sk, [(U(!0), W(H, null, ia(k.value, (e) => (U(), W(H, { key: e.title }, [k.value.length > 1 && e.title ? (U(), W("div", Ck, P(e.title), 1)) : Y("", !0), (U(!0), W(H, null, ia(e.items, (e) => (U(), W("div", {
 							key: e.label,
 							class: "flex items-center justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
-						}, [K("span", Sk, P(e.label), 1), e.to ? (U(), G(i, {
+						}, [K("span", wk, P(e.label), 1), e.to ? (U(), G(i, {
 							key: 0,
 							to: e.to,
 							class: "truncate text-right text-ink-gray-9 underline underline-offset-2"
@@ -25398,14 +25422,14 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 							href: e.href,
 							target: "_blank",
 							class: "truncate text-right text-ink-gray-9 underline underline-offset-2"
-						}, P(e.value), 9, Ck)) : (U(), W("span", wk, P(e.value), 1))]))), 128))], 64))), 128))]),
-						K("div", Tk, [_e.value ? (U(), W("div", Ek, [q(I(hw), {
+						}, P(e.value), 9, Tk)) : (U(), W("span", Ek, P(e.value), 1))]))), 128))], 64))), 128))]),
+						K("div", Dk, [_e.value ? (U(), W("div", Ok, [q(I(hw), {
 							modelValue: ve.value,
 							"onUpdate:modelValue": n[2] ||= (e) => ve.value = e,
 							type: "textarea",
 							rows: 3,
 							placeholder: t.__("Add a note")
-						}, null, 8, ["modelValue", "placeholder"]), K("div", Dk, [q(r, {
+						}, null, 8, ["modelValue", "placeholder"]), K("div", kk, [q(r, {
 							label: t.__("Cancel"),
 							onClick: n[3] ||= (e) => _e.value = !1
 						}, null, 8, ["label"]), q(r, {
@@ -25418,7 +25442,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 							class: "w-full whitespace-pre-wrap rounded-lg bg-surface-gray-2 px-3 py-2 text-left text-base text-ink-gray-8",
 							title: t.__("Edit note"),
 							onClick: ye
-						}, P(e.broadcast.description), 9, Ok)) : (U(), W("button", {
+						}, P(e.broadcast.description), 9, Ak)) : (U(), W("button", {
 							key: 2,
 							class: "w-full rounded-lg border border-dashed border-outline-gray-3 py-2 text-base text-ink-gray-6 hover:bg-surface-gray-2",
 							onClick: ye
@@ -25431,7 +25455,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 					title: t.__("Reschedule"),
 					size: "sm"
 				}, {
-					default: R(() => [K("div", kk, [K("span", Ak, P(t.__("Send it at")), 1), q(I(mw), {
+					default: R(() => [K("div", jk, [K("span", Mk, P(t.__("Send it at")), 1), q(I(mw), {
 						modelValue: de.value.time,
 						"onUpdate:modelValue": n[4] ||= (e) => de.value.time = e,
 						placeholder: t.__("Pick date and time"),
@@ -25443,7 +25467,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 						"min",
 						"error"
 					])])]),
-					actions: R(() => [K("div", jk, [q(r, {
+					actions: R(() => [K("div", Nk, [q(r, {
 						label: t.__("Keep current time"),
 						onClick: n[5] ||= (e) => de.value.open = !1
 					}, null, 8, ["label"]), q(r, {
@@ -25463,7 +25487,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 					error: h.value.error,
 					note: h.value.email?.rebuilt ? t.__("Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.") : ""
 				}, {
-					before: R(() => [K("ol", Mk, [(U(!0), W(H, null, ia(_.value, (e) => (U(), W("li", {
+					before: R(() => [K("ol", Pk, [(U(!0), W(H, null, ia(_.value, (e) => (U(), W("li", {
 						key: e.label,
 						class: M(["min-w-[9rem] flex-1 rounded-lg border px-3 py-2", e.failed ? "border-outline-red-2 bg-surface-red-1" : e.at ? "border-outline-gray-2" : "border-dashed border-outline-gray-2"])
 					}, [K("span", { class: M(["block text-sm", e.failed ? "text-ink-red-4" : "text-ink-gray-5"]) }, P(e.label), 3), K("span", { class: M(["block text-base", e.failed ? "text-ink-red-4" : e.at ? "text-ink-gray-9" : "text-ink-gray-4"]) }, P(e.text), 3)], 2))), 128))])]),
@@ -25479,7 +25503,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 			], 64);
 		};
 	}
-}, Lk = {
+}, zk = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -25496,7 +25520,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 			innerHTML: "<path d=\"m15 18-6-6 6-6\" />"
 		});
 	}
-}, Rk = {
+}, Bk = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -25516,7 +25540,7 @@ var UO = { class: "flex-1 overflow-y-auto" }, WO = { class: "flex flex-col gap-4
 };
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-controllable.js
-function zk(e, t, n) {
+function Vk(e, t, n) {
 	let r = /* @__PURE__ */ F(n?.value), i = Z(() => e.value !== void 0);
 	return [Z(() => i.value ? e.value : r.value), function(e) {
 		return i.value || (r.value = e), t?.(e);
@@ -25524,14 +25548,14 @@ function zk(e, t, n) {
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/micro-task.js
-function Bk(e) {
+function Hk(e) {
 	typeof queueMicrotask == "function" ? queueMicrotask(e) : Promise.resolve().then(e).catch((e) => setTimeout(() => {
 		throw e;
 	}));
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/disposables.js
-function Vk() {
+function Uk() {
 	let e = [], t = {
 		addEventListener(e, n, r, i) {
 			return e.addEventListener(n, r, i), t.add(() => e.removeEventListener(n, r, i));
@@ -25551,7 +25575,7 @@ function Vk() {
 		},
 		microTask(...e) {
 			let n = { current: !0 };
-			return Bk(() => {
+			return Hk(() => {
 				n.current && e[0]();
 			}), t.add(() => {
 				n.current = !1;
@@ -25564,7 +25588,7 @@ function Vk() {
 			});
 		},
 		group(e) {
-			let t = Vk();
+			let t = Uk();
 			return e(t), this.add(() => t.dispose());
 		},
 		add(t) {
@@ -25581,50 +25605,50 @@ function Vk() {
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-disposables.js
-function Hk() {
-	let e = Vk();
+function Wk() {
+	let e = Uk();
 	return Gi(() => e.dispose()), e;
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-frame-debounce.js
-function Uk() {
-	let e = Hk();
+function Gk() {
+	let e = Wk();
 	return (t) => {
 		e.dispose(), e.nextFrame(t);
 	};
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-id.js
-var Wk = Symbol("headlessui.useid"), Gk = 0, Kk = ti ?? function() {
-	return gr(Wk, () => `${++Gk}`)();
+var Kk = Symbol("headlessui.useid"), qk = 0, Jk = ti ?? function() {
+	return gr(Kk, () => `${++qk}`)();
 };
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/dom.js
-function qk(e) {
+function Yk(e) {
 	if (e == null || e.value == null) return null;
 	let t = e.value.$el ?? e.value;
 	return t instanceof Node ? t : null;
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/match.js
-function Jk(e, t, ...n) {
+function Xk(e, t, ...n) {
 	if (e in t) {
 		let r = t[e];
 		return typeof r == "function" ? r(...n) : r;
 	}
 	let r = /* @__PURE__ */ Error(`Tried to handle "${e}" but there is no handler defined. Only defined handlers are: ${Object.keys(t).map((e) => `"${e}"`).join(", ")}.`);
-	throw Error.captureStackTrace && Error.captureStackTrace(r, Jk), r;
+	throw Error.captureStackTrace && Error.captureStackTrace(r, Xk), r;
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/env.js
-var Yk = Object.defineProperty, Xk = (e, t, n) => t in e ? Yk(e, t, {
+var Zk = Object.defineProperty, Qk = (e, t, n) => t in e ? Zk(e, t, {
 	enumerable: !0,
 	configurable: !0,
 	writable: !0,
 	value: n
-}) : e[t] = n, Zk = (e, t, n) => (Xk(e, typeof t == "symbol" ? t : t + "", n), n), Qk = new class {
+}) : e[t] = n, $k = (e, t, n) => (Qk(e, typeof t == "symbol" ? t : t + "", n), n), eA = new class {
 	constructor() {
-		Zk(this, "current", this.detect()), Zk(this, "currentId", 0);
+		$k(this, "current", this.detect()), $k(this, "currentId", 0);
 	}
 	set(e) {
 		this.current !== e && (this.currentId = 0, this.current = e);
@@ -25647,18 +25671,18 @@ var Yk = Object.defineProperty, Xk = (e, t, n) => t in e ? Yk(e, t, {
 }();
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/owner.js
-function $k(e) {
-	if (Qk.isServer) return null;
+function tA(e) {
+	if (eA.isServer) return null;
 	if (e instanceof Node) return e.ownerDocument;
 	if (e != null && e.hasOwnProperty("value")) {
-		let t = qk(e);
+		let t = Yk(e);
 		if (t) return t.ownerDocument;
 	}
 	return document;
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/focus-management.js
-var eA = [
+var nA = [
 	"[contentEditable=true]",
 	"[tabindex]",
 	"a[href]",
@@ -25668,29 +25692,29 @@ var eA = [
 	"input:not([disabled])",
 	"select:not([disabled])",
 	"textarea:not([disabled])"
-].map((e) => `${e}:not([tabindex='-1'])`).join(","), tA = ((e) => (e[e.First = 1] = "First", e[e.Previous = 2] = "Previous", e[e.Next = 4] = "Next", e[e.Last = 8] = "Last", e[e.WrapAround = 16] = "WrapAround", e[e.NoScroll = 32] = "NoScroll", e))(tA || {}), nA = ((e) => (e[e.Error = 0] = "Error", e[e.Overflow = 1] = "Overflow", e[e.Success = 2] = "Success", e[e.Underflow = 3] = "Underflow", e))(nA || {}), rA = ((e) => (e[e.Previous = -1] = "Previous", e[e.Next = 1] = "Next", e))(rA || {}), iA = ((e) => (e[e.Strict = 0] = "Strict", e[e.Loose = 1] = "Loose", e))(iA || {});
-function aA(e, t = 0) {
-	return e !== $k(e)?.body && Jk(t, {
+].map((e) => `${e}:not([tabindex='-1'])`).join(","), rA = ((e) => (e[e.First = 1] = "First", e[e.Previous = 2] = "Previous", e[e.Next = 4] = "Next", e[e.Last = 8] = "Last", e[e.WrapAround = 16] = "WrapAround", e[e.NoScroll = 32] = "NoScroll", e))(rA || {}), iA = ((e) => (e[e.Error = 0] = "Error", e[e.Overflow = 1] = "Overflow", e[e.Success = 2] = "Success", e[e.Underflow = 3] = "Underflow", e))(iA || {}), aA = ((e) => (e[e.Previous = -1] = "Previous", e[e.Next = 1] = "Next", e))(aA || {}), oA = ((e) => (e[e.Strict = 0] = "Strict", e[e.Loose = 1] = "Loose", e))(oA || {});
+function sA(e, t = 0) {
+	return e !== tA(e)?.body && Xk(t, {
 		0() {
-			return e.matches(eA);
+			return e.matches(nA);
 		},
 		1() {
 			let t = e;
 			for (; t !== null;) {
-				if (t.matches(eA)) return !0;
+				if (t.matches(nA)) return !0;
 				t = t.parentElement;
 			}
 			return !1;
 		}
 	});
 }
-var oA = ((e) => (e[e.Keyboard = 0] = "Keyboard", e[e.Mouse = 1] = "Mouse", e))(oA || {});
+var cA = ((e) => (e[e.Keyboard = 0] = "Keyboard", e[e.Mouse = 1] = "Mouse", e))(cA || {});
 typeof window < "u" && typeof document < "u" && (document.addEventListener("keydown", (e) => {
 	e.metaKey || e.altKey || e.ctrlKey || (document.documentElement.dataset.headlessuiFocusVisible = "");
 }, !0), document.addEventListener("click", (e) => {
 	e.detail === 1 ? delete document.documentElement.dataset.headlessuiFocusVisible : e.detail === 0 && (document.documentElement.dataset.headlessuiFocusVisible = "");
 }, !0)), ["textarea", "input"].join(",");
-function sA(e, t = (e) => e) {
+function lA(e, t = (e) => e) {
 	return e.slice().sort((e, n) => {
 		let r = t(e), i = t(n);
 		if (r === null || i === null) return 0;
@@ -25700,32 +25724,32 @@ function sA(e, t = (e) => e) {
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/platform.js
-function cA() {
+function uA() {
 	return /iPhone/gi.test(window.navigator.platform) || /Mac/gi.test(window.navigator.platform) && window.navigator.maxTouchPoints > 0;
 }
-function lA() {
+function dA() {
 	return /Android/gi.test(window.navigator.userAgent);
 }
-function uA() {
-	return cA() || lA();
+function fA() {
+	return uA() || dA();
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-document-event.js
-function dA(e, t, n) {
-	Qk.isServer || br((r) => {
+function pA(e, t, n) {
+	eA.isServer || br((r) => {
 		document.addEventListener(e, t, n), r(() => document.removeEventListener(e, t, n));
 	});
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-window-event.js
-function fA(e, t, n) {
-	Qk.isServer || br((r) => {
+function mA(e, t, n) {
+	eA.isServer || br((r) => {
 		window.addEventListener(e, t, n), r(() => window.removeEventListener(e, t, n));
 	});
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-outside-click.js
-function pA(e, t, n = Z(() => !0)) {
+function hA(e, t, n = Z(() => !0)) {
 	function r(r, i) {
 		if (!n.value || r.defaultPrevented) return;
 		let a = i(r);
@@ -25735,44 +25759,44 @@ function pA(e, t, n = Z(() => !0)) {
 		}(e);
 		for (let e of o) {
 			if (e === null) continue;
-			let t = e instanceof HTMLElement ? e : qk(e);
+			let t = e instanceof HTMLElement ? e : Yk(e);
 			if (t != null && t.contains(a) || r.composed && r.composedPath().includes(t)) return;
 		}
-		return !aA(a, iA.Loose) && a.tabIndex !== -1 && r.preventDefault(), t(r, a);
+		return !sA(a, oA.Loose) && a.tabIndex !== -1 && r.preventDefault(), t(r, a);
 	}
 	let i = /* @__PURE__ */ F(null);
-	dA("pointerdown", (e) => {
+	pA("pointerdown", (e) => {
 		n.value && (i.value = e.composedPath?.call(e)?.[0] || e.target);
-	}, !0), dA("mousedown", (e) => {
+	}, !0), pA("mousedown", (e) => {
 		n.value && (i.value = e.composedPath?.call(e)?.[0] || e.target);
-	}, !0), dA("click", (e) => {
-		uA() || (i.value &&= (r(e, () => i.value), null));
-	}, !0), dA("touchend", (e) => r(e, () => e.target instanceof HTMLElement ? e.target : null), !0), fA("blur", (e) => r(e, () => window.document.activeElement instanceof HTMLIFrameElement ? window.document.activeElement : null), !0);
+	}, !0), pA("click", (e) => {
+		fA() || (i.value &&= (r(e, () => i.value), null));
+	}, !0), pA("touchend", (e) => r(e, () => e.target instanceof HTMLElement ? e.target : null), !0), mA("blur", (e) => r(e, () => window.document.activeElement instanceof HTMLIFrameElement ? window.document.activeElement : null), !0);
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-tracked-pointer.js
-function mA(e) {
+function gA(e) {
 	return [e.screenX, e.screenY];
 }
-function hA() {
+function _A() {
 	let e = /* @__PURE__ */ F([-1, -1]);
 	return {
 		wasMoved(t) {
-			let n = mA(t);
+			let n = gA(t);
 			return e.value[0] === n[0] && e.value[1] === n[1] ? !1 : (e.value = n, !0);
 		},
 		update(t) {
-			e.value = mA(t);
+			e.value = gA(t);
 		}
 	};
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-tree-walker.js
-function gA({ container: e, accept: t, walk: n, enabled: r }) {
+function vA({ container: e, accept: t, walk: n, enabled: r }) {
 	br(() => {
 		let i = e.value;
 		if (!i || r !== void 0 && !r.value) return;
-		let a = $k(e);
+		let a = tA(e);
 		if (!a) return;
 		let o = Object.assign((e) => t(e), { acceptNode: t }), s = a.createTreeWalker(i, NodeFilter.SHOW_ELEMENT, o, !1);
 		for (; s.nextNode();) n(s.currentNode);
@@ -25780,16 +25804,16 @@ function gA({ container: e, accept: t, walk: n, enabled: r }) {
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/render.js
-var _A = ((e) => (e[e.None = 0] = "None", e[e.RenderStrategy = 1] = "RenderStrategy", e[e.Static = 2] = "Static", e))(_A || {}), vA = ((e) => (e[e.Unmount = 0] = "Unmount", e[e.Hidden = 1] = "Hidden", e))(vA || {});
-function yA({ visible: e = !0, features: t = 0, ourProps: n, theirProps: r, ...i }) {
+var yA = ((e) => (e[e.None = 0] = "None", e[e.RenderStrategy = 1] = "RenderStrategy", e[e.Static = 2] = "Static", e))(yA || {}), bA = ((e) => (e[e.Unmount = 0] = "Unmount", e[e.Hidden = 1] = "Hidden", e))(bA || {});
+function xA({ visible: e = !0, features: t = 0, ourProps: n, theirProps: r, ...i }) {
 	var a;
-	let o = SA(r, n), s = Object.assign(i, { props: o });
-	return e || t & 2 && o.static ? bA(s) : t & 1 ? Jk((a = o.unmount) == null || a ? 0 : 1, {
+	let o = wA(r, n), s = Object.assign(i, { props: o });
+	return e || t & 2 && o.static ? SA(s) : t & 1 ? Xk((a = o.unmount) == null || a ? 0 : 1, {
 		0() {
 			return null;
 		},
 		1() {
-			return bA({
+			return SA({
 				...i,
 				props: {
 					...o,
@@ -25798,19 +25822,19 @@ function yA({ visible: e = !0, features: t = 0, ourProps: n, theirProps: r, ...i
 				}
 			});
 		}
-	}) : bA(s);
+	}) : SA(s);
 }
-function bA({ props: e, attrs: t, slots: n, slot: r, name: i }) {
-	let { as: a, ...o } = wA(e, ["unmount", "static"]), s = n.default?.call(n, r), c = {};
+function SA({ props: e, attrs: t, slots: n, slot: r, name: i }) {
+	let { as: a, ...o } = EA(e, ["unmount", "static"]), s = n.default?.call(n, r), c = {};
 	if (r) {
 		let e = !1, t = [];
 		for (let [n, i] of Object.entries(r)) typeof i == "boolean" && (e = !0), i === !0 && t.push(n);
 		e && (c["data-headlessui-state"] = t.join(" "));
 	}
 	if (a === "template") {
-		if (s = xA(s ?? []), Object.keys(o).length > 0 || Object.keys(t).length > 0) {
+		if (s = CA(s ?? []), Object.keys(o).length > 0 || Object.keys(t).length > 0) {
 			let [e, ...n] = s ?? [];
-			if (!TA(e) || n.length > 0) throw Error([
+			if (!DA(e) || n.length > 0) throw Error([
 				"Passing props on \"template\"!",
 				"",
 				`The current component <${i} /> is rendering a "template".`,
@@ -25820,7 +25844,7 @@ function bA({ props: e, attrs: t, slots: n, slot: r, name: i }) {
 				"You can apply a few solutions:",
 				["Add an `as=\"...\"` prop, to ensure that we render an actual element instead of a \"template\".", "Render a single element as the child so that we can forward the props onto that element."].map((e) => `  - ${e}`).join("\n")
 			].join("\n"));
-			let r = SA(e.props ?? {}, o, c), a = fs(e, r, !0);
+			let r = wA(e.props ?? {}, o, c), a = fs(e, r, !0);
 			for (let e in r) e.startsWith("on") && (a.props ||= {}, a.props[e] = r[e]);
 			return a;
 		}
@@ -25828,10 +25852,10 @@ function bA({ props: e, attrs: t, slots: n, slot: r, name: i }) {
 	}
 	return Q(a, Object.assign({}, o, c), { default: () => s });
 }
-function xA(e) {
-	return e.flatMap((e) => e.type === H ? xA(e.children) : [e]);
+function CA(e) {
+	return e.flatMap((e) => e.type === H ? CA(e.children) : [e]);
 }
-function SA(...e) {
+function wA(...e) {
 	if (e.length === 0) return {};
 	if (e.length === 1) return e[0];
 	let t = {}, n = {};
@@ -25846,22 +25870,22 @@ function SA(...e) {
 	} });
 	return t;
 }
-function CA(e) {
+function TA(e) {
 	let t = Object.assign({}, e);
 	for (let e in t) t[e] === void 0 && delete t[e];
 	return t;
 }
-function wA(e, t = []) {
+function EA(e, t = []) {
 	let n = Object.assign({}, e);
 	for (let e of t) e in n && delete n[e];
 	return n;
 }
-function TA(e) {
+function DA(e) {
 	return e == null ? !1 : typeof e.type == "string" || typeof e.type == "object" || typeof e.type == "function";
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/internal/hidden.js
-var EA = ((e) => (e[e.None = 1] = "None", e[e.Focusable = 2] = "Focusable", e[e.Hidden = 4] = "Hidden", e))(EA || {}), DA = /* @__PURE__ */ B({
+var OA = ((e) => (e[e.None = 1] = "None", e[e.Focusable = 2] = "Focusable", e[e.Hidden = 4] = "Hidden", e))(OA || {}), kA = /* @__PURE__ */ B({
 	name: "Hidden",
 	props: {
 		as: {
@@ -25876,7 +25900,7 @@ var EA = ((e) => (e[e.None = 1] = "None", e[e.Focusable = 2] = "Focusable", e[e.
 	setup(e, { slots: t, attrs: n }) {
 		return () => {
 			let { features: r, ...i } = e;
-			return yA({
+			return xA({
 				ourProps: {
 					"aria-hidden": (r & 2) == 2 ? !0 : i["aria-hidden"] ?? void 0,
 					hidden: (r & 4) == 4 || void 0,
@@ -25903,19 +25927,19 @@ var EA = ((e) => (e[e.None = 1] = "None", e[e.Focusable = 2] = "Focusable", e[e.
 			});
 		};
 	}
-}), OA = Symbol("Context"), kA = ((e) => (e[e.Open = 1] = "Open", e[e.Closed = 2] = "Closed", e[e.Closing = 4] = "Closing", e[e.Opening = 8] = "Opening", e))(kA || {});
-function AA() {
-	return gr(OA, null);
+}), AA = Symbol("Context"), jA = ((e) => (e[e.Open = 1] = "Open", e[e.Closed = 2] = "Closed", e[e.Closing = 4] = "Closing", e[e.Opening = 8] = "Opening", e))(jA || {});
+function MA() {
+	return gr(AA, null);
 }
-function jA(e) {
-	hr(OA, e);
+function NA(e) {
+	hr(AA, e);
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/keyboard.js
-var MA = ((e) => (e.Space = " ", e.Enter = "Enter", e.Escape = "Escape", e.Backspace = "Backspace", e.Delete = "Delete", e.ArrowLeft = "ArrowLeft", e.ArrowUp = "ArrowUp", e.ArrowRight = "ArrowRight", e.ArrowDown = "ArrowDown", e.Home = "Home", e.End = "End", e.PageUp = "PageUp", e.PageDown = "PageDown", e.Tab = "Tab", e))(MA || {}), NA = ((e) => (e[e.Left = 0] = "Left", e[e.Right = 2] = "Right", e))(NA || {});
+var PA = ((e) => (e.Space = " ", e.Enter = "Enter", e.Escape = "Escape", e.Backspace = "Backspace", e.Delete = "Delete", e.ArrowLeft = "ArrowLeft", e.ArrowUp = "ArrowUp", e.ArrowRight = "ArrowRight", e.ArrowDown = "ArrowDown", e.Home = "Home", e.End = "End", e.PageUp = "PageUp", e.PageDown = "PageDown", e.Tab = "Tab", e))(PA || {}), FA = ((e) => (e[e.Left = 0] = "Left", e[e.Right = 2] = "Right", e))(FA || {});
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/document-ready.js
-function PA(e) {
+function IA(e) {
 	function t() {
 		document.readyState !== "loading" && (e(), document.removeEventListener("DOMContentLoaded", t));
 	}
@@ -25923,20 +25947,20 @@ function PA(e) {
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/active-element-history.js
-var FA = [];
-PA(() => {
+var LA = [];
+IA(() => {
 	function e(e) {
-		e.target instanceof HTMLElement && e.target !== document.body && FA[0] !== e.target && (FA.unshift(e.target), FA = FA.filter((e) => e != null && e.isConnected), FA.splice(10));
+		e.target instanceof HTMLElement && e.target !== document.body && LA[0] !== e.target && (LA.unshift(e.target), LA = LA.filter((e) => e != null && e.isConnected), LA.splice(10));
 	}
 	window.addEventListener("click", e, { capture: !0 }), window.addEventListener("mousedown", e, { capture: !0 }), window.addEventListener("focus", e, { capture: !0 }), document.body.addEventListener("click", e, { capture: !0 }), document.body.addEventListener("mousedown", e, { capture: !0 }), document.body.addEventListener("focus", e, { capture: !0 });
 });
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/calculate-active-index.js
-function IA(e) {
+function RA(e) {
 	throw Error("Unexpected object: " + e);
 }
-var LA = ((e) => (e[e.First = 0] = "First", e[e.Previous = 1] = "Previous", e[e.Next = 2] = "Next", e[e.Last = 3] = "Last", e[e.Specific = 4] = "Specific", e[e.Nothing = 5] = "Nothing", e))(LA || {});
-function RA(e, t) {
+var zA = ((e) => (e[e.First = 0] = "First", e[e.Previous = 1] = "Previous", e[e.Next = 2] = "Next", e[e.Last = 3] = "Last", e[e.Specific = 4] = "Specific", e[e.Nothing = 5] = "Nothing", e))(zA || {});
+function BA(e, t) {
 	let n = t.resolveItems();
 	if (n.length <= 0) return null;
 	let r = t.resolveActiveIndex(), i = r ?? -1;
@@ -25958,41 +25982,41 @@ function RA(e, t) {
 			for (let r = 0; r < n.length; ++r) if (t.resolveId(n[r], r, n) === e.id) return r;
 			return r;
 		case 5: return null;
-		default: IA(e);
+		default: RA(e);
 	}
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/utils/form.js
-function zA(e = {}, t = null, n = []) {
-	for (let [r, i] of Object.entries(e)) VA(n, BA(t, r), i);
+function VA(e = {}, t = null, n = []) {
+	for (let [r, i] of Object.entries(e)) UA(n, HA(t, r), i);
 	return n;
 }
-function BA(e, t) {
+function HA(e, t) {
 	return e ? e + "[" + t + "]" : t;
 }
-function VA(e, t, n) {
-	if (Array.isArray(n)) for (let [r, i] of n.entries()) VA(e, BA(t, r.toString()), i);
-	else n instanceof Date ? e.push([t, n.toISOString()]) : typeof n == "boolean" ? e.push([t, n ? "1" : "0"]) : typeof n == "string" ? e.push([t, n]) : typeof n == "number" ? e.push([t, `${n}`]) : n == null ? e.push([t, ""]) : zA(n, t, e);
+function UA(e, t, n) {
+	if (Array.isArray(n)) for (let [r, i] of n.entries()) UA(e, HA(t, r.toString()), i);
+	else n instanceof Date ? e.push([t, n.toISOString()]) : typeof n == "boolean" ? e.push([t, n ? "1" : "0"]) : typeof n == "string" ? e.push([t, n]) : typeof n == "number" ? e.push([t, `${n}`]) : n == null ? e.push([t, ""]) : VA(n, t, e);
 }
 //#endregion
 //#region ../../crm/frontend/node_modules/@headlessui/vue/dist/components/combobox/combobox.js
-function HA(e, t) {
+function WA(e, t) {
 	return e === t;
 }
-var UA = ((e) => (e[e.Open = 0] = "Open", e[e.Closed = 1] = "Closed", e))(UA || {}), WA = ((e) => (e[e.Single = 0] = "Single", e[e.Multi = 1] = "Multi", e))(WA || {}), GA = ((e) => (e[e.Pointer = 0] = "Pointer", e[e.Focus = 1] = "Focus", e[e.Other = 2] = "Other", e))(GA || {}), KA = Symbol("ComboboxContext");
-function qA(e) {
-	let t = gr(KA, null);
+var GA = ((e) => (e[e.Open = 0] = "Open", e[e.Closed = 1] = "Closed", e))(GA || {}), KA = ((e) => (e[e.Single = 0] = "Single", e[e.Multi = 1] = "Multi", e))(KA || {}), qA = ((e) => (e[e.Pointer = 0] = "Pointer", e[e.Focus = 1] = "Focus", e[e.Other = 2] = "Other", e))(qA || {}), JA = Symbol("ComboboxContext");
+function YA(e) {
+	let t = gr(JA, null);
 	if (t === null) {
 		let t = /* @__PURE__ */ Error(`<${e} /> is missing a parent <Combobox /> component.`);
-		throw Error.captureStackTrace && Error.captureStackTrace(t, qA), t;
+		throw Error.captureStackTrace && Error.captureStackTrace(t, YA), t;
 	}
 	return t;
 }
-var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
+var XA = Symbol("VirtualContext"), ZA = /* @__PURE__ */ B({
 	name: "VirtualProvider",
 	setup(e, { slots: t }) {
-		let n = qA("VirtualProvider"), r = Z(() => {
-			let e = qk(n.optionsRef);
+		let n = YA("VirtualProvider"), r = Z(() => {
+			let e = Yk(n.optionsRef);
 			if (!e) return {
 				start: 0,
 				end: 0
@@ -26010,13 +26034,13 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				return 40;
 			},
 			getScrollElement() {
-				return qk(n.optionsRef);
+				return Yk(n.optionsRef);
 			},
 			overscan: 12
 		}))), a = Z(() => n.virtual.value?.options), o = /* @__PURE__ */ F(0);
 		return z([a], () => {
 			o.value += 1;
-		}), hr(JA, n.virtual.value ? i : null), () => [Q("div", {
+		}), hr(XA, n.virtual.value ? i : null), () => [Q("div", {
 			style: {
 				position: "relative",
 				width: "100%",
@@ -26045,7 +26069,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			}
 		})))];
 	}
-}), XA = /* @__PURE__ */ B({
+}), QA = /* @__PURE__ */ B({
 	name: "Combobox",
 	emits: { "update:modelValue": (e) => !0 },
 	props: {
@@ -26112,18 +26136,18 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			hold: !1
 		}), u = /* @__PURE__ */ F([]), d = /* @__PURE__ */ F(null), f = /* @__PURE__ */ F(2), p = /* @__PURE__ */ F(!1);
 		function m(e = (e) => e) {
-			let t = d.value === null ? null : u.value[d.value], n = e(u.value.slice()), r = n.length > 0 && n[0].dataRef.order.value !== null ? n.sort((e, t) => e.dataRef.order.value - t.dataRef.order.value) : sA(n, (e) => qk(e.dataRef.domRef)), i = t ? r.indexOf(t) : null;
+			let t = d.value === null ? null : u.value[d.value], n = e(u.value.slice()), r = n.length > 0 && n[0].dataRef.order.value !== null ? n.sort((e, t) => e.dataRef.order.value - t.dataRef.order.value) : lA(n, (e) => Yk(e.dataRef.domRef)), i = t ? r.indexOf(t) : null;
 			return i === -1 && (i = null), {
 				options: r,
 				activeOptionIndex: i
 			};
 		}
-		let h = Z(() => +!!e.multiple), g = Z(() => e.nullable), [_, v] = zk(Z(() => e.modelValue), (e) => r("update:modelValue", e), Z(() => e.defaultValue)), y = Z(() => _.value === void 0 ? Jk(h.value, {
+		let h = Z(() => +!!e.multiple), g = Z(() => e.nullable), [_, v] = Vk(Z(() => e.modelValue), (e) => r("update:modelValue", e), Z(() => e.defaultValue)), y = Z(() => _.value === void 0 ? Xk(h.value, {
 			1: [],
 			0: void 0
 		}) : _.value), b = null, x = null;
 		function S(e) {
-			return Jk(h.value, {
+			return Xk(h.value, {
 				0() {
 					return v?.(e);
 				},
@@ -26148,7 +26172,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 					let r = e.by;
 					return t?.[r] === n?.[r];
 				}
-				return e.by === null ? HA(t, n) : e.by(t, n);
+				return e.by === null ? WA(t, n) : e.by(t, n);
 			},
 			calculateIndex(t) {
 				return C.virtual.value ? e.by === null ? C.virtual.value.options.indexOf(t) : C.virtual.value.options.findIndex((e) => C.compare(e, t)) : u.value.findIndex((e) => C.compare(e.dataRef.value, t));
@@ -26201,7 +26225,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				p.value = !1, b !== null && cancelAnimationFrame(b), b = requestAnimationFrame(() => {
 					if (e.disabled || c.value && !l.value.static && i.value === 1) return;
 					if (C.virtual.value) {
-						d.value = t === LA.Specific ? n : RA({ focus: t }, {
+						d.value = t === zA.Specific ? n : BA({ focus: t }, {
 							resolveItems: () => C.virtual.value.options,
 							resolveActiveIndex: () => C.activeOptionIndex.value ?? C.virtual.value.options.findIndex((e) => {
 								var t;
@@ -26219,7 +26243,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 						let e = a.options.findIndex((e) => !e.dataRef.disabled);
 						e !== -1 && (a.activeOptionIndex = e);
 					}
-					let o = t === LA.Specific ? n : RA({ focus: t }, {
+					let o = t === zA.Specific ? n : BA({ focus: t }, {
 						resolveItems: () => a.options,
 						resolveActiveIndex: () => a.activeOptionIndex,
 						resolveId: (e) => e.id,
@@ -26241,7 +26265,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 						let { dataRef: e } = u.value[C.activeOptionIndex.value];
 						S(e.value);
 					}
-					C.goToOption(LA.Specific, C.activeOptionIndex.value);
+					C.goToOption(zA.Specific, C.activeOptionIndex.value);
 				}
 			},
 			registerOption(e, t) {
@@ -26255,7 +26279,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				}
 				x && cancelAnimationFrame(x);
 				let r = m((e) => (e.push(n), e));
-				d.value === null && C.isSelected(t.value.value) && (r.activeOptionIndex = r.options.indexOf(n)), u.value = r.options, d.value = r.activeOptionIndex, f.value = 2, r.options.some((e) => !qk(e.dataRef.domRef)) && (x = requestAnimationFrame(() => {
+				d.value === null && C.isSelected(t.value.value) && (r.activeOptionIndex = r.options.indexOf(n)), u.value = r.options, d.value = r.activeOptionIndex, f.value = 2, r.options.some((e) => !Yk(e.dataRef.domRef)) && (x = requestAnimationFrame(() => {
 					let e = m();
 					u.value = e.options, d.value = e.activeOptionIndex;
 				}));
@@ -26272,7 +26296,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				u.value = n.options, d.value = n.activeOptionIndex, f.value = 2;
 			},
 			isSelected(e) {
-				return Jk(h.value, {
+				return Xk(h.value, {
 					0: () => C.compare(/* @__PURE__ */ nn(C.value.value), /* @__PURE__ */ nn(e)),
 					1: () => (/* @__PURE__ */ nn(C.value.value)).some((t) => C.compare(/* @__PURE__ */ nn(t), /* @__PURE__ */ nn(e)))
 				});
@@ -26281,15 +26305,15 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				return d.value === C.calculateIndex(e);
 			}
 		};
-		pA([
+		hA([
 			o,
 			s,
 			c
-		], () => C.closeCombobox(), Z(() => i.value === 0)), hr(KA, C), jA(Z(() => Jk(i.value, {
-			0: kA.Open,
-			1: kA.Closed
+		], () => C.closeCombobox(), Z(() => i.value === 0)), hr(JA, C), NA(Z(() => Xk(i.value, {
+			0: jA.Open,
+			1: jA.Closed
 		})));
-		let w = Z(() => qk(o)?.closest("form"));
+		let w = Z(() => Yk(o)?.closest("form"));
 		return Vi(() => {
 			z([w], () => {
 				if (!w.value || e.defaultValue === void 0) return;
@@ -26309,8 +26333,8 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				activeOption: C.activeOptionIndex.value === null ? null : C.virtual.value ? C.virtual.value.options[C.activeOptionIndex.value ?? 0] : C.options.value[C.activeOptionIndex.value]?.dataRef.value ?? null,
 				value: y.value
 			};
-			return Q(H, [...r != null && y.value != null ? zA({ [r]: y.value }).map(([e, t]) => Q(DA, CA({
-				features: EA.Hidden,
+			return Q(H, [...r != null && y.value != null ? VA({ [r]: y.value }).map(([e, t]) => Q(kA, TA({
+				features: OA.Hidden,
 				key: e,
 				as: "input",
 				type: "hidden",
@@ -26320,10 +26344,10 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				disabled: a,
 				name: e,
 				value: t
-			}))) : [], yA({
+			}))) : [], xA({
 				theirProps: {
 					...n,
-					...wA(s, [
+					...EA(s, [
 						"by",
 						"defaultValue",
 						"immediate",
@@ -26342,7 +26366,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			})]);
 		};
 	}
-}), ZA = /* @__PURE__ */ B({
+}), $A = /* @__PURE__ */ B({
 	name: "ComboboxInput",
 	props: {
 		as: {
@@ -26369,19 +26393,19 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 	},
 	emits: { change: (e) => !0 },
 	setup(e, { emit: t, attrs: n, slots: r, expose: i }) {
-		let a = e.id ?? `headlessui-combobox-input-${Kk()}`, o = qA("ComboboxInput"), s = Z(() => $k(qk(o.inputRef))), c = { value: !1 };
+		let a = e.id ?? `headlessui-combobox-input-${Jk()}`, o = YA("ComboboxInput"), s = Z(() => tA(Yk(o.inputRef))), c = { value: !1 };
 		i({
 			el: o.inputRef,
 			$el: o.inputRef
 		});
 		function l() {
 			o.change(null);
-			let e = qk(o.optionsRef);
-			e && (e.scrollTop = 0), o.goToOption(LA.Nothing);
+			let e = Yk(o.optionsRef);
+			e && (e.scrollTop = 0), o.goToOption(zA.Nothing);
 		}
 		let u = Z(() => {
 			let t = o.value.value;
-			return qk(o.inputRef) ? e.displayValue !== void 0 && t !== void 0 ? e.displayValue(t) ?? "" : typeof t == "string" ? t : "" : "";
+			return Yk(o.inputRef) ? e.displayValue !== void 0 && t !== void 0 ? e.displayValue(t) ?? "" : typeof t == "string" ? t : "" : "";
 		});
 		Vi(() => {
 			z([
@@ -26390,7 +26414,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				s
 			], ([e, t], [n, r]) => {
 				if (c.value) return;
-				let i = qk(o.inputRef);
+				let i = Yk(o.inputRef);
 				i && ((r === 0 && t === 1 || e !== n) && (i.value = e), requestAnimationFrame(() => {
 					if (c.value || !i || s.value?.activeElement !== i) return;
 					let { selectionStart: e, selectionEnd: t } = i;
@@ -26399,7 +26423,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			}, { immediate: !0 }), z([o.comboboxState], ([e], [t]) => {
 				if (e === 0 && t === 1) {
 					if (c.value) return;
-					let e = qk(o.inputRef);
+					let e = Yk(o.inputRef);
 					if (!e) return;
 					let t = e.value, { selectionStart: n, selectionEnd: r, selectionDirection: i } = e;
 					e.value = "", e.value = t, i === null ? e.setSelectionRange(n, r) : e.setSelectionRange(n, r, i);
@@ -26411,16 +26435,16 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			d.value = !0;
 		}
 		function p() {
-			Vk().nextFrame(() => {
+			Uk().nextFrame(() => {
 				d.value = !1;
 			});
 		}
-		let m = Uk();
+		let m = Gk();
 		function h(e) {
 			switch (c.value = !0, m(() => {
 				c.value = !1;
 			}), e.key) {
-				case MA.Enter:
+				case PA.Enter:
 					if (c.value = !1, o.comboboxState.value !== 0 || d.value) return;
 					if (e.preventDefault(), e.stopPropagation(), o.activeOptionIndex.value === null) {
 						o.closeCombobox();
@@ -26428,31 +26452,31 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 					}
 					o.selectActiveOption(), o.mode.value === 0 && o.closeCombobox();
 					break;
-				case MA.ArrowDown: return c.value = !1, e.preventDefault(), e.stopPropagation(), Jk(o.comboboxState.value, {
-					0: () => o.goToOption(LA.Next),
+				case PA.ArrowDown: return c.value = !1, e.preventDefault(), e.stopPropagation(), Xk(o.comboboxState.value, {
+					0: () => o.goToOption(zA.Next),
 					1: () => o.openCombobox()
 				});
-				case MA.ArrowUp: return c.value = !1, e.preventDefault(), e.stopPropagation(), Jk(o.comboboxState.value, {
-					0: () => o.goToOption(LA.Previous),
+				case PA.ArrowUp: return c.value = !1, e.preventDefault(), e.stopPropagation(), Xk(o.comboboxState.value, {
+					0: () => o.goToOption(zA.Previous),
 					1: () => {
 						o.openCombobox(), L(() => {
-							o.value.value || o.goToOption(LA.Last);
+							o.value.value || o.goToOption(zA.Last);
 						});
 					}
 				});
-				case MA.Home:
+				case PA.Home:
 					if (e.shiftKey) break;
-					return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(LA.First);
-				case MA.PageUp: return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(LA.First);
-				case MA.End:
+					return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(zA.First);
+				case PA.PageUp: return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(zA.First);
+				case PA.End:
 					if (e.shiftKey) break;
-					return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(LA.Last);
-				case MA.PageDown: return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(LA.Last);
-				case MA.Escape:
+					return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(zA.Last);
+				case PA.PageDown: return c.value = !1, e.preventDefault(), e.stopPropagation(), o.goToOption(zA.Last);
+				case PA.Escape:
 					if (c.value = !1, o.comboboxState.value !== 0) return;
 					e.preventDefault(), o.optionsRef.value && !o.optionsPropsRef.value.static && e.stopPropagation(), o.nullable.value && o.mode.value === 0 && o.value.value === null && l(), o.closeCombobox();
 					break;
-				case MA.Tab:
+				case PA.Tab:
 					if (c.value = !1, o.comboboxState.value !== 0) return;
 					o.mode.value === 0 && o.activationTrigger.value !== 1 && o.selectActiveOption(), o.closeCombobox();
 			}
@@ -26462,25 +26486,25 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 		}
 		function _(e) {
 			var t, n;
-			let r = e.relatedTarget ?? FA.find((t) => t !== e.currentTarget);
-			if (c.value = !1, !((t = qk(o.optionsRef)) != null && t.contains(r)) && !((n = qk(o.buttonRef)) != null && n.contains(r)) && o.comboboxState.value === 0) return e.preventDefault(), o.mode.value === 0 && (o.nullable.value && o.value.value === null ? l() : o.activationTrigger.value !== 1 && o.selectActiveOption()), o.closeCombobox();
+			let r = e.relatedTarget ?? LA.find((t) => t !== e.currentTarget);
+			if (c.value = !1, !((t = Yk(o.optionsRef)) != null && t.contains(r)) && !((n = Yk(o.buttonRef)) != null && n.contains(r)) && o.comboboxState.value === 0) return e.preventDefault(), o.mode.value === 0 && (o.nullable.value && o.value.value === null ? l() : o.activationTrigger.value !== 1 && o.selectActiveOption()), o.closeCombobox();
 		}
 		function v(e) {
 			var t, n;
-			let r = e.relatedTarget ?? FA.find((t) => t !== e.currentTarget);
-			(t = qk(o.buttonRef)) != null && t.contains(r) || (n = qk(o.optionsRef)) != null && n.contains(r) || o.disabled.value || o.immediate.value && o.comboboxState.value !== 0 && (o.openCombobox(), Vk().nextFrame(() => {
+			let r = e.relatedTarget ?? LA.find((t) => t !== e.currentTarget);
+			(t = Yk(o.buttonRef)) != null && t.contains(r) || (n = Yk(o.optionsRef)) != null && n.contains(r) || o.disabled.value || o.immediate.value && o.comboboxState.value !== 0 && (o.openCombobox(), Uk().nextFrame(() => {
 				o.setActivationTrigger(1);
 			}));
 		}
 		let y = Z(() => e.defaultValue ?? (o.defaultValue.value === void 0 ? null : e.displayValue?.call(e, o.defaultValue.value)) ?? o.defaultValue.value ?? "");
 		return () => {
 			let t = { open: o.comboboxState.value === 0 }, { displayValue: i, onChange: s, ...c } = e;
-			return yA({
+			return xA({
 				ourProps: {
 					"aria-controls": o.optionsRef.value?.id,
 					"aria-expanded": o.comboboxState.value === 0,
 					"aria-activedescendant": o.activeOptionIndex.value === null ? void 0 : o.virtual.value ? o.options.value.find((e) => !o.virtual.value.disabled(e.dataRef.value) && o.compare(e.dataRef.value, o.virtual.value.options[o.activeOptionIndex.value]))?.id : o.options.value[o.activeOptionIndex.value]?.id,
-					"aria-labelledby": qk(o.labelRef)?.id ?? qk(o.buttonRef)?.id,
+					"aria-labelledby": Yk(o.labelRef)?.id ?? Yk(o.buttonRef)?.id,
 					"aria-autocomplete": "list",
 					id: a,
 					onCompositionstart: f,
@@ -26500,12 +26524,12 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				slot: t,
 				attrs: n,
 				slots: r,
-				features: _A.RenderStrategy | _A.Static,
+				features: yA.RenderStrategy | yA.Static,
 				name: "ComboboxInput"
 			});
 		};
 	}
-}), QA = /* @__PURE__ */ B({
+}), ej = /* @__PURE__ */ B({
 	name: "ComboboxOptions",
 	props: {
 		as: {
@@ -26526,7 +26550,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 		}
 	},
 	setup(e, { attrs: t, slots: n, expose: r }) {
-		let i = qA("ComboboxOptions"), a = `headlessui-combobox-options-${Kk()}`;
+		let i = YA("ComboboxOptions"), a = `headlessui-combobox-options-${Jk()}`;
 		r({
 			el: i.optionsRef,
 			$el: i.optionsRef
@@ -26535,9 +26559,9 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 		}), br(() => {
 			i.optionsPropsRef.value.hold = e.hold;
 		});
-		let o = AA(), s = Z(() => o === null ? i.comboboxState.value === 0 : (o.value & kA.Open) === kA.Open);
-		gA({
-			container: Z(() => qk(i.optionsRef)),
+		let o = MA(), s = Z(() => o === null ? i.comboboxState.value === 0 : (o.value & jA.Open) === jA.Open);
+		vA({
+			container: Z(() => Yk(i.optionsRef)),
 			enabled: Z(() => i.comboboxState.value === 0),
 			accept(e) {
 				return e.getAttribute("role") === "option" ? NodeFilter.FILTER_REJECT : e.hasAttribute("role") ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT;
@@ -26551,29 +26575,29 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 		}
 		return () => {
 			let r = { open: i.comboboxState.value === 0 };
-			return yA({
+			return xA({
 				ourProps: {
-					"aria-labelledby": qk(i.labelRef)?.id ?? qk(i.buttonRef)?.id,
+					"aria-labelledby": Yk(i.labelRef)?.id ?? Yk(i.buttonRef)?.id,
 					id: a,
 					ref: i.optionsRef,
 					role: "listbox",
 					"aria-multiselectable": i.mode.value === 1 || void 0,
 					onMousedown: c
 				},
-				theirProps: wA(e, ["hold"]),
+				theirProps: EA(e, ["hold"]),
 				slot: r,
 				attrs: t,
 				slots: i.virtual.value && i.comboboxState.value === 0 ? {
 					...n,
-					default: () => [Q(YA, {}, n.default)]
+					default: () => [Q(ZA, {}, n.default)]
 				} : n,
-				features: _A.RenderStrategy | _A.Static,
+				features: yA.RenderStrategy | yA.Static,
 				visible: s.value,
 				name: "ComboboxOptions"
 			});
 		};
 	}
-}), $A = /* @__PURE__ */ B({
+}), tj = /* @__PURE__ */ B({
 	name: "ComboboxOption",
 	props: {
 		as: {
@@ -26596,36 +26620,36 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 		}
 	},
 	setup(e, { slots: t, attrs: n, expose: r }) {
-		let i = qA("ComboboxOption"), a = `headlessui-combobox-option-${Kk()}`, o = /* @__PURE__ */ F(null), s = Z(() => e.disabled);
+		let i = YA("ComboboxOption"), a = `headlessui-combobox-option-${Jk()}`, o = /* @__PURE__ */ F(null), s = Z(() => e.disabled);
 		r({
 			el: o,
 			$el: o
 		});
-		let c = Z(() => i.virtual.value ? i.activeOptionIndex.value === i.calculateIndex(e.value) : i.activeOptionIndex.value !== null && i.options.value[i.activeOptionIndex.value]?.id === a), l = Z(() => i.isSelected(e.value)), u = gr(JA, null), d = Z(() => ({
+		let c = Z(() => i.virtual.value ? i.activeOptionIndex.value === i.calculateIndex(e.value) : i.activeOptionIndex.value !== null && i.options.value[i.activeOptionIndex.value]?.id === a), l = Z(() => i.isSelected(e.value)), u = gr(XA, null), d = Z(() => ({
 			disabled: e.disabled,
 			value: e.value,
 			domRef: o,
 			order: Z(() => e.order)
 		}));
 		Vi(() => i.registerOption(a, d)), Gi(() => i.unregisterOption(a, c.value)), br(() => {
-			let e = qk(o);
+			let e = Yk(o);
 			e && u?.value.measureElement(e);
 		}), br(() => {
 			i.comboboxState.value === 0 && c.value && (i.virtual.value || i.activationTrigger.value !== 0 && L(() => {
 				var e;
-				return ((e = qk(o))?.scrollIntoView)?.call(e, { block: "nearest" });
+				return ((e = Yk(o))?.scrollIntoView)?.call(e, { block: "nearest" });
 			}));
 		});
 		function f(e) {
-			e.preventDefault(), e.button === NA.Left && (s.value || (i.selectOption(a), uA() || requestAnimationFrame(() => qk(i.inputRef)?.focus({ preventScroll: !0 })), i.mode.value === 0 && i.closeCombobox()));
+			e.preventDefault(), e.button === FA.Left && (s.value || (i.selectOption(a), fA() || requestAnimationFrame(() => Yk(i.inputRef)?.focus({ preventScroll: !0 })), i.mode.value === 0 && i.closeCombobox()));
 		}
 		function p() {
 			var t;
-			if (e.disabled || (t = i.virtual.value) != null && t.disabled(e.value)) return i.goToOption(LA.Nothing);
+			if (e.disabled || (t = i.virtual.value) != null && t.disabled(e.value)) return i.goToOption(zA.Nothing);
 			let n = i.calculateIndex(e.value);
-			i.goToOption(LA.Specific, n);
+			i.goToOption(zA.Specific, n);
 		}
-		let m = hA();
+		let m = _A();
 		function h(e) {
 			m.update(e);
 		}
@@ -26633,11 +26657,11 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			var n;
 			if (!m.wasMoved(t) || e.disabled || (n = i.virtual.value) != null && n.disabled(e.value) || c.value) return;
 			let r = i.calculateIndex(e.value);
-			i.goToOption(LA.Specific, r, 0);
+			i.goToOption(zA.Specific, r, 0);
 		}
 		function _(t) {
 			var n;
-			m.wasMoved(t) && (e.disabled || (n = i.virtual.value) != null && n.disabled(e.value) || c.value && (i.optionsPropsRef.value.hold || i.goToOption(LA.Nothing)));
+			m.wasMoved(t) && (e.disabled || (n = i.virtual.value) != null && n.disabled(e.value) || c.value && (i.optionsPropsRef.value.hold || i.goToOption(zA.Nothing)));
 		}
 		return () => {
 			let { disabled: r } = e, i = {
@@ -26645,7 +26669,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				selected: l.value,
 				disabled: r
 			};
-			return yA({
+			return xA({
 				ourProps: {
 					id: a,
 					ref: o,
@@ -26663,7 +26687,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 					onPointerleave: _,
 					onMouseleave: _
 				},
-				theirProps: wA(e, ["order", "value"]),
+				theirProps: EA(e, ["order", "value"]),
 				slot: i,
 				attrs: n,
 				slots: t,
@@ -26671,26 +26695,26 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			});
 		};
 	}
-}), ej = { class: "w-full" }, tj = ["id"], nj = {
+}), nj = { class: "w-full" }, rj = ["id"], ij = {
 	key: 0,
 	class: "flex text-base leading-5 items-center truncate"
-}, rj = { class: "truncate" }, ij = {
+}, aj = { class: "truncate" }, oj = {
 	key: 1,
 	class: "absolute text-ink-gray-4 text-left truncate w-full pr-7"
-}, aj = {
+}, sj = {
 	key: 2,
 	class: "lucide-chevron-down absolute h-4 w-4 text-ink-gray-5 right-2",
 	"aria-hidden": "true"
-}, oj = { class: "relative mt-1 rounded-6 bg-surface-elevation-2 text-base shadow-2xl max-w-[350px]" }, sj = { class: "relative px-1.5 pt-1.5" }, cj = {
+}, cj = { class: "relative mt-1 rounded-6 bg-surface-elevation-2 text-base shadow-2xl max-w-[350px]" }, lj = { class: "relative px-1.5 pt-1.5" }, uj = {
 	key: 0,
 	class: "truncate bg-surface-elevation-2 px-2.5 py-1.5 text-sm-medium text-ink-gray-5"
-}, lj = { class: "flex-1 truncate text-ink-gray-7" }, uj = {
+}, dj = { class: "flex-1 truncate text-ink-gray-7" }, fj = {
 	key: 0,
 	class: "my-1.5 rounded-5 px-2.5 py-1.5 text-base text-ink-gray-5"
-}, dj = {
+}, pj = {
 	key: 0,
 	class: "border-t border-outline-elevation-2 p-1.5"
-}, fj = {
+}, mj = {
 	__name: "Autocomplete",
 	props: {
 		modelValue: {
@@ -26803,7 +26827,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 				"transition-colors w-full"
 			];
 		});
-		return t({ query: a }), (t, n) => (U(), G(I(XA), {
+		return t({ query: a }), (t, n) => (U(), G(I(QA), {
 			modelValue: d.value,
 			"onUpdate:modelValue": n[4] ||= (e) => d.value = e,
 			nullable: ""
@@ -26822,13 +26846,13 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 					isOpen: o.value,
 					selectedValue: d.value,
 					displayValue: y
-				})), () => [K("div", ej, [K("button", {
+				})), () => [K("div", nj, [K("button", {
 					id: e.buttonId,
 					class: M(["relative flex h-7 w-full items-center justify-between gap-2 rounded-4 px-2 py-1 transition-colors pr-7", x.value]),
 					onClick: n[0] ||= () => !e.disabled && p()
-				}, [d.value ? (U(), W("div", nj, [V(t.$slots, "prefix"), K("span", rj, P(y(d.value)), 1)])) : (U(), W("div", ij, P(e.placeholder || ""), 1)), e.disabled ? Y("", !0) : (U(), W("span", aj))], 10, tj)])])]),
-				default: R(() => [K("div", null, [K("div", oj, [
-					K("div", sj, [q(I(ZA), {
+				}, [d.value ? (U(), W("div", ij, [V(t.$slots, "prefix"), K("span", aj, P(y(d.value)), 1)])) : (U(), W("div", oj, P(e.placeholder || ""), 1)), e.disabled ? Y("", !0) : (U(), W("span", sj))], 10, rj)])])]),
+				default: R(() => [K("div", null, [K("div", cj, [
+					K("div", lj, [q(I($A), {
 						ref_key: "search",
 						ref: s,
 						class: "form-input w-full focus:bg-surface-gray-3 hover:bg-surface-gray-4 text-ink-gray-8",
@@ -26846,14 +26870,14 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 						class: "lucide-x w-4 text-ink-gray-8",
 						"aria-hidden": "true"
 					}, null, -1)]])]),
-					q(I(QA), {
+					q(I(ej), {
 						class: "my-1 max-h-[12rem] overflow-y-auto p-1.5 pt-0",
 						static: ""
 					}, {
 						default: R(() => [(U(!0), W(H, null, ia(_.value, (e) => pr((U(), W("div", {
 							key: e.key,
 							class: "mt-1.5"
-						}, [e.group && !e.hideLabel ? (U(), W("div", cj, P(e.group), 1)) : Y("", !0), (U(!0), W(H, null, ia(e.items.slice(0, r.maxOptions), (e) => (U(), G(I($A), {
+						}, [e.group && !e.hideLabel ? (U(), W("div", uj, P(e.group), 1)) : Y("", !0), (U(!0), W(H, null, ia(e.items.slice(0, r.maxOptions), (e) => (U(), G(I(tj), {
 							key: e.value,
 							as: "template",
 							value: e
@@ -26866,12 +26890,12 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 								active: n,
 								selected: r,
 								option: e
-							}), () => [K("div", lj, P(e.label), 1)])], 2)]),
+							}), () => [K("div", dj, P(e.label), 1)])], 2)]),
 							_: 2
-						}, 1032, ["value"]))), 128))])), [[kc, e.items.length > 0]])), 128)), _.value.length == 0 ? (U(), W("li", uj, P(t.__("No results found")), 1)) : Y("", !0)]),
+						}, 1032, ["value"]))), 128))])), [[kc, e.items.length > 0]])), 128)), _.value.length == 0 ? (U(), W("li", fj, P(t.__("No results found")), 1)) : Y("", !0)]),
 						_: 3
 					}),
-					I(l).footer ? (U(), W("div", dj, [V(t.$slots, "footer", N(J({
+					I(l).footer ? (U(), W("div", pj, [V(t.$slots, "footer", N(J({
 						value: s.value?.el._value,
 						close: m
 					})))])) : Y("", !0)
@@ -26885,16 +26909,16 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			_: 3
 		}, 8, ["modelValue"]));
 	}
-}, pj = { class: "-mx-[2px] space-y-1.5 px-[2px]" }, mj = ["for"], hj = { class: "sr-only" }, gj = {
+}, hj = { class: "-mx-[2px] space-y-1.5 px-[2px]" }, gj = ["for"], _j = { class: "sr-only" }, vj = {
 	key: 0,
 	class: "flex flex-col gap-1"
-}, _j = { class: "flex-1 font-semibold truncate text-ink-gray-7" }, vj = { class: "flex-1 text-sm truncate text-ink-gray-5" }, yj = {
+}, yj = { class: "flex-1 font-semibold truncate text-ink-gray-7" }, bj = { class: "flex-1 text-sm truncate text-ink-gray-5" }, xj = {
 	key: 1,
 	class: "flex-1 truncate text-ink-gray-7"
-}, bj = {
+}, Sj = {
 	key: 0,
 	class: "px-2.5 pb-1 pt-1.5 text-sm text-ink-gray-5"
-}, xj = { key: 1 }, Sj = 50, Cj = {
+}, Cj = { key: 1 }, wj = 50, Tj = {
 	__name: "Link",
 	props: {
 		doctype: {
@@ -26958,7 +26982,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			method: "GET",
 			params: v(d.value, r.filters),
 			transform: (e) => {
-				p.value = e.length >= Sj;
+				p.value = e.length >= wj;
 				let t = e.map((e) => ({
 					label: e.label || e.value,
 					value: e.value,
@@ -26984,7 +27008,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			let n = {
 				txt: e,
 				doctype: r.doctype,
-				page_length: Sj
+				page_length: wj
 			};
 			return r.query && (n.query = r.query), t && (n.filters = typeof t == "string" ? t : JSON.stringify(t)), n;
 		}
@@ -26997,14 +27021,14 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 		}[a.size || "sm"], "text-ink-gray-5"]);
 		return t({ reload: _ }), (t, n) => {
 			let i = Qi("Button");
-			return U(), W("div", pj, [I(a).label ? (U(), W("label", {
+			return U(), W("div", hj, [I(a).label ? (U(), W("label", {
 				key: 0,
 				class: M(["block", b.value]),
 				for: I(o)
 			}, [ps(P(t.__(I(a).label)) + " ", 1), e.required ? (U(), W(H, { key: 0 }, [n[1] ||= K("span", {
 				class: "select-none text-ink-red-5",
 				"aria-hidden": "true"
-			}, "*", -1), K("span", hj, P(t.__("(required)")), 1)], 64)) : Y("", !0)], 10, mj)) : Y("", !0), q(fj, {
+			}, "*", -1), K("span", _j, P(t.__("(required)")), 1)], 64)) : Y("", !0)], 10, gj)) : Y("", !0), q(mj, {
 				ref_key: "autocomplete",
 				ref: u,
 				"button-id": I(o),
@@ -27032,10 +27056,10 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 					active: e,
 					selected: n,
 					option: r
-				})), () => [r.description ? (U(), W("div", gj, [K("div", _j, P(r.label), 1), K("div", vj, P(r.description), 1)])) : (U(), W("div", yj, P(r.label), 1))])]),
+				})), () => [r.description ? (U(), W("div", vj, [K("div", yj, P(r.label), 1), K("div", bj, P(r.description), 1)])) : (U(), W("div", xj, P(r.label), 1))])]),
 				footer: R(({ value: e, close: n }) => [
-					p.value ? (U(), W("p", bj, P(t.__("Showing the first {0}. Type to find more.", [Sj])), 1)) : Y("", !0),
-					I(a).onCreate ? (U(), W("div", xj, [q(i, {
+					p.value ? (U(), W("p", Sj, P(t.__("Showing the first {0}. Type to find more.", [wj])), 1)) : Y("", !0),
+					I(a).onCreate ? (U(), W("div", Cj, [q(i, {
 						variant: "ghost",
 						class: "w-full !justify-start",
 						label: t.__("Create New"),
@@ -27063,7 +27087,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			])]);
 		};
 	}
-}, wj = /* @__PURE__ */ B({
+}, Ej = /* @__PURE__ */ B({
 	props: {
 		step: Number,
 		title: String,
@@ -27077,7 +27101,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			t.aside?.()
 		]), Q("div", { class: e.flush ? "" : "flex flex-col gap-4 px-5 py-4" }, t.default?.())]);
 	}
-}), Tj = {
+}), Dj = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -27094,24 +27118,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			innerHTML: "<path d=\"m9 18 6-6-6-6\" />"
 		});
 	}
-}, Ej = {
-	inheritAttrs: !1,
-	render() {
-		return Q("svg", {
-			xmlns: "http://www.w3.org/2000/svg",
-			width: "24",
-			height: "24",
-			viewBox: "0 0 24 24",
-			fill: "none",
-			stroke: "currentColor",
-			"stroke-width": "1.5",
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-			...this.$attrs,
-			innerHTML: "<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" /><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />"
-		});
-	}
-}, Dj = {
+}, Oj = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -27128,7 +27135,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			innerHTML: "<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\" />"
 		});
 	}
-}, Oj = {
+}, kj = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -27145,7 +27152,7 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 			innerHTML: "<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /><path d=\"M12 18h.01\" />"
 		});
 	}
-}, kj = {
+}, Aj = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -27165,8 +27172,8 @@ var JA = Symbol("VirtualContext"), YA = /* @__PURE__ */ B({
 };
 //#endregion
 //#region src/composables/useLeaveGuard.js
-function Aj(e) {
-	let { $dialog: t } = HO();
+function jj(e) {
+	let { $dialog: t } = UO();
 	Yv((n, r) => !e() || n.fullPath === r.fullPath || new Promise((e) => {
 		let n = !1, r = (t) => {
 			n || (n = !0, e(t));
@@ -27196,79 +27203,82 @@ function Aj(e) {
 }
 //#endregion
 //#region src/components/BroadcastForm.vue
-var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-auto" }, Nj = {
+var Mj = { class: "flex items-center gap-2" }, Nj = { class: "flex-1 overflow-y-auto" }, Pj = {
 	key: 0,
 	class: "flex justify-center py-16 text-ink-gray-5"
-}, Pj = {
+}, Fj = {
 	key: 1,
 	class: "flex flex-col gap-4 px-6 py-5"
-}, Fj = { class: "flex flex-col gap-4" }, Ij = {
+}, Ij = { class: "flex flex-col gap-4" }, Lj = {
 	key: 0,
 	class: "rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
-}, Lj = { class: "flex flex-col gap-1.5" }, Rj = { class: "text-sm text-ink-gray-6" }, zj = { class: "shrink-0 text-base text-ink-gray-6" }, Bj = { class: "grid grid-cols-1 gap-4 sm:grid-cols-2" }, Vj = {
+}, Rj = { class: "flex flex-col gap-1.5" }, zj = { class: "text-sm text-ink-gray-6" }, Bj = { class: "shrink-0 text-base text-ink-gray-6" }, Vj = { class: "grid grid-cols-1 gap-4 sm:grid-cols-2" }, Hj = {
 	key: 0,
 	class: "flex flex-col gap-2"
-}, Hj = { class: "overflow-hidden rounded-lg border border-outline-gray-2" }, Uj = { class: "grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2fr)] gap-3 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-6" }, Wj = { class: "max-h-64 overflow-y-auto" }, Gj = { class: "truncate" }, Kj = { class: "truncate" }, qj = { class: "truncate" }, Jj = {
+}, Uj = { class: "overflow-hidden rounded-lg border border-outline-gray-2" }, Wj = { class: "grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2fr)] gap-3 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-6" }, Gj = { class: "max-h-64 overflow-y-auto" }, Kj = { class: "truncate" }, qj = { class: "truncate" }, Jj = { class: "truncate" }, Yj = {
 	key: 0,
 	class: "text-sm text-ink-gray-6"
-}, Yj = {
+}, Xj = {
 	key: 1,
 	class: "flex flex-col gap-3"
-}, Xj = {
+}, Zj = {
 	key: 0,
 	class: "grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]"
-}, Zj = {
+}, Qj = {
 	key: 1,
 	class: "divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2"
-}, Qj = { class: "flex-1 truncate text-ink-gray-8" }, $j = {
+}, $j = { class: "flex-1 truncate text-ink-gray-8" }, eM = {
 	key: 0,
 	class: "text-ink-gray-5"
-}, eM = { class: "text-sm text-ink-gray-6" }, tM = {
+}, tM = { class: "text-sm text-ink-gray-6" }, nM = {
 	key: 0,
 	class: "rounded-lg border border-dashed border-outline-gray-2 px-4 py-3 text-base text-ink-gray-5"
-}, nM = {
+}, rM = {
 	key: 1,
 	class: "rounded-lg border border-dashed border-outline-gray-2 px-4 py-3 text-base text-ink-gray-5"
-}, rM = { class: "flex items-center gap-3 border-b border-outline-gray-2 px-4 py-3" }, iM = { class: "flex size-9 items-center justify-center rounded-lg bg-surface-gray-3" }, aM = { class: "flex-1 text-base font-medium text-ink-gray-9" }, oM = { class: "flex flex-col gap-4 px-4 py-4" }, sM = {
+}, iM = { class: "flex items-center gap-3 border-b border-outline-gray-2 px-4 py-3" }, aM = { class: "flex size-9 items-center justify-center rounded-lg bg-surface-gray-3" }, oM = { class: "flex-1 text-base font-medium text-ink-gray-9" }, sM = { class: "flex flex-col gap-4 px-4 py-4" }, cM = {
 	key: 0,
 	class: "flex flex-col gap-3 rounded-lg border border-dashed border-outline-gray-3 px-4 py-3"
-}, cM = { class: "flex flex-wrap gap-2" }, lM = {
+}, lM = { class: "flex flex-wrap gap-2" }, uM = {
 	key: 1,
 	class: "flex flex-col gap-4 rounded-lg bg-surface-gray-1 px-4 py-3"
-}, uM = {
+}, dM = {
 	key: 0,
 	class: "flex flex-col gap-2"
-}, dM = { class: "text-sm text-ink-gray-6" }, fM = { class: "flex flex-wrap gap-2" }, pM = {
+}, fM = { class: "text-sm text-ink-gray-6" }, pM = { class: "flex flex-wrap gap-2" }, mM = {
 	key: 0,
 	class: "flex gap-2"
-}, mM = {
+}, hM = {
 	key: 2,
 	class: "rounded-lg bg-surface-gray-1 px-4 py-3"
-}, hM = {
+}, gM = {
 	key: 0,
 	class: "grid grid-cols-1 gap-3 sm:grid-cols-2"
-}, gM = ["disabled", "onClick"], _M = {
+}, _M = ["disabled", "onClick"], vM = {
 	key: 0,
 	class: "size-2 rounded-full bg-surface-gray-7"
-}, vM = { class: "block text-base font-medium text-ink-gray-9" }, yM = { class: "block text-sm text-ink-gray-6" }, bM = {
+}, yM = { class: "block text-base font-medium text-ink-gray-9" }, bM = { class: "block text-sm text-ink-gray-6" }, xM = {
 	key: 2,
 	class: "text-sm text-ink-gray-6"
-}, xM = {
+}, SM = {
 	key: 1,
 	class: "text-sm text-ink-gray-6"
-}, SM = { class: "-mx-1 flex max-h-[65vh] flex-col gap-5 overflow-y-auto px-1" }, CM = {
+}, CM = { class: "-mx-1 flex max-h-[65vh] flex-col gap-5 overflow-y-auto px-1" }, wM = {
 	key: 0,
 	class: "border-b border-outline-gray-2 pb-1.5"
-}, wM = { class: "text-base font-semibold text-ink-gray-9" }, TM = {
+}, TM = { class: "text-base font-semibold text-ink-gray-9" }, EM = {
 	key: 0,
 	class: "text-sm text-ink-gray-5"
-}, EM = {
-	key: 0,
-	class: "text-sm text-ink-red-4"
 }, DM = {
 	key: 0,
+	class: "text-sm text-ink-red-4"
+}, OM = {
+	key: 0,
+	class: "rounded-lg border border-outline-amber-1 bg-surface-amber-1 px-4 py-3 text-base text-ink-gray-8"
+}, kM = {
+	key: 0,
 	class: "flex items-center justify-end gap-2 text-sm text-ink-gray-6"
-}, OM = "Broadcast", kM = "msuite_campaigns.broadcast.api.v1.broadcast.launch_broadcast", AM = "Field", jM = "Fixed text", MM = "__fixed_text__", NM = "Same for all channels", PM = "Per channel", FM = "msuite_campaigns.broadcast.api.v1.broadcast.get_broadcast_recipients", IM = "msuite_campaigns.broadcast.api.v1.broadcast.get_available_channels", LM = 100, RM = {
+}, AM = "Broadcast", jM = "msuite_campaigns.broadcast.api.v1.broadcast.launch_broadcast", MM = "Field", NM = "Fixed text", PM = "__fixed_text__", FM = "Same for all channels", IM = "Per channel", LM = "msuite_campaigns.broadcast.api.v1.broadcast.get_broadcast_recipients", RM = "msuite_campaigns.broadcast.api.v1.broadcast.get_available_channels", zM = 100, BM = "{{", VM = "}}", HM = {
 	__name: "BroadcastForm",
 	props: { docname: {
 		type: String,
@@ -27468,7 +27478,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			{
 				channel: "WhatsApp",
 				hint: "Approved WhatsApp template message",
-				icon: Dj,
+				icon: Oj,
 				fields: [
 					{
 						fieldname: "whatsapp_account",
@@ -27576,7 +27586,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			{
 				channel: "Email",
 				hint: "Email from one of your mail accounts",
-				icon: Ej,
+				icon: zO,
 				fields: [
 					{
 						fieldname: "email_account",
@@ -27630,7 +27640,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			{
 				channel: "SMS",
 				hint: "Text message",
-				icon: Oj,
+				icon: kj,
 				fields: [{
 					fieldname: "sms_account",
 					label: "Send from",
@@ -27682,7 +27692,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						description: t.description ? __(t.description) : void 0
 					}, r = (n) => e.row[t.fieldname] = n, i = e.row[t.fieldname];
 					switch (t.type) {
-						case "link": return Q(Cj, {
+						case "link": return Q(Tj, {
 							...n,
 							doctype: t.doctype,
 							query: t.query,
@@ -27738,7 +27748,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				}
 				return () => Q("div", { class: "grid grid-cols-1 gap-4 sm:grid-cols-2" }, e.fields.filter((t) => !t.showIf || t.showIf(e.row)).map((e) => e.wide ? Q("div", { class: "sm:col-span-2" }, [t(e)]) : t(e)));
 			}
-		}), h = Gv(), { $dialog: g } = HO(), _ = Z(() => t.docname === "new"), v = /* @__PURE__ */ F(!0), y = /* @__PURE__ */ F(""), b = /* @__PURE__ */ F(!1), x = /* @__PURE__ */ F(null), S = /* @__PURE__ */ F([]), C = /* @__PURE__ */ F(""), w = null, T = /* @__PURE__ */ F(null), E = /* @__PURE__ */ qt({
+		}), h = Gv(), { $dialog: g } = UO(), _ = Z(() => t.docname === "new"), v = /* @__PURE__ */ F(!0), y = /* @__PURE__ */ F(""), b = /* @__PURE__ */ F(!1), x = /* @__PURE__ */ F(null), S = /* @__PURE__ */ F([]), C = /* @__PURE__ */ F(""), w = null, T = /* @__PURE__ */ F(null), E = /* @__PURE__ */ qt({
 			title: "",
 			campaign: "",
 			description: "",
@@ -27746,7 +27756,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			recipient_source: "Recipient List",
 			recipient_list: "",
 			reference_doctype: "",
-			schedule_mode: NM,
+			schedule_mode: FM,
 			scheduled_time: "",
 			launched_at: "",
 			total_recipients: 0,
@@ -27792,9 +27802,9 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			ae.value = e, ie.value = [], j.value = 0;
 			try {
 				if (e) {
-					let e = await OE(FM, {
+					let e = await OE(LM, {
 						name: t.docname,
-						length: LM
+						length: zM
 					});
 					ie.value = (e?.rows || []).map((e) => ({
 						name: e.recipient_name,
@@ -27822,7 +27832,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						"raw_email"
 					],
 					order_by: "idx asc",
-					limit_page_length: LM
+					limit_page_length: zM
 				});
 				if (n !== E.recipient_list) return;
 				ie.value = (r || []).map((e) => ({
@@ -27845,7 +27855,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			le[`${e}:${t}`] = !ue(e, t);
 		}
 		function fe(e) {
-			E.schedule_mode = e ? PM : NM;
+			E.schedule_mode = e ? IM : FM;
 		}
 		let pe = /* @__PURE__ */ qt({
 			open: !1,
@@ -27880,7 +27890,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			}
 			return E.recipient_list ? x.value === null ? E.recipient_list : x.value === 1 ? __("1 contact") : __("{0} contacts", [x.value]) : __("No one yet");
 		}), ge = /* @__PURE__ */ F(!1);
-		Aj(() => ge.value && be.value);
+		jj(() => ge.value && be.value);
 		let N = !1;
 		z([
 			E,
@@ -27895,14 +27905,14 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 		}
 		async function ve() {
 			try {
-				let e = await OE(IM);
+				let e = await OE(RM);
 				ee.value = e?.channels || [];
 			} catch {
 				ee.value = [];
 			}
 		}
 		ve();
-		let ye = Z(() => !_.value && !v.value && T.value && !be.value), be = Z(() => _.value || i.includes(E.status)), xe = Z(() => E.schedule_mode === PM ? [{
+		let ye = Z(() => !_.value && !v.value && T.value && !be.value), be = Z(() => _.value || i.includes(E.status)), xe = Z(() => E.schedule_mode === IM ? [{
 			fieldname: "scheduled_time",
 			label: "Send at (empty: right away)",
 			type: "datetime"
@@ -27911,7 +27921,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 		function we(e) {
 			return e ? String(e).replace("T", " ").slice(0, 19).padEnd(19, ":00") <= MO() : !1;
 		}
-		let Te = Z(() => E.schedule_mode === PM ? ke().some((e) => D[e.channel].scheduled_time) : b.value), Ee = Z(() => __("Launch Broadcast")), De = Z(() => [{
+		let Te = Z(() => E.schedule_mode === IM ? ke().some((e) => D[e.channel].scheduled_time) : b.value), Ee = Z(() => __("Launch Broadcast")), De = Z(() => [{
 			label: __("Broadcasts"),
 			route: { name: "Broadcasts" }
 		}, { label: _.value ? __("New Broadcast") : E.title || t.docname }]);
@@ -27932,7 +27942,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			b.value = e, e || (E.scheduled_time = "");
 		}
 		function Ne(e) {
-			E.reference_doctype = e || "", E.template_variable_map = E.template_variable_map.filter((e) => e.fill_type === jM);
+			E.reference_doctype = e || "", E.template_variable_map = E.template_variable_map.filter((e) => e.fill_type === NM);
 		}
 		let Pe = Z(() => [
 			{
@@ -27941,15 +27951,15 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			},
 			{
 				label: __("Fixed text"),
-				value: MM
+				value: PM
 			},
 			...S.value.filter((e) => e.value)
 		]);
 		function Fe(e, t) {
-			t === MM ? (e.fill_type = jM, e.field = "") : (e.fill_type = AM, e.field = t, e.value = "");
+			t === PM ? (e.fill_type = NM, e.field = "") : (e.fill_type = MM, e.field = t, e.value = "");
 		}
 		function Ie(e) {
-			return e.fill_type === jM ? !!(e.value || "").trim() : !!e.field;
+			return e.fill_type === NM ? !!(e.value || "").trim() : !!e.field;
 		}
 		function Le() {
 			let e = C.value.trim();
@@ -27968,7 +27978,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			for (let t of Object.keys(E)) e[t] !== void 0 && e[t] !== null && (E[t] = e[t]);
 			E.template_variable_map = (e.template_variable_map || []).map(({ variable: e, fill_type: t, field: n, value: r }) => ({
 				variable: e,
-				fill_type: t || AM,
+				fill_type: t || MM,
 				field: n || "",
 				value: r || ""
 			})), E.products = (e.products || []).map(({ item_code: e }) => ({ item_code: e }));
@@ -27989,7 +27999,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			e || (v.value = !0);
 			try {
 				ze(await OE("frappe.client.get", {
-					doctype: OM,
+					doctype: AM,
 					name: t.docname
 				}));
 			} catch (e) {
@@ -28033,7 +28043,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 		}, { immediate: !0 });
 		let Ve = /* @__PURE__ */ F(!1);
 		function He(e) {
-			let t = (e.variable || "").trim(), n = e.fill_type === jM;
+			let t = (e.variable || "").trim(), n = e.fill_type === NM;
 			return t && n && !(e.value || "").trim() ? "value" : t && !n && !e.field ? "field" : !t && (n || e.field) ? "variable" : "";
 		}
 		function Ue() {
@@ -28054,13 +28064,17 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			total: 0
 		});
 		function Ge() {
-			We.open = !0, Ke(0);
+			We.open = !0, qe(0);
 		}
-		async function Ke(e) {
+		function Ke(e) {
+			let t = e.map((e) => `${BM} ${e} ${VM}`).join(", ");
+			return __("Not filled for this recipient, so it shows as written: {0}. Fill it under Template variables, or add a column with this name to the recipient list.", [t]);
+		}
+		async function qe(e) {
 			We.loading = !0, We.error = "";
 			try {
 				let t = await OE("msuite_campaigns.broadcast.api.v1.broadcast.preview_email", {
-					doc: JSON.stringify(Je()),
+					doc: JSON.stringify(Ye()),
 					individual_rows: JSON.stringify(E.recipient_source === "Individual" ? A.value : []),
 					sample: e
 				});
@@ -28071,7 +28085,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				We.loading = !1;
 			}
 		}
-		function qe() {
+		function Je() {
 			if (!E.title?.trim()) return __("Give the broadcast a title.");
 			if (E.recipient_source === "Recipient List" && !E.recipient_list) return __("Pick a recipient list.");
 			let e = ke();
@@ -28079,16 +28093,16 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			for (let t of e) for (let e of t.fields.filter((e) => e.required)) if (!D[t.channel][e.fieldname]) return __("{0}: fill in {1}.", [__(t.channel), __(e.label)]);
 			let t = Ue();
 			if (t) return Ve.value = !0, t;
-			if (E.schedule_mode === NM && b.value && !E.scheduled_time) return __("Pick when to send it, or choose Send now.");
-			if (E.schedule_mode === NM && b.value && we(E.scheduled_time)) return __("Pick a time in the future");
-			if (E.schedule_mode === PM) {
+			if (E.schedule_mode === FM && b.value && !E.scheduled_time) return __("Pick when to send it, or choose Send now.");
+			if (E.schedule_mode === FM && b.value && we(E.scheduled_time)) return __("Pick a time in the future");
+			if (E.schedule_mode === IM) {
 				let t = e.find((e) => Ae(e.channel) && we(D[e.channel].scheduled_time));
 				if (t) return __("{0}: pick a time in the future.", [__(t.channel)]);
 			}
 			return "";
 		}
-		function Je() {
-			let e = E.schedule_mode === NM, t = ke().map((t, n) => {
+		function Ye() {
+			let e = E.schedule_mode === FM, t = ke().map((t, n) => {
 				let { enabled: r, ...i } = D[t.channel];
 				return {
 					...i,
@@ -28099,7 +28113,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			});
 			return {
 				...w || {},
-				doctype: OM,
+				doctype: AM,
 				title: E.title,
 				campaign: E.campaign || null,
 				description: E.description,
@@ -28120,62 +28134,62 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				..._.value && { status: "Draft" }
 			};
 		}
-		function Ye() {
+		function Xe() {
 			if (!E.title?.trim()) return __("Give the broadcast a title.");
 			let e = Ue();
 			return e && (Ve.value = !0), e;
 		}
-		async function Xe(e = qe) {
+		async function Ze(e = Je) {
 			let t = e();
 			if (t) return iO.error(t), "";
-			let n = await OE(_.value ? "frappe.client.insert" : "frappe.client.save", { doc: Je() });
+			let n = await OE(_.value ? "frappe.client.insert" : "frappe.client.save", { doc: Ye() });
 			return ze(n), n.name;
 		}
-		function Ze(e) {
+		function Qe(e) {
 			_.value && h.replace({
 				name: "Broadcast",
 				params: { docname: e }
 			});
 		}
-		async function Qe() {
+		async function $e() {
 			y.value = "save";
 			try {
-				let e = await Xe(Ye);
+				let e = await Ze(Xe);
 				if (!e) return;
-				iO.success(__("Draft saved")), Ze(e);
+				iO.success(__("Draft saved")), Qe(e);
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not save the broadcast"));
 			} finally {
 				y.value = "";
 			}
 		}
-		async function $e() {
+		async function et() {
 			y.value = "launch";
 			try {
-				let e = await Xe();
+				let e = await Ze();
 				if (!e) return;
 				try {
-					await OE(kM, {
+					await OE(jM, {
 						name: e,
 						individual_rows: E.recipient_source === "Individual" ? JSON.stringify(A.value) : "[]"
 					});
 				} catch (t) {
-					iO.error(t.messages?.[0] || __("Saved, but could not launch the broadcast")), Ze(e);
+					iO.error(t.messages?.[0] || __("Saved, but could not launch the broadcast")), Qe(e);
 					return;
 				}
 				let t = await OE("frappe.client.get", {
-					doctype: OM,
+					doctype: AM,
 					name: e
 				});
-				ze(t), t.launch_error ? iO.error(t.launch_error) : (t.channels || []).some((e) => e.status === "Draft") ? iO.warning(__("No reachable recipients were found for one or more channels, so they stay in Draft.")) : iO.success(__("Broadcast launched to {0} recipients", [t.total_recipients || 0])), Ze(e);
+				ze(t), t.launch_error ? iO.error(t.launch_error) : (t.channels || []).some((e) => e.status === "Draft") ? iO.warning(__("No reachable recipients were found for one or more channels, so they stay in Draft.")) : iO.success(__("Broadcast launched to {0} recipients", [t.total_recipients || 0])), Qe(e);
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not save the broadcast"));
 			} finally {
 				y.value = "";
 			}
 		}
-		function et() {
-			let e = qe() || (E.recipient_source === "Individual" && !A.value.length ? __("Add at least one person to send to.") : "");
+		function tt() {
+			let e = Je() || (E.recipient_source === "Individual" && !A.value.length ? __("Add at least one person to send to.") : "");
 			if (e) {
 				iO.error(e);
 				return;
@@ -28192,20 +28206,20 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 					label: __("Launch"),
 					variant: "solid",
 					onClick: ({ close: e }) => {
-						e(), $e();
+						e(), et();
 					}
 				}]
 			});
 		}
 		return (e, t) => {
 			let i = Qi("Button");
-			return ye.value ? (U(), G(Ik, {
+			return ye.value ? (U(), G(Rk, {
 				key: 0,
 				broadcast: T.value,
 				onReload: t[0] ||= (e) => Be({ silent: !0 })
 			}, null, 8, ["broadcast"])) : (U(), W(H, { key: 1 }, [
 				q(du, null, {
-					"left-header": R(() => [K("div", jj, [q(I(BD), { items: De.value }, null, 8, ["items"]), _.value || ge.value ? (U(), G(I(iD), {
+					"left-header": R(() => [K("div", Mj, [q(I(BD), { items: De.value }, null, 8, ["items"]), _.value || ge.value ? (U(), G(I(iD), {
 						key: 0,
 						variant: "subtle",
 						label: e.__("Not saved")
@@ -28219,7 +28233,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						label: e.__("Save Draft"),
 						loading: y.value === "save",
 						disabled: !!y.value,
-						onClick: t[1] ||= (e) => Qe()
+						onClick: t[1] ||= (e) => $e()
 					}, null, 8, [
 						"label",
 						"loading",
@@ -28229,7 +28243,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						label: Ee.value,
 						loading: y.value === "launch",
 						disabled: !!y.value,
-						onClick: et
+						onClick: tt
 					}, null, 8, [
 						"label",
 						"loading",
@@ -28237,9 +28251,9 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 					])], 64)) : Y("", !0)]),
 					_: 1
 				}),
-				K("div", Mj, [v.value ? (U(), W("div", Nj, [q(I(Qv), { class: "size-5" })])) : (U(), W("div", Pj, [K("div", Fj, [
-					E.launch_error ? (U(), W("div", Ij, P(E.launch_error), 1)) : Y("", !0),
-					K("div", Lj, [K("label", Rj, [ps(P(e.__("Broadcast title")) + " ", 1), t[14] ||= K("span", { class: "text-ink-red-3" }, "*", -1)]), q(I(Py), {
+				K("div", Nj, [v.value ? (U(), W("div", Pj, [q(I(Qv), { class: "size-5" })])) : (U(), W("div", Fj, [K("div", Ij, [
+					E.launch_error ? (U(), W("div", Lj, P(E.launch_error), 1)) : Y("", !0),
+					K("div", Rj, [K("label", zj, [ps(P(e.__("Broadcast title")) + " ", 1), t[14] ||= K("span", { class: "text-ink-red-3" }, "*", -1)]), q(I(Py), {
 						modelValue: E.title,
 						"onUpdate:modelValue": t[2] ||= (e) => E.title = e,
 						size: "xl",
@@ -28251,13 +28265,13 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						"placeholder",
 						"disabled"
 					])]),
-					q(I(wj), {
+					q(I(Ej), {
 						step: 1,
 						title: e.__("Recipients")
 					}, {
-						aside: R(() => [K("span", zj, P(he.value), 1)]),
+						aside: R(() => [K("span", Bj, P(he.value), 1)]),
 						default: R(() => [
-							K("div", Bj, [q(I(hw), {
+							K("div", Vj, [q(I(hw), {
 								modelValue: E.recipient_source,
 								"onUpdate:modelValue": t[3] ||= (e) => E.recipient_source = e,
 								type: "select",
@@ -28268,7 +28282,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"modelValue",
 								"label",
 								"disabled"
-							]), E.recipient_source === "Recipient List" ? (U(), G(Cj, {
+							]), E.recipient_source === "Recipient List" ? (U(), G(Tj, {
 								key: 0,
 								modelValue: E.recipient_list,
 								"onUpdate:modelValue": t[4] ||= (e) => E.recipient_list = e,
@@ -28283,20 +28297,20 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"placeholder",
 								"disabled"
 							])) : Y("", !0)]),
-							E.recipient_source === "Recipient List" && ie.value.length ? (U(), W("div", Vj, [K("div", Hj, [K("div", Uj, [
+							E.recipient_source === "Recipient List" && ie.value.length ? (U(), W("div", Hj, [K("div", Uj, [K("div", Wj, [
 								K("span", null, P(e.__("Name")), 1),
 								K("span", null, P(e.__("Phone")), 1),
 								K("span", null, P(e.__("Email")), 1)
-							]), K("div", Wj, [(U(!0), W(H, null, ia(ie.value, (e, t) => (U(), W("div", {
+							]), K("div", Gj, [(U(!0), W(H, null, ia(ie.value, (e, t) => (U(), W("div", {
 								key: t,
 								class: "grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2fr)] items-center gap-3 border-t border-outline-gray-1 px-3 py-2 text-base text-ink-gray-8"
 							}, [
-								K("span", Gj, P(e.name || "—"), 1),
-								K("span", Kj, P(e.phone || "—"), 1),
-								K("span", qj, P(e.email || "—"), 1)
-							]))), 128))])]), j.value > ie.value.length ? (U(), W("p", Jj, P(e.__("Showing the first {0} of {1}.", [ie.value.length, j.value])), 1)) : Y("", !0)])) : Y("", !0),
-							E.recipient_source === "Individual" ? (U(), W("div", Yj, [
-								be.value ? (U(), W("div", Xj, [
+								K("span", Kj, P(e.name || "—"), 1),
+								K("span", qj, P(e.phone || "—"), 1),
+								K("span", Jj, P(e.email || "—"), 1)
+							]))), 128))])]), j.value > ie.value.length ? (U(), W("p", Yj, P(e.__("Showing the first {0} of {1}.", [ie.value.length, j.value])), 1)) : Y("", !0)])) : Y("", !0),
+							E.recipient_source === "Individual" ? (U(), W("div", Xj, [
+								be.value ? (U(), W("div", Zj, [
 									q(I(hw), {
 										modelValue: te.name,
 										"onUpdate:modelValue": t[5] ||= (e) => te.name = e,
@@ -28322,21 +28336,21 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 										onClick: re
 									}, null, 8, ["label"])
 								])) : Y("", !0),
-								A.value.length ? (U(), W("div", Zj, [(U(!0), W(H, null, ia(A.value, (e, t) => (U(), W("div", {
+								A.value.length ? (U(), W("div", Qj, [(U(!0), W(H, null, ia(A.value, (e, t) => (U(), W("div", {
 									key: e.address,
 									class: "flex items-center gap-3 px-3 py-2 text-base"
-								}, [K("span", Qj, [ps(P(e.recipient_name || e.address) + " ", 1), e.recipient_name ? (U(), W("span", $j, " · " + P(e.address), 1)) : Y("", !0)]), be.value ? (U(), G(i, {
+								}, [K("span", $j, [ps(P(e.recipient_name || e.address) + " ", 1), e.recipient_name ? (U(), W("span", eM, " · " + P(e.address), 1)) : Y("", !0)]), be.value ? (U(), G(i, {
 									key: 0,
 									variant: "ghost",
 									icon: "x",
 									onClick: (e) => A.value.splice(t, 1)
 								}, null, 8, ["onClick"])) : Y("", !0)]))), 128))])) : Y("", !0),
-								K("p", eM, P(e.__("They are sent with the launch and are not saved with the draft.")), 1)
+								K("p", tM, P(e.__("They are sent with the launch and are not saved with the draft.")), 1)
 							])) : Y("", !0)
 						]),
 						_: 1
 					}, 8, ["title"]),
-					q(I(wj), {
+					q(I(Ej), {
 						step: 2,
 						title: e.__("Channels")
 					}, {
@@ -28350,12 +28364,12 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 							}, 8, ["label"])]),
 							_: 1
 						}, 8, ["options"])) : Y("", !0)]),
-						default: R(() => [ee.value && !O.value.length ? (U(), W("p", tM, P(e.__("No broadcast channel is included in your plan.")), 1)) : ke().length ? Y("", !0) : (U(), W("p", nM, P(e.__("Add a channel to choose what people get.")), 1)), (U(!0), W(H, null, ia(ke(), (r, a) => (U(), W("div", {
+						default: R(() => [ee.value && !O.value.length ? (U(), W("p", nM, P(e.__("No broadcast channel is included in your plan.")), 1)) : ke().length ? Y("", !0) : (U(), W("p", rM, P(e.__("Add a channel to choose what people get.")), 1)), (U(!0), W(H, null, ia(ke(), (r, a) => (U(), W("div", {
 							key: r.channel,
 							class: "rounded-lg border border-outline-gray-2"
-						}, [K("div", rM, [
-							K("span", iM, [(U(), G(ea(r.icon), { class: "size-4 text-ink-gray-8" }))]),
-							K("span", aM, P(e.__(r.channel)), 1),
+						}, [K("div", iM, [
+							K("span", aM, [(U(), G(ea(r.icon), { class: "size-4 text-ink-gray-8" }))]),
+							K("span", oM, P(e.__(r.channel)), 1),
 							r.channel === "Email" ? (U(), G(i, {
 								key: 0,
 								label: e.__("Preview"),
@@ -28363,7 +28377,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								tooltip: D.Email.email_template ? "" : e.__("Pick a template first"),
 								onClick: Ge
 							}, {
-								prefix: R(() => [q(I(Rk), { class: "size-4" })]),
+								prefix: R(() => [q(I(Bk), { class: "size-4" })]),
 								_: 1
 							}, 8, [
 								"label",
@@ -28376,10 +28390,10 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"aria-label": e.__("Remove {0}", [e.__(r.channel)]),
 								onClick: (e) => D[r.channel].enabled = !1
 							}, {
-								default: R(() => [q(I(kj), { class: "size-4" })]),
+								default: R(() => [q(I(Aj), { class: "size-4" })]),
 								_: 1
 							}, 8, ["aria-label", "onClick"])) : Y("", !0)
-						]), K("div", oM, [
+						]), K("div", sM, [
 							q(I(m), {
 								fields: r.fields,
 								row: D[r.channel],
@@ -28398,8 +28412,8 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"row",
 								"disabled"
 							]),
-							a === 0 ? (U(), W("div", sM, [
-								q(Cj, {
+							a === 0 ? (U(), W("div", cM, [
+								q(Tj, {
 									modelValue: E.reference_doctype,
 									doctype: "DocType",
 									filters: { name: ["in", n] },
@@ -28435,7 +28449,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 										"error"
 									]),
 									q(I(hw), {
-										modelValue: t.fill_type === jM ? MM : t.field,
+										modelValue: t.fill_type === NM ? PM : t.field,
 										class: "flex-1",
 										type: "select",
 										label: n === 0 ? e.__("Fill with") : "",
@@ -28451,7 +28465,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 										"error",
 										"onUpdate:modelValue"
 									]),
-									t.fill_type === jM ? (U(), G(I(hw), {
+									t.fill_type === NM ? (U(), G(I(hw), {
 										key: 0,
 										modelValue: t.value,
 										"onUpdate:modelValue": (e) => t.value = e,
@@ -28489,7 +28503,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									label: e.__("Add variable"),
 									onClick: t[7] ||= (e) => E.template_variable_map.push({
 										variable: "",
-										fill_type: AM,
+										fill_type: MM,
 										field: "",
 										value: ""
 									})
@@ -28498,21 +28512,21 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									_: 1
 								}, 8, ["label"])) : Y("", !0)
 							])) : Y("", !0),
-							K("div", cM, [r.more ? (U(), G(i, {
+							K("div", lM, [r.more ? (U(), G(i, {
 								key: 0,
 								label: e.__("More options"),
 								onClick: (e) => de(r.channel, "more")
 							}, {
-								prefix: R(() => [q(I(Tj), { class: M(["size-4 transition-transform", ue(r.channel, "more") && "rotate-90"]) }, null, 8, ["class"])]),
+								prefix: R(() => [q(I(Dj), { class: M(["size-4 transition-transform", ue(r.channel, "more") && "rotate-90"]) }, null, 8, ["class"])]),
 								_: 2
 							}, 1032, ["label", "onClick"])) : Y("", !0), q(i, {
 								label: e.__("Delivery settings"),
 								onClick: (e) => de(r.channel, "delivery")
 							}, {
-								prefix: R(() => [q(I(Tj), { class: M(["size-4 transition-transform", ue(r.channel, "delivery") && "rotate-90"]) }, null, 8, ["class"])]),
+								prefix: R(() => [q(I(Dj), { class: M(["size-4 transition-transform", ue(r.channel, "delivery") && "rotate-90"]) }, null, 8, ["class"])]),
 								_: 2
 							}, 1032, ["label", "onClick"])]),
-							r.more && ue(r.channel, "more") ? (U(), W("div", lM, [q(I(m), {
+							r.more && ue(r.channel, "more") ? (U(), W("div", uM, [q(I(m), {
 								fields: r.more,
 								row: D[r.channel],
 								disabled: !Ae(r.channel)
@@ -28520,9 +28534,9 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"fields",
 								"row",
 								"disabled"
-							]), r.channel === "WhatsApp" ? (U(), W("div", uM, [
-								K("span", dM, P(e.__("Products · optional")), 1),
-								K("div", fM, [(U(!0), W(H, null, ia(E.products, (t, n) => (U(), W("span", {
+							]), r.channel === "WhatsApp" ? (U(), W("div", dM, [
+								K("span", fM, P(e.__("Products · optional")), 1),
+								K("div", pM, [(U(!0), W(H, null, ia(E.products, (t, n) => (U(), W("span", {
 									key: n,
 									class: "flex items-center gap-1 rounded-full bg-surface-gray-3 py-1 pl-3 pr-1 text-sm text-ink-gray-8"
 								}, [ps(P(t.item_code) + " ", 1), be.value ? (U(), G(i, {
@@ -28535,7 +28549,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									default: R(() => [q(I(PO), { class: "size-3" })]),
 									_: 1
 								}, 8, ["aria-label", "onClick"])) : Y("", !0)]))), 128))]),
-								be.value ? (U(), W("div", pM, [q(I(hw), {
+								be.value ? (U(), W("div", mM, [q(I(hw), {
 									modelValue: C.value,
 									"onUpdate:modelValue": t[8] ||= (e) => C.value = e,
 									class: "flex-1",
@@ -28550,7 +28564,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									onClick: Le
 								}, null, 8, ["label"])])) : Y("", !0)
 							])) : Y("", !0)])) : Y("", !0),
-							ue(r.channel, "delivery") ? (U(), W("div", mM, [q(I(m), {
+							ue(r.channel, "delivery") ? (U(), W("div", hM, [q(I(m), {
 								fields: d,
 								row: D[r.channel],
 								disabled: !Ae(r.channel)
@@ -28558,19 +28572,19 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						])]))), 128))]),
 						_: 1
 					}, 8, ["title"]),
-					q(I(wj), {
+					q(I(Ej), {
 						step: 3,
 						title: e.__("Schedule")
 					}, {
 						default: R(() => [
-							E.schedule_mode === NM ? (U(), W("div", hM, [(U(), W(H, null, ia(l, (t) => K("button", {
+							E.schedule_mode === FM ? (U(), W("div", gM, [(U(), W(H, null, ia(l, (t) => K("button", {
 								key: t.later,
 								type: "button",
 								class: M(["flex items-start gap-3 rounded-lg border px-4 py-3 text-left", b.value === t.later ? "border-outline-gray-5 bg-surface-gray-1" : "border-outline-gray-2 hover:bg-surface-gray-1"]),
 								disabled: !be.value,
 								onClick: (e) => Me(t.later)
-							}, [K("span", { class: M(["mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", b.value === t.later ? "border-outline-gray-5" : "border-outline-gray-4"]) }, [b.value === t.later ? (U(), W("span", _M)) : Y("", !0)], 2), K("span", null, [K("span", vM, P(e.__(t.label)), 1), K("span", yM, P(e.__(t.hint)), 1)])], 10, gM)), 64))])) : Y("", !0),
-							E.schedule_mode === NM && b.value ? (U(), G(I(mw), {
+							}, [K("span", { class: M(["mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", b.value === t.later ? "border-outline-gray-5" : "border-outline-gray-4"]) }, [b.value === t.later ? (U(), W("span", vM)) : Y("", !0)], 2), K("span", null, [K("span", yM, P(e.__(t.label)), 1), K("span", bM, P(e.__(t.hint)), 1)])], 10, _M)), 64))])) : Y("", !0),
+							E.schedule_mode === FM && b.value ? (U(), G(I(mw), {
 								key: 1,
 								modelValue: E.scheduled_time,
 								"onUpdate:modelValue": t[9] ||= (e) => E.scheduled_time = e,
@@ -28585,9 +28599,9 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"min",
 								"error"
 							])) : Y("", !0),
-							E.schedule_mode === PM ? (U(), W("p", bM, P(e.__("Each channel above has its own send time. Leave one empty to send it right away.")), 1)) : Y("", !0),
+							E.schedule_mode === IM ? (U(), W("p", xM, P(e.__("Each channel above has its own send time. Leave one empty to send it right away.")), 1)) : Y("", !0),
 							q(I(kb), {
-								modelValue: E.schedule_mode === PM,
+								modelValue: E.schedule_mode === IM,
 								label: e.__("Set a different time for each channel"),
 								disabled: !be.value,
 								"onUpdate:modelValue": fe
@@ -28599,7 +28613,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						]),
 						_: 1
 					}, 8, ["title"]),
-					E.legacy_doctype || E.legacy_name ? (U(), W("div", xM, P(e.__("Migrated from {0} {1}", [E.legacy_doctype, E.legacy_name])), 1)) : Y("", !0)
+					E.legacy_doctype || E.legacy_name ? (U(), W("div", SM, P(e.__("Migrated from {0} {1}", [E.legacy_doctype, E.legacy_name])), 1)) : Y("", !0)
 				])]))]),
 				q(I(QD), {
 					open: pe.open,
@@ -28607,13 +28621,13 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 					title: e.__("New campaign"),
 					size: "2xl"
 				}, {
-					default: R(() => [K("div", SM, [(U(), W(H, null, ia(c, (t) => K("div", {
+					default: R(() => [K("div", CM, [(U(), W(H, null, ia(c, (t) => K("div", {
 						key: t.title,
 						class: "flex flex-col gap-3"
-					}, [t.title ? (U(), W("div", CM, [K("div", wM, P(e.__(t.title)), 1), t.hint ? (U(), W("div", TM, P(e.__(t.hint)), 1)) : Y("", !0)])) : Y("", !0), q(I(m), {
+					}, [t.title ? (U(), W("div", wM, [K("div", TM, P(e.__(t.title)), 1), t.hint ? (U(), W("div", EM, P(e.__(t.hint)), 1)) : Y("", !0)])) : Y("", !0), q(I(m), {
 						fields: t.fields,
 						row: pe.values
-					}, null, 8, ["fields", "row"])])), 64)), pe.error ? (U(), W("p", EM, P(pe.error), 1)) : Y("", !0)])]),
+					}, null, 8, ["fields", "row"])])), 64)), pe.error ? (U(), W("p", DM, P(pe.error), 1)) : Y("", !0)])]),
 					actions: R(() => [q(i, {
 						class: "w-full",
 						variant: "solid",
@@ -28630,24 +28644,25 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 					email: We.email,
 					loading: We.loading,
 					error: We.error,
-					note: We.email && !We.total ? e.__("No recipient picked yet, so variables from a recipient are empty.") : ""
+					note: We.email && !We.total ? E.recipient_source === "Individual" ? e.__("Add people under Recipients to preview the email as one of them would get it.") : e.__("Pick a recipient list under Recipients to preview the email as one of them would get it.") : ""
 				}, {
-					"header-extra": R(() => [We.total > 1 ? (U(), W("div", DM, [
+					before: R(() => [We.email?.unfilled?.length ? (U(), W("div", OM, P(Ke(We.email.unfilled)), 1)) : Y("", !0)]),
+					"header-extra": R(() => [We.total > 1 ? (U(), W("div", kM, [
 						K("span", null, P(e.__("Recipient {0} of {1}", [We.sample + 1, We.total])), 1),
 						q(i, {
 							variant: "ghost",
 							"aria-label": e.__("Previous recipient"),
-							onClick: t[11] ||= (e) => Ke(We.sample - 1 + We.total)
+							onClick: t[11] ||= (e) => qe(We.sample - 1 + We.total)
 						}, {
-							default: R(() => [q(I(Lk), { class: "size-4" })]),
+							default: R(() => [q(I(zk), { class: "size-4" })]),
 							_: 1
 						}, 8, ["aria-label"]),
 						q(i, {
 							variant: "ghost",
 							"aria-label": e.__("Next recipient"),
-							onClick: t[12] ||= (e) => Ke(We.sample + 1)
+							onClick: t[12] ||= (e) => qe(We.sample + 1)
 						}, {
-							default: R(() => [q(I(Tj), { class: "size-4" })]),
+							default: R(() => [q(I(Dj), { class: "size-4" })]),
 							_: 1
 						}, 8, ["aria-label"])
 					])) : Y("", !0)]),
@@ -28663,7 +28678,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			], 64));
 		};
 	}
-}, zM = {
+}, UM = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -28680,7 +28695,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			innerHTML: "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /><path d=\"M3 5V19A9 3 0 0 0 21 19V5\" /><path d=\"M3 12A9 3 0 0 0 21 12\" />"
 		});
 	}
-}, BM = {
+}, WM = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -28697,7 +28712,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			innerHTML: "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /><path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /><path d=\"M8 13h2\" /><path d=\"M14 13h2\" /><path d=\"M8 17h2\" /><path d=\"M14 17h2\" />"
 		});
 	}
-}, VM = {
+}, GM = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -28714,7 +28729,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			innerHTML: "<path d=\"M12 3v12\" /><path d=\"m17 8-5-5-5 5\" /><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />"
 		});
 	}
-}, HM = {
+}, KM = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -28731,7 +28746,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			innerHTML: "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><circle cx=\"9\" cy=\"7\" r=\"4\" /><line x1=\"19\" x2=\"19\" y1=\"8\" y2=\"14\" /><line x1=\"22\" x2=\"16\" y1=\"11\" y2=\"11\" />"
 		});
 	}
-}, UM = {
+}, qM = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {
@@ -28748,34 +28763,34 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			innerHTML: "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /><circle cx=\"9\" cy=\"7\" r=\"4\" />"
 		});
 	}
-}, WM = { class: "flex items-center gap-2" }, GM = { class: "flex-1 overflow-y-auto" }, KM = {
+}, JM = { class: "flex items-center gap-2" }, YM = { class: "flex-1 overflow-y-auto" }, XM = {
 	key: 0,
 	class: "flex justify-center py-16 text-ink-gray-5"
-}, qM = {
+}, ZM = {
 	key: 1,
 	class: "flex flex-col gap-4 px-6 py-5"
-}, JM = { class: "flex flex-col gap-4" }, YM = { class: "flex flex-col gap-1.5" }, XM = { class: "text-sm text-ink-gray-6" }, ZM = { class: "flex gap-1 rounded-lg bg-surface-gray-2 p-1" }, QM = ["onClick"], $M = { class: "grid grid-cols-1 gap-4 md:grid-cols-2" }, eN = {
+}, QM = { class: "flex flex-col gap-4" }, $M = { class: "flex flex-col gap-1.5" }, eN = { class: "text-sm text-ink-gray-6" }, tN = { class: "flex gap-1 rounded-lg bg-surface-gray-2 p-1" }, nN = ["onClick"], rN = { class: "grid grid-cols-1 gap-4 md:grid-cols-2" }, iN = {
 	key: 0,
 	class: "flex flex-col gap-2"
-}, tN = { class: "text-base font-medium text-ink-gray-8" }, nN = { class: "grid grid-cols-1 gap-4 md:grid-cols-3" }, rN = {
+}, aN = { class: "text-base font-medium text-ink-gray-8" }, oN = { class: "grid grid-cols-1 gap-4 md:grid-cols-3" }, sN = {
 	key: 0,
 	class: "rounded-lg bg-surface-amber-1 px-3 py-2 text-sm text-ink-amber-3"
-}, iN = { class: "flex flex-col gap-2 border-t border-outline-gray-2 pt-4" }, aN = { class: "text-base font-medium text-ink-gray-8" }, oN = { key: 0 }, sN = { class: "flex items-center gap-3" }, cN = {
+}, cN = { class: "flex flex-col gap-2 border-t border-outline-gray-2 pt-4" }, lN = { class: "text-base font-medium text-ink-gray-8" }, uN = { key: 0 }, dN = { class: "flex items-center gap-3" }, fN = {
 	key: 0,
 	class: "text-base text-ink-gray-6"
-}, lN = { class: "flex flex-col gap-2" }, uN = { class: "text-base font-medium text-ink-gray-8" }, dN = { class: "font-normal text-ink-gray-5" }, fN = {
+}, pN = { class: "flex flex-col gap-2" }, mN = { class: "text-base font-medium text-ink-gray-8" }, hN = { class: "font-normal text-ink-gray-5" }, gN = {
 	key: 0,
 	class: "flex flex-wrap gap-2"
-}, pN = { class: "flex items-center justify-between gap-3 rounded-lg border border-outline-gray-2 bg-surface-gray-1 px-4 py-3" }, mN = { class: "text-base text-ink-gray-7" }, hN = { class: "font-semibold text-ink-gray-9" }, gN = ["onClick"], _N = { key: 0 }, vN = { key: 1 }, yN = { key: 2 }, bN = { class: "text-sm text-ink-gray-5" }, xN = { class: "text-base font-medium text-ink-gray-8" }, SN = { class: "grid grid-cols-1 gap-4 md:grid-cols-3" }, CN = { class: "flex items-center justify-between gap-3 rounded-lg border border-outline-gray-2 bg-surface-gray-1 px-4 py-3" }, wN = { class: "text-base text-ink-gray-7" }, TN = { class: "font-semibold text-ink-gray-9" }, EN = {
+}, _N = { class: "flex items-center justify-between gap-3 rounded-lg border border-outline-gray-2 bg-surface-gray-1 px-4 py-3" }, vN = { class: "text-base text-ink-gray-7" }, yN = { class: "font-semibold text-ink-gray-9" }, bN = ["onClick"], xN = { key: 0 }, SN = { key: 1 }, CN = { key: 2 }, wN = { class: "text-sm text-ink-gray-5" }, TN = { class: "text-base font-medium text-ink-gray-8" }, EN = { class: "grid grid-cols-1 gap-4 md:grid-cols-3" }, DN = { class: "flex items-center justify-between gap-3 rounded-lg border border-outline-gray-2 bg-surface-gray-1 px-4 py-3" }, ON = { class: "text-base text-ink-gray-7" }, kN = { class: "font-semibold text-ink-gray-9" }, AN = {
 	key: 2,
 	class: "grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-}, DN = { class: "ml-1 text-base font-normal text-ink-gray-5" }, ON = { class: "grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" }, kN = { class: "ml-1 font-normal text-ink-gray-5" }, AN = {
+}, jN = { class: "ml-1 text-base font-normal text-ink-gray-5" }, MN = { class: "grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" }, NN = { class: "ml-1 font-normal text-ink-gray-5" }, PN = {
 	key: 0,
 	class: "flex flex-col items-center gap-3 px-5 py-10"
-}, jN = { class: "flex size-11 items-center justify-center rounded-full bg-surface-gray-3" }, MN = { class: "text-base font-medium text-ink-gray-9" }, NN = { class: "grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,2fr)_auto] gap-3 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6" }, PN = { class: "truncate" }, FN = { class: "flex min-w-0 items-center gap-2" }, IN = { class: "truncate" }, LN = ["title"], RN = { class: "flex min-w-0 items-center gap-2" }, zN = { class: "truncate" }, BN = {
+}, FN = { class: "flex size-11 items-center justify-center rounded-full bg-surface-gray-3" }, IN = { class: "text-base font-medium text-ink-gray-9" }, LN = { class: "grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,2fr)_auto] gap-3 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6" }, RN = { class: "truncate" }, zN = { class: "flex min-w-0 items-center gap-2" }, BN = { class: "truncate" }, VN = ["title"], HN = { class: "flex min-w-0 items-center gap-2" }, UN = { class: "truncate" }, WN = {
 	key: 0,
 	class: "px-5 py-4 text-base text-ink-gray-5"
-}, VN = "Recipient List", HN = "msuite_campaigns.audience.api.v1.recipient_list", UN = "DocType Import", WN = "CSV Upload", GN = "Manual", KN = 50, qN = [{
+}, GN = "Recipient List", KN = "msuite_campaigns.audience.api.v1.recipient_list", qN = "DocType Import", JN = "CSV Upload", YN = "Manual", XN = 50, ZN = [{
 	label: "Recipients",
 	icon: "users",
 	doctype: "Recipient List",
@@ -28792,19 +28807,19 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 		setup(e) {
 			let t = e, n = [
 				{
-					source: UN,
+					source: qN,
 					label: "From records",
-					icon: zM
+					icon: UM
 				},
 				{
-					source: WN,
+					source: JN,
 					label: "Upload a file",
-					icon: BM
+					icon: WM
 				},
 				{
-					source: GN,
+					source: YN,
 					label: "Add by hand",
-					icon: HM
+					icon: KM
 				}
 			], r = [
 				{
@@ -28886,8 +28901,8 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				};
 			}
 			let s = Gv(), c = Z(() => t.docname === "new"), l = /* @__PURE__ */ F(!0), u = /* @__PURE__ */ F(""), d = /* @__PURE__ */ F(!1);
-			Aj(() => d.value);
-			let f = /* @__PURE__ */ F(""), p = /* @__PURE__ */ F(KN), m = /* @__PURE__ */ F([]), h = /* @__PURE__ */ F([]), g = /* @__PURE__ */ F(null), _ = /* @__PURE__ */ F(null), v = /* @__PURE__ */ qt({
+			jj(() => d.value);
+			let f = /* @__PURE__ */ F(""), p = /* @__PURE__ */ F(XN), m = /* @__PURE__ */ F([]), h = /* @__PURE__ */ F([]), g = /* @__PURE__ */ F(null), _ = /* @__PURE__ */ F(null), v = /* @__PURE__ */ qt({
 				name_column: "",
 				phone_column: "",
 				email_column: ""
@@ -28904,7 +28919,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			let C = /* @__PURE__ */ F([]), w = /* @__PURE__ */ F([]), T = null, E = 0, D = /* @__PURE__ */ qt({
 				list_name: "",
 				description: "",
-				source: UN,
+				source: qN,
 				default_region: "",
 				total_contacts: 0,
 				valid_phone_count: 0,
@@ -28939,7 +28954,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				D.doctype_to_import,
 				JSON.stringify(C.value)
 			], () => {
-				clearTimeout(re), ne.value = null, !(D.source !== UN || !D.doctype_to_import) && (re = setTimeout(ie, 400));
+				clearTimeout(re), ne.value = null, !(D.source !== qN || !D.doctype_to_import) && (re = setTimeout(ie, 400));
 			}, { immediate: !0 });
 			async function ie() {
 				let e = D.doctype_to_import, t = JSON.stringify(C.value);
@@ -28970,7 +28985,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 					"description",
 					"default_region"
 				].some((t) => (D[t] || "") !== (e[t] || "")) && (d.value = !0);
-			}), z(f, () => p.value = KN);
+			}), z(f, () => p.value = XN);
 			function j(e) {
 				return m.value.find((t) => t.value === e)?.label || e;
 			}
@@ -29034,7 +29049,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			function le(e) {
 				T = e;
 				for (let t of Object.keys(D)) e[t] !== void 0 && e[t] !== null && (D[t] = e[t]);
-				D.contacts = (e.contacts || []).map(ae), (!D.source || D.source === "Segment") && (D.source = GN), C.value = se(e.import_filters).map((e) => e.operator === "is" ? {
+				D.contacts = (e.contacts || []).map(ae), (!D.source || D.source === "Segment") && (D.source = YN), C.value = se(e.import_filters).map((e) => e.operator === "is" ? {
 					...e,
 					operator: e.value === "set" ? "is set" : "is not set",
 					value: ""
@@ -29043,7 +29058,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			async function ue() {
 				if (!c.value) try {
 					le(await OE("frappe.client.get", {
-						doctype: VN,
+						doctype: GN,
 						name: t.docname
 					}));
 				} catch (e) {
@@ -29119,7 +29134,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				let t = e.map((e) => e.fieldname), n = e.filter((e) => fe.includes(e.fieldtype));
 				for (let [e, r] of Object.entries(de)) D[e] && (D[e] === "name" || t.includes(D[e])) || (D[e] = n.find(r.test)?.fieldname || r.names.find((e) => t.includes(e)) || n.find((e) => r.words.some((t) => e.fieldname.includes(t)))?.fieldname || "");
 			}
-			let me = Z(() => D.source === UN && h.value.length > 0 && !D.phone_field && !D.email_field);
+			let me = Z(() => D.source === qN && h.value.length > 0 && !D.phone_field && !D.email_field);
 			function he(e) {
 				return h.value.find((t) => t.fieldname === e);
 			}
@@ -29162,7 +29177,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				return {
 					...T || {},
 					...D,
-					doctype: VN,
+					doctype: GN,
 					import_filters: JSON.stringify(ce()),
 					data_fields: JSON.stringify(w.value),
 					contacts: D.contacts.map(({ _key: e, ...t }) => t)
@@ -29178,7 +29193,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 				if (!D.phone_field && !D.email_field) return iO.error(__("Pick a phone field or an email field."));
 				u.value = "import";
 				try {
-					Se(await OE(`${HN}.preview_doctype_import`, { doc: JSON.stringify(xe()) }));
+					Se(await OE(`${KN}.preview_doctype_import`, { doc: JSON.stringify(xe()) }));
 				} catch (e) {
 					iO.error(e.messages?.[0] || __("Could not import contacts"));
 				} finally {
@@ -29188,7 +29203,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			async function we(e) {
 				g.value = e, _.value = null;
 				try {
-					let t = await OE(`${HN}.preview_file`, { file_url: e.file_url });
+					let t = await OE(`${KN}.preview_file`, { file_url: e.file_url });
 					_.value = t, v.name_column = t.name_column, v.phone_column = t.phone_column, v.email_column = t.email_column;
 				} catch (e) {
 					iO.error(e.messages?.[0] || __("Could not read the file"));
@@ -29197,13 +29212,12 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			async function Te() {
 				if (!v.phone_column && !v.email_column) return iO.error(__("Pick a phone column or an email column."));
 				u.value = "import";
-				let e = Object.values(v).filter(Boolean);
 				try {
-					Se(await OE(`${HN}.preview_file_import`, {
+					Se(await OE(`${KN}.preview_file_import`, {
 						doc: JSON.stringify(xe()),
 						file_url: g.value.file_url,
 						...v,
-						data_columns: JSON.stringify((_.value.columns || []).filter((t) => !e.includes(t)))
+						data_columns: JSON.stringify(_.value.columns || [])
 					}));
 				} catch (e) {
 					iO.error(e.messages?.[0] || __("Could not import contacts"));
@@ -29239,7 +29253,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			function Oe() {
 				return {
 					...T || {},
-					doctype: VN,
+					doctype: GN,
 					list_name: D.list_name,
 					description: D.description,
 					source: D.source,
@@ -29276,14 +29290,14 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			async function Ae() {
 				u.value = "validate";
 				try {
-					let e = await OE(`${HN}.validate_recipient_list`, {
+					let e = await OE(`${KN}.validate_recipient_list`, {
 						recipient_list: t.docname,
 						force: 1
 					});
 					if (e.queued) iO.info(__("Checking {0} contacts in the background.", [e.total]));
 					else {
 						le(await OE("frappe.client.get", {
-							doctype: VN,
+							doctype: GN,
 							name: t.docname
 						}));
 						let n = e.summary?.email || {}, r = Object.values(n).reduce((e, t) => e + t, 0);
@@ -29298,7 +29312,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 			return (e, t) => {
 				let r = Qi("Button");
 				return U(), W(H, null, [q(du, null, {
-					"left-header": R(() => [K("div", WM, [q(I(BD), { items: ee.value }, null, 8, ["items"]), c.value || d.value ? (U(), G(I(iD), {
+					"left-header": R(() => [K("div", JM, [q(I(BD), { items: ee.value }, null, 8, ["items"]), c.value || d.value ? (U(), G(I(iD), {
 						key: 0,
 						variant: "subtle",
 						label: e.__("Not saved")
@@ -29327,24 +29341,24 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						"disabled"
 					])]),
 					_: 1
-				}), K("div", GM, [l.value ? (U(), W("div", KM, [q(I(Qv), { class: "size-5" })])) : (U(), W("div", qM, [K("div", JM, [
-					K("div", YM, [K("label", XM, [ps(P(e.__("List name")) + " ", 1), t[16] ||= K("span", { class: "text-ink-red-3" }, "*", -1)]), q(I(Py), {
+				}), K("div", YM, [l.value ? (U(), W("div", XM, [q(I(Qv), { class: "size-5" })])) : (U(), W("div", ZM, [K("div", QM, [
+					K("div", $M, [K("label", eN, [ps(P(e.__("List name")) + " ", 1), t[16] ||= K("span", { class: "text-ink-red-3" }, "*", -1)]), q(I(Py), {
 						modelValue: D.list_name,
 						"onUpdate:modelValue": t[0] ||= (e) => D.list_name = e,
 						size: "xl",
 						placeholder: e.__("e.g. Diwali leads")
 					}, null, 8, ["modelValue", "placeholder"])]),
-					q(I(wj), {
+					q(I(Ej), {
 						step: 1,
 						title: e.__("Add contacts")
 					}, {
-						default: R(() => [K("div", ZM, [(U(), W(H, null, ia(n, (t) => K("button", {
+						default: R(() => [K("div", tN, [(U(), W(H, null, ia(n, (t) => K("button", {
 							key: t.source,
 							type: "button",
 							class: M(["flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-base", D.source === t.source ? "bg-surface-gray-5 font-medium text-ink-gray-9 shadow-sm" : "text-ink-gray-6 hover:bg-surface-gray-3 hover:text-ink-gray-8"]),
 							onClick: (e) => D.source = t.source
-						}, [(U(), G(ea(t.icon), { class: "size-4" })), ps(" " + P(e.__(t.label)), 1)], 10, QM)), 64))]), D.source === UN ? (U(), W(H, { key: 0 }, [
-							K("div", $M, [q(Cj, {
+						}, [(U(), G(ea(t.icon), { class: "size-4" })), ps(" " + P(e.__(t.label)), 1)], 10, nN)), 64))]), D.source === qN ? (U(), W(H, { key: 0 }, [
+							K("div", rN, [q(Tj, {
 								modelValue: D.doctype_to_import,
 								doctype: "DocType",
 								label: e.__("Records"),
@@ -29355,9 +29369,9 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"label",
 								"placeholder"
 							])]),
-							D.doctype_to_import ? (U(), W("div", eN, [
-								K("div", tN, P(e.__("Which field holds…")), 1),
-								K("div", nN, [
+							D.doctype_to_import ? (U(), W("div", iN, [
+								K("div", aN, P(e.__("Which field holds…")), 1),
+								K("div", oN, [
 									q(I(hw), {
 										modelValue: D.name_field,
 										"onUpdate:modelValue": t[1] ||= (e) => D.name_field = e,
@@ -29392,11 +29406,11 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 										"options"
 									])
 								]),
-								me.value ? (U(), W("div", rN, P(e.__("No phone or email field was found on {0}. Pick one above, or choose records that have one, like CRM Lead or Contact.", [e.__(D.doctype_to_import)])), 1)) : Y("", !0)
+								me.value ? (U(), W("div", sN, P(e.__("No phone or email field was found on {0}. Pick one above, or choose records that have one, like CRM Lead or Contact.", [e.__(D.doctype_to_import)])), 1)) : Y("", !0)
 							])) : Y("", !0),
 							D.doctype_to_import ? (U(), W(H, { key: 1 }, [
-								K("div", iN, [
-									K("div", aN, P(e.__("Only records where")), 1),
+								K("div", cN, [
+									K("div", lN, P(e.__("Only records where")), 1),
 									(U(!0), W(H, null, ia(C.value, (t, n) => (U(), W("div", {
 										key: n,
 										class: "grid grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto] items-center gap-2"
@@ -29421,7 +29435,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 											"onUpdate:modelValue",
 											"options"
 										]),
-										["is set", "is not set"].includes(t.operator) ? (U(), W("div", oN)) : ve(t.field) ? (U(), G(I(hw), {
+										["is set", "is not set"].includes(t.operator) ? (U(), W("div", uN)) : ve(t.field) ? (U(), G(I(hw), {
 											key: 1,
 											modelValue: t.value,
 											"onUpdate:modelValue": (e) => t.value = e,
@@ -29431,7 +29445,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 											"modelValue",
 											"onUpdate:modelValue",
 											"options"
-										])) : he(t.field)?.fieldtype === "Link" ? (U(), G(Cj, {
+										])) : he(t.field)?.fieldtype === "Link" ? (U(), G(Tj, {
 											key: 2,
 											modelValue: t.value,
 											"onUpdate:modelValue": (e) => t.value = e,
@@ -29466,7 +29480,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 											_: 1
 										}, 8, ["aria-label", "onClick"])
 									]))), 128)),
-									K("div", sN, [K("button", {
+									K("div", dN, [K("button", {
 										type: "button",
 										class: "flex items-center gap-1.5 rounded-lg border border-dashed border-outline-gray-3 px-3 py-1.5 text-base text-ink-gray-8 hover:bg-surface-gray-2",
 										onClick: t[4] ||= (e) => C.value.push({
@@ -29474,11 +29488,11 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 											operator: "=",
 											value: ""
 										})
-									}, [q(I(fu), { class: "size-4" }), ps(" " + P(e.__("Add filter")), 1)]), C.value.length ? Y("", !0) : (U(), W("span", cN, P(e.__("No filter, so every {0} is included", [e.__(D.doctype_to_import)])), 1))])
+									}, [q(I(fu), { class: "size-4" }), ps(" " + P(e.__("Add filter")), 1)]), C.value.length ? Y("", !0) : (U(), W("span", fN, P(e.__("No filter, so every {0} is included", [e.__(D.doctype_to_import)])), 1))])
 								]),
-								K("div", lN, [
-									K("div", uN, [ps(P(e.__("Extra data to keep")) + " ", 1), K("span", dN, "· " + P(e.__("optional, for template variables")), 1)]),
-									w.value.length ? (U(), W("div", fN, [(U(!0), W(H, null, ia(w.value, (t) => (U(), W("span", {
+								K("div", pN, [
+									K("div", mN, [ps(P(e.__("Extra data to keep")) + " ", 1), K("span", hN, "· " + P(e.__("optional, for template variables")), 1)]),
+									w.value.length ? (U(), W("div", gN, [(U(!0), W(H, null, ia(w.value, (t) => (U(), W("span", {
 										key: t,
 										class: "flex items-center gap-1 rounded-full bg-surface-gray-3 py-1 pl-3 pr-1 text-sm text-ink-gray-8"
 									}, [ps(P(j(t)) + " ", 1), q(r, {
@@ -29500,7 +29514,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 										"onUpdate:modelValue": t[5] ||= (e) => e && w.value.push(e)
 									}, null, 8, ["options"])
 								]),
-								K("div", pN, [K("span", mN, [ps(P(e.__("Matching records")) + ": ", 1), K("span", hN, P(ne.value ?? "…"), 1)]), q(r, {
+								K("div", _N, [K("span", vN, [ps(P(e.__("Matching records")) + ": ", 1), K("span", yN, P(ne.value ?? "…"), 1)]), q(r, {
 									variant: "solid",
 									label: e.__("Add to list"),
 									loading: u.value === "import",
@@ -29515,7 +29529,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									"disabled"
 								])])
 							], 64)) : Y("", !0)
-						], 64)) : D.source === WN ? (U(), W(H, { key: 1 }, [q(I(ZD), {
+						], 64)) : D.source === JN ? (U(), W(H, { key: 1 }, [q(I(ZD), {
 							fileTypes: [
 								".csv",
 								".xlsx",
@@ -29528,14 +29542,14 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								class: "flex w-full flex-col items-center gap-1 rounded-lg border border-dashed border-outline-gray-3 px-4 py-6 text-base text-ink-gray-7 hover:bg-surface-gray-1",
 								onClick: (e) => t()
 							}, [
-								q(I(VM), { class: "size-5" }),
-								n ? (U(), W("span", _N, P(e.__("Uploading {0}%", [r])), 1)) : g.value ? (U(), W("span", vN, P(g.value.file_name), 1)) : (U(), W("span", yN, P(e.__("Choose a CSV or Excel file")), 1)),
-								K("span", bN, P(e.__("First row must be column names, like name, mobile, email")), 1)
-							], 8, gN)]),
+								q(I(GM), { class: "size-5" }),
+								n ? (U(), W("span", xN, P(e.__("Uploading {0}%", [r])), 1)) : g.value ? (U(), W("span", SN, P(g.value.file_name), 1)) : (U(), W("span", CN, P(e.__("Choose a CSV or Excel file")), 1)),
+								K("span", wN, P(e.__("First row must be column names, like name, mobile, email")), 1)
+							], 8, bN)]),
 							_: 1
 						}), _.value ? (U(), W(H, { key: 0 }, [
-							K("div", xN, P(e.__("Which column holds…")), 1),
-							K("div", SN, [
+							K("div", TN, P(e.__("Which column holds…")), 1),
+							K("div", EN, [
 								q(I(hw), {
 									modelValue: v.name_column,
 									"onUpdate:modelValue": t[6] ||= (e) => v.name_column = e,
@@ -29570,7 +29584,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									"options"
 								])
 							]),
-							K("div", CN, [K("span", wN, [ps(P(e.__("Rows in file")) + ": ", 1), K("span", TN, P(_.value.total_rows), 1)]), q(r, {
+							K("div", DN, [K("span", ON, [ps(P(e.__("Rows in file")) + ": ", 1), K("span", kN, P(_.value.total_rows), 1)]), q(r, {
 								variant: "solid",
 								label: e.__("Add to list"),
 								loading: u.value === "import",
@@ -29584,7 +29598,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								"loading",
 								"disabled"
 							])])
-						], 64)) : Y("", !0)], 64)) : (U(), W("div", EN, [
+						], 64)) : Y("", !0)], 64)) : (U(), W("div", AN, [
 							q(I(hw), {
 								modelValue: y.full_name,
 								"onUpdate:modelValue": t[9] ||= (e) => y.full_name = e,
@@ -29628,9 +29642,9 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						]))]),
 						_: 1
 					}, 8, ["title"]),
-					q(I(wj), { title: e.__("Details") }, {
-						badge: R(() => [K("span", DN, "· " + P(e.__("optional")), 1)]),
-						default: R(() => [K("div", ON, [q(I(hw), {
+					q(I(Ej), { title: e.__("Details") }, {
+						badge: R(() => [K("span", jN, "· " + P(e.__("optional")), 1)]),
+						default: R(() => [K("div", MN, [q(I(hw), {
 							modelValue: D.description,
 							"onUpdate:modelValue": t[12] ||= (e) => D.description = e,
 							type: "textarea",
@@ -29653,12 +29667,12 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 						])])]),
 						_: 1
 					}, 8, ["title"]),
-					q(I(wj), {
+					q(I(Ej), {
 						step: 2,
 						title: e.__("Contacts in this list"),
 						flush: ""
 					}, {
-						badge: R(() => [K("span", kN, "· " + P(D.contacts.length), 1)]),
+						badge: R(() => [K("span", NN, "· " + P(D.contacts.length), 1)]),
 						aside: R(() => [D.contacts.length ? (U(), G(I(Py), {
 							key: 0,
 							modelValue: f.value,
@@ -29670,7 +29684,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 							_: 1
 						}, 8, ["modelValue", "placeholder"])) : Y("", !0)]),
 						default: R(() => [D.contacts.length ? (U(), W(H, { key: 1 }, [
-							K("div", NN, [
+							K("div", LN, [
 								K("span", null, P(e.__("Name")), 1),
 								K("span", null, P(e.__("Email")), 1),
 								K("span", null, P(e.__("Phone")), 1),
@@ -29680,8 +29694,8 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 								key: t._key,
 								class: "grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,2fr)_auto] items-center gap-3 border-b border-outline-gray-1 px-5 py-2 text-base text-ink-gray-8 last:border-b-0"
 							}, [
-								K("span", PN, P(t.full_name || "—"), 1),
-								K("span", FN, [K("span", IN, P(t.email_normalized || t.raw_email || "—"), 1), t.raw_email && t.email_status ? (U(), W("span", {
+								K("span", RN, P(t.full_name || "—"), 1),
+								K("span", zN, [K("span", BN, P(t.email_normalized || t.raw_email || "—"), 1), t.raw_email && t.email_status ? (U(), W("span", {
 									key: 0,
 									class: "shrink-0",
 									title: o(t).hint
@@ -29690,8 +29704,8 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									size: "sm",
 									theme: o(t).theme,
 									label: o(t).label
-								}, null, 8, ["theme", "label"])], 8, LN)) : Y("", !0)]),
-								K("span", RN, [K("span", zN, P(t.phone_e164 || t.raw_phone || "—"), 1), t.raw_phone && t.phone_status ? (U(), G(I(iD), {
+								}, null, 8, ["theme", "label"])], 8, VN)) : Y("", !0)]),
+								K("span", HN, [K("span", UN, P(t.phone_e164 || t.raw_phone || "—"), 1), t.raw_phone && t.phone_status ? (U(), G(I(iD), {
 									key: 0,
 									variant: "subtle",
 									size: "sm",
@@ -29703,18 +29717,18 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 									"aria-label": e.__("Remove"),
 									onClick: (e) => De(t)
 								}, {
-									default: R(() => [q(I(kj), { class: "size-4" })]),
+									default: R(() => [q(I(Aj), { class: "size-4" })]),
 									_: 1
 								}, 8, ["aria-label", "onClick"])
 							]))), 128)),
-							k.value.length ? Y("", !0) : (U(), W("p", BN, P(e.__("No one matches your search.")), 1)),
+							k.value.length ? Y("", !0) : (U(), W("p", WN, P(e.__("No one matches your search.")), 1)),
 							k.value.length > A.value.length ? (U(), W("button", {
 								key: 1,
 								type: "button",
 								class: "w-full border-t border-outline-gray-1 py-2 text-sm text-ink-gray-7 hover:bg-surface-gray-1",
-								onClick: t[15] ||= (e) => p.value += KN
+								onClick: t[15] ||= (e) => p.value += XN
 							}, P(e.__("Show more ({0} left)", [k.value.length - A.value.length])), 1)) : Y("", !0)
-						], 64)) : (U(), W("div", AN, [K("span", jN, [q(I(UM), { class: "size-5 text-ink-gray-7" })]), K("span", MN, P(e.__("No contacts yet")), 1)]))]),
+						], 64)) : (U(), W("div", PN, [K("span", FN, [q(I(qM), { class: "size-5 text-ink-gray-7" })]), K("span", IN, P(e.__("No contacts yet")), 1)]))]),
 						_: 1
 					}, 8, ["title"])
 				])]))])], 64);
@@ -29766,7 +29780,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 	recordRoute: "Broadcast",
 	path: "/broadcasts",
 	newLabel: "New Broadcast",
-	form: RM,
+	form: HM,
 	columns: [
 		{
 			key: "title",
@@ -29804,7 +29818,7 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 		}
 	],
 	searchField: "title"
-}], JN = qN.flatMap((e) => [{
+}], QN = ZN.flatMap((e) => [{
 	name: e.listRoute,
 	path: e.path,
 	section: e,
@@ -29815,19 +29829,19 @@ var jj = { class: "flex items-center gap-2" }, Mj = { class: "flex-1 overflow-y-
 	section: e,
 	kind: "record"
 }]);
-function YN(e) {
-	return JN.find((t) => t.name === e);
+function $N(e) {
+	return QN.find((t) => t.name === e);
 }
 //#endregion
 //#region src/App.vue
-var XN = {
+var eP = {
 	__name: "App",
 	props: { state: {
 		type: Object,
 		required: !0
 	} },
 	setup(e) {
-		let t = e, n = Z(() => t.state.route && YN(t.state.route.name)), r = Z(() => t.state.route?.params?.docname);
+		let t = e, n = Z(() => t.state.route && $N(t.state.route.name)), r = Z(() => t.state.route?.params?.docname);
 		return (e, t) => (U(), G(I(CE), null, {
 			default: R(() => [n.value ? (U(), W(H, { key: 0 }, [n.value.kind === "list" ? (U(), G(hO, {
 				key: n.value.name,
@@ -29835,12 +29849,12 @@ var XN = {
 			}, null, 8, ["section"])) : (U(), G(ea(n.value.section.form), {
 				key: r.value,
 				docname: r.value
-			}, null, 8, ["docname"]))], 64)) : Y("", !0), q(I(VO))]),
+			}, null, 8, ["docname"]))], 64)) : Y("", !0), q(I(HO))]),
 			_: 1
 		}));
 	}
-}, ZN = {
-	users: UM,
+}, tP = {
+	users: qM,
 	send: {
 		inheritAttrs: !1,
 		render() {
@@ -29859,19 +29873,19 @@ var XN = {
 			});
 		}
 	}
-}, QN = "Call Logs", $N = "data-msuite-item", eP = [
+}, nP = "Call Logs", rP = "data-msuite-item", iP = [
 	"bg-surface-elevation-3",
 	"text-ink-gray-8",
 	"shadow-sm"
-], tP = ["text-ink-gray-6", "hover:bg-surface-gray-2"], nP = (e) => window.__ ? window.__(e) : e;
-function rP(e) {
+], aP = ["text-ink-gray-6", "hover:bg-surface-gray-2"], oP = (e) => window.__ ? window.__(e) : e;
+function sP(e) {
 	let t = !1, n = () => {
 		t || (t = !0, requestAnimationFrame(() => {
-			t = !1, oP(e);
+			t = !1, uP(e);
 		}));
 	};
 	new MutationObserver((e) => {
-		e.every((e) => iP(e.target)) || n();
+		e.every((e) => cP(e.target)) || n();
 	}).observe(document.body, {
 		childList: !0,
 		subtree: !0,
@@ -29879,39 +29893,39 @@ function rP(e) {
 		attributeFilter: ["class", "data-state"]
 	}), e.afterEach(n), n();
 }
-function iP(e) {
-	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${$N}]`);
+function cP(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${rP}]`);
 }
-function aP() {
-	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute($N));
+function lP() {
+	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute(rP));
 }
-function oP(e) {
-	let t = aP(), n = t.find((e) => e.textContent.trim() === nP(QN)), r = [...document.querySelectorAll(`[${$N}]`)];
+function uP(e) {
+	let t = lP(), n = t.find((e) => e.textContent.trim() === oP(nP)), r = [...document.querySelectorAll(`[${rP}]`)];
 	if (!n) {
 		r.forEach((e) => e.remove());
 		return;
 	}
-	let i = t.map((e) => e.textContent.trim()), a = qN.filter((e) => !i.includes(nP(e.label))), o = sP(n);
-	if (!(r.length === a.length && r.every((e, t) => e.getAttribute($N) === a[t].listRoute) && (r.length === 0 || n.nextElementSibling === r[0]) && r.every((e) => e.dataset.shape === o))) {
+	let i = t.map((e) => e.textContent.trim()), a = ZN.filter((e) => !i.includes(oP(e.label))), o = dP(n);
+	if (!(r.length === a.length && r.every((e, t) => e.getAttribute(rP) === a[t].listRoute) && (r.length === 0 || n.nextElementSibling === r[0]) && r.every((e) => e.dataset.shape === o))) {
 		r.forEach((e) => e.remove());
 		let t = n;
 		for (let r of a) {
-			let i = cP(n, r, e, o);
+			let i = fP(n, r, e, o);
 			t.after(i), t = i;
 		}
 	}
 	let s = e.currentRoute.value.name;
-	for (let e of document.querySelectorAll(`[${$N}]`)) {
-		let t = qN.find((t) => t.listRoute === e.getAttribute($N));
-		lP(e, [t.listRoute, t.recordRoute].includes(s));
+	for (let e of document.querySelectorAll(`[${rP}]`)) {
+		let t = ZN.find((t) => t.listRoute === e.getAttribute(rP));
+		pP(e, [t.listRoute, t.recordRoute].includes(s));
 	}
 }
-function sP(e) {
+function dP(e) {
 	return e.querySelector("span.flex-1")?.className || "";
 }
-function cP(e, t, n, r) {
+function fP(e, t, n, r) {
 	let i = e.cloneNode(!0);
-	i.setAttribute($N, t.listRoute), i.dataset.shape = r;
+	i.setAttribute(rP, t.listRoute), i.dataset.shape = r;
 	for (let e of [i, ...i.querySelectorAll("*")]) for (let t of [
 		"id",
 		"aria-describedby",
@@ -29921,22 +29935,22 @@ function cP(e, t, n, r) {
 	]) e.removeAttribute(t);
 	(i.querySelector("a") || i).setAttribute("href", n.resolve({ name: t.listRoute }).href);
 	let a = i.querySelector("span.truncate");
-	a && (a.textContent = nP(t.label));
+	a && (a.textContent = oP(t.label));
 	let o = i.querySelector("span.grid") || i.querySelector("svg")?.parentElement;
-	return o && (o.textContent = "", Ql(Q(ZN[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
+	return o && (o.textContent = "", Ql(Q(tP[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
 		e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || (e.preventDefault(), n.push({ name: t.listRoute }));
 	}), i;
 }
-function lP(e, t) {
+function pP(e, t) {
 	let n = t ? "active" : "inactive";
 	if (e.dataset.state === n) return;
-	e.dataset.state = n, e.classList.remove(...t ? tP : eP), e.classList.add(...t ? eP : tP);
+	e.dataset.state = n, e.classList.remove(...t ? aP : iP), e.classList.add(...t ? iP : aP);
 	let r = e.querySelector("a");
 	t ? r?.setAttribute("aria-current", "page") : r?.removeAttribute("aria-current");
 }
 //#endregion
 //#region src/main.js
-var uP = {
+var mP = {
 	Alert: rD,
 	Badge: iD,
 	Button: cy,
@@ -29944,12 +29958,12 @@ var uP = {
 	ErrorMessage: xT,
 	FormControl: hw,
 	TextInput: Py
-}, dP = {
+}, hP = {
 	name: "MsuiteCampaignsPage",
 	render: () => null
-}, fP = /* @__PURE__ */ qt({ route: null }), pP = null;
-mP(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(hP);
-function mP(e, t = 6e4) {
+}, gP = /* @__PURE__ */ qt({ route: null }), _P = null;
+vP(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(yP);
+function vP(e, t = 6e4) {
 	return new Promise((n) => {
 		let r = Date.now();
 		(function i() {
@@ -29959,12 +29973,12 @@ function mP(e, t = 6e4) {
 		})();
 	});
 }
-function hP(e) {
+function yP(e) {
 	Wv(e);
-	for (let t of JN) e.hasRoute(t.name) || (e.addRoute({
+	for (let t of QN) e.hasRoute(t.name) || (e.addRoute({
 		path: t.path,
 		name: t.name,
-		component: dP,
+		component: hP,
 		meta: { msuite: !0 }
 	}), t.kind === "list" && e.addRoute({
 		path: `${t.path}/view/:viewType?`,
@@ -29973,32 +29987,32 @@ function hP(e) {
 		meta: { msuite: !0 }
 	}));
 	e.afterEach((e, t, n) => {
-		n || gP(e);
+		n || bP(e);
 	});
 	let t = window.location.pathname.replace(/^\/crm/, "") || "/", n = e.resolve(t + window.location.search + window.location.hash);
-	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : gP(e.currentRoute.value), rP(e);
+	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : bP(e.currentRoute.value), sP(e);
 }
-function gP(e) {
+function bP(e) {
 	if (document.documentElement.toggleAttribute("data-msuite-page", !!e.meta?.msuite), !e.meta?.msuite) {
-		fP.route = null, pP && (pP.style.display = "none");
+		gP.route = null, _P && (_P.style.display = "none");
 		return;
 	}
-	fP.route = {
+	gP.route = {
 		name: e.name,
 		params: { ...e.params },
 		fullPath: e.fullPath
-	}, mP(_P, 1e4).then(vP);
+	}, vP(xP, 1e4).then(SP);
 }
-function _P() {
+function xP() {
 	return document.getElementById("app-header")?.parentElement?.parentElement;
 }
-function vP(e) {
-	pP || (pP = document.createElement("div"), pP.className = "flex min-h-0 flex-1 flex-col", pP.setAttribute("data-msuite-pages", ""), yP().mount(pP)), pP.parentElement !== e && e.appendChild(pP), pP.style.display = fP.route ? "" : "none";
+function SP(e) {
+	_P || (_P = document.createElement("div"), _P.className = "flex min-h-0 flex-1 flex-col", _P.setAttribute("data-msuite-pages", ""), CP().mount(_P)), _P.parentElement !== e && e.appendChild(_P), _P.style.display = gP.route ? "" : "none";
 }
-function yP() {
+function CP() {
 	Eu("resourceFetcher", DE);
-	let e = eu(XN, { state: fP });
-	for (let [t, n] of Object.entries(uP)) e.component(t, n);
+	let e = eu(eP, { state: gP });
+	for (let [t, n] of Object.entries(mP)) e.component(t, n);
 	return e.component("RouterLink", Jv), e.config.globalProperties.__ = (...e) => window.__ ? window.__(...e) : e[0], e;
 }
 //#endregion
