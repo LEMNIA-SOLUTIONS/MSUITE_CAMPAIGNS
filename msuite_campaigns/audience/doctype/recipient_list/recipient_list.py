@@ -187,7 +187,8 @@ class RecipientList(Document):
 		contact.phone_e164 = verdict["phone_e164"]
 		contact.phone_country = verdict["phone_country"]
 		contact.phone_type = verdict["phone_type"]
-		contact.phone_status = verdict["phone_status"]
+		# No phone is not a bad phone: leave the status empty, as for a missing email.
+		contact.phone_status = verdict["phone_status"] if verdict.get("phone") else ""
 		contact.email_normalized = verdict["email_normalized"]
 		contact.email_status = verdict["email_status"] or ("Pending" if not verdict["email_normalized"] else "")
 		if verdict["email_normalized"]:
@@ -334,7 +335,7 @@ class RecipientList(Document):
 					"phone_e164": verdict["e164"],
 					"phone_country": verdict["country"],
 					"phone_type": verdict["number_type"],
-					"phone_status": verdict["status"],
+					"phone_status": verdict["status"] if raw_phone else "",
 					"raw_email": raw_email,
 					"email_normalized": email,
 					"email_status": "Pending" if email else "",
