@@ -16,17 +16,20 @@ MAX_PAGE_LENGTH = 100
 
 
 @frappe.whitelist()
-def get_unsubscribes(search: str = "", start: int = 0, length: int = 50) -> dict:
+def get_unsubscribes(
+	search: str = "", start: int = 0, length: int = 50, broadcast: str = ""
+) -> dict:
 	"""Email addresses that unsubscribed, newest first.
 
 	Args:
 		search: Part of an email address to match.
 		start: Offset for paging.
 		length: Page size, at most MAX_PAGE_LENGTH.
+		broadcast: Part of the source broadcast's title or ID to match.
 
 	Returns:
 		dict: {"rows": [{name, email, unsubscribed_at, broadcast, broadcast_title,
-		reference_doctype, reference_name}], "total": int}
+		reference_doctype, reference_name}], "total": int, "can_delete": bool}
 	"""
 	frappe.has_permission("Broadcast", "read", throw=True)
 
@@ -36,20 +39,26 @@ def get_unsubscribes(search: str = "", start: int = 0, length: int = 50) -> dict
 	if term:
 		conditions.append("u.email LIKE %(term)s")
 		values["term"] = f"%{term}%"
-	where = " AND ".join(conditions)
-
 	meta = frappe.get_meta("Email Unsubscribe")
 	at = "COALESCE(u.unsubscribed_at, u.creation)" if meta.has_field("unsubscribed_at") else "u.creation"
-	broadcast = "u.source_broadcast" if meta.has_field("source_broadcast") else "NULL"
+	source = "u.source_broadcast" if meta.has_field("source_broadcast") else "NULL"
+	broadcast_term = (broadcast or "").strip()
+	if broadcast_term:
+		conditions.append(f"({source} LIKE %(bterm)s OR b.title LIKE %(bterm)s)")
+		values["bterm"] = f"%{broadcast_term}%"
+	where = " AND ".join(conditions)
+	joins = f"LEFT JOIN `tabBroadcast` b ON b.name = {source}"
 
-	total = frappe.db.sql(f"SELECT COUNT(*) FROM `tabEmail Unsubscribe` u WHERE {where}", values)[0][0]
+	total = frappe.db.sql(
+		f"SELECT COUNT(*) FROM `tabEmail Unsubscribe` u {joins} WHERE {where}", values
+	)[0][0]
 	values.update(start=max(cint(start), 0), length=min(max(cint(length), 1), MAX_PAGE_LENGTH))
 	rows = frappe.db.sql(
 		f"""
-		SELECT u.name, u.email, {at} AS unsubscribed_at, {broadcast} AS broadcast,
+		SELECT u.name, u.email, {at} AS unsubscribed_at, {source} AS broadcast,
 			b.title AS broadcast_title, u.reference_doctype, u.reference_name
 		FROM `tabEmail Unsubscribe` u
-		LEFT JOIN `tabBroadcast` b ON b.name = {broadcast}
+		{joins}
 		WHERE {where}
 		ORDER BY {at} DESC
 		LIMIT %(length)s OFFSET %(start)s
@@ -57,7 +66,11 @@ def get_unsubscribes(search: str = "", start: int = 0, length: int = 50) -> dict
 		values,
 		as_dict=True,
 	)
-	return {"rows": rows, "total": total}
+	return {
+		"rows": rows,
+		"total": total,
+		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete")),
+	}
 
 
 @frappe.whitelist()
@@ -148,3 +161,50 @@ def _clear_email_opt_outs(email: str) -> None:
 	from msuite_campaigns.broadcast.crm_unsubscribe_flag import clear_email_opt_outs
 
 	clear_email_opt_outs(email)
+
+
+
+MAX_BULK_DELETE = 500
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_unsubscribes(names: str | list) -> dict:
+	"""Delete unsubscribe records, so broadcast emails reach those addresses again.
+
+	Deleting a global unsubscribe resubscribes the address: its email opt-outs
+	on Contacts and recipient lists are cleared too, as Frappe asks ("Delete
+	this record to allow sending to this email address").
+
+	Returns:
+		dict: {"deleted": [names], "failed": [{"name", "reason"}]}
+	"""
+	from msuite_campaigns.broadcast.crm_unsubscribe_flag import resubscribe_email
+
+	name_list = frappe.parse_json(names) if isinstance(names, str) else names
+	if not isinstance(name_list, list):
+		name_list = [name_list]
+	if len(name_list) > MAX_BULK_DELETE:
+		frappe.throw(frappe._("Cannot delete more than {0} at once.").format(MAX_BULK_DELETE))
+
+	deleted: list[str] = []
+	failed: list[dict[str, str]] = []
+	for idx, name in enumerate(name_list):
+		if not name or not frappe.db.exists("Email Unsubscribe", name):
+			continue
+		if not frappe.has_permission("Email Unsubscribe", "delete", doc=name):
+			failed.append({"name": name, "reason": frappe._("Not permitted")})
+			continue
+		savepoint = f"delete_unsubscribe_{idx}"
+		frappe.db.savepoint(savepoint)
+		try:
+			email, is_global = frappe.db.get_value("Email Unsubscribe", name, ["email", "global_unsubscribe"])
+			if is_global:
+				resubscribe_email(email)
+			if frappe.db.exists("Email Unsubscribe", name):
+				frappe.delete_doc("Email Unsubscribe", name, ignore_permissions=True)
+			deleted.append(name)
+		except Exception as exc:
+			frappe.db.rollback(save_point=savepoint)
+			frappe.clear_messages()
+			failed.append({"name": name, "reason": frappe.utils.strip_html(str(exc))[:200]})
+	return {"deleted": deleted, "failed": failed}

@@ -270,7 +270,7 @@ function confirmDelete() {
   $dialog({
     title: __('Delete this unsubscribe?'),
     message: __(
-      'Broadcast emails can go to {0} again, unless their CRM Contact is opted out of email. This cannot be undone.',
+      'Broadcast emails will reach {0} again: their email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone.',
       [record.value.email],
     ),
     size: 'sm',
@@ -283,7 +283,13 @@ function confirmDelete() {
         onClick: async ({ close }) => {
           close()
           try {
-            await call('frappe.client.delete', { doctype: 'Email Unsubscribe', name: props.docname })
+            const res = await call('msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes', {
+              names: JSON.stringify([props.docname]),
+            })
+            if (res?.failed?.length) {
+              error.value = res.failed[0].reason || __('Could not delete')
+              return
+            }
             toast.success(__('Deleted'))
             router.push({ name: 'Unsubscribes' })
           } catch (err) {
