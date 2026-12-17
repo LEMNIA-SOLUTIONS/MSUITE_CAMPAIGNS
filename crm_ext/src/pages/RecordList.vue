@@ -37,6 +37,15 @@
       <span class="ml-auto text-sm text-ink-gray-5">
         {{ total === null ? '' : __('{0} records', [total]) }}
       </span>
+      <Button :aria-label="__('Reload')" :title="__('Reload')" :loading="loading" @click="load()">
+        <LucideRefreshCw v-if="!loading" class="size-4" />
+      </Button>
+      <ColumnsMenu
+        :columns="columns"
+        :available="availableColumns"
+        :defaults="section.columns"
+        @update:columns="setColumns"
+      />
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
@@ -68,7 +77,7 @@
             :aria-label="__('Select all')"
             @change="toggleAll"
           />
-          <span v-for="column in section.columns" :key="column.key" class="truncate">
+          <span v-for="column in columns" :key="column.key" class="truncate">
             {{ __(column.label) }}
           </span>
         </div>
@@ -90,7 +99,7 @@
             />
           </span>
           <span
-            v-for="(column, idx) in section.columns"
+            v-for="(column, idx) in columns"
             :key="column.key"
             class="truncate"
             :class="idx === 0 && 'font-medium text-ink-gray-9'"
@@ -176,7 +185,9 @@
 // The list page of one added DocType: search, the main columns, newest first,
 // and a Create button. A row opens the record page.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import ColumnsMenu from '@/components/ColumnsMenu.vue'
 import CustomizeQuickFilters from '@/components/CustomizeQuickFilters.vue'
+import LucideRefreshCw from '~icons/lucide/refresh-cw'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
 import LucideListFilter from '~icons/lucide/list-filter'
@@ -205,6 +216,59 @@ const STATUS_THEMES = {
 
 const router = useRouter()
 const rows = ref([])
+
+// Columns: the user's choice for this list, kept in this browser, else the section's
+const COLUMNS_KEY = `msuite:columns:${currentUser()}:${props.section.doctype}`
+const columns = ref(savedColumns() || props.section.columns.map((c) => ({ ...c })))
+const availableColumns = ref([])
+
+// The signed-in user, from Frappe's user_id cookie
+function currentUser() {
+  const match = document.cookie.match(/(?:^|; )user_id=([^;]*)/)
+  return match ? decodeURIComponent(match[1]) : 'Guest'
+}
+
+function savedColumns() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) || 'null')
+    return Array.isArray(saved) && saved.length ? saved : null
+  } catch {
+    return null
+  }
+}
+
+function setColumns(next) {
+  const isDefault = JSON.stringify(next.map((c) => c.key)) === JSON.stringify(props.section.columns.map((c) => c.key))
+  columns.value = isDefault ? props.section.columns.map((c) => ({ ...c })) : next
+  if (isDefault) localStorage.removeItem(COLUMNS_KEY)
+  else localStorage.setItem(COLUMNS_KEY, JSON.stringify(next))
+  load()
+}
+
+// A field as a column: dates as dates, numbers as numbers, status as a badge
+function asColumn(field) {
+  const type = ['Date', 'Datetime'].includes(field.fieldtype)
+    ? 'datetime'
+    : ['Int', 'Float', 'Currency', 'Percent'].includes(field.fieldtype)
+      ? 'number'
+      : field.fieldname === 'status'
+        ? 'status'
+        : 'text'
+  return { key: field.fieldname, label: field.label, type }
+}
+
+async function loadAvailableColumns() {
+  try {
+    const fields = await call('crm.api.doc.get_filterable_fields', { doctype: props.section.doctype })
+    // the record's own fields, and when it was made or changed
+    availableColumns.value = (fields || [])
+      .filter((f) => !f.fieldname.startsWith('_') && !['name', 'owner', 'modified_by'].includes(f.fieldname))
+      .map(asColumn)
+  } catch {
+    availableColumns.value = []
+  }
+}
+loadAvailableColumns()
 const total = ref(null)
 // One box per filter. They come from CRM's quick filter settings for the
 // DocType, as on CRM's own lists, else from the section's defaults.
@@ -289,7 +353,7 @@ function exportRows() {
     file_format_type: exportFormat.value,
     title: props.section.label,
     doctype: props.section.doctype,
-    fields: JSON.stringify(['name', ...props.section.columns.map((c) => c.key)]),
+    fields: JSON.stringify(['name', ...columns.value.map((c) => c.key)]),
     filters: JSON.stringify(exportingSelected() ? [['name', 'in', [...selected.value]]] : filters()),
     order_by: 'modified desc',
     page_length: String(exportingSelected() ? selected.value.size : total.value || 0),
@@ -329,7 +393,7 @@ const deleting = ref(false)
 const gridStyle = computed(() => ({
   gridTemplateColumns: [
     ...(canDelete.value ? ['1rem'] : []),
-    ...props.section.columns.map((c) => `minmax(0,${c.width})`),
+    ...columns.value.map((c) => `minmax(0,${c.width || '1fr'})`),
   ].join(' '),
 }))
 
@@ -378,7 +442,7 @@ async function deleteSelected() {
     const failed = res?.failed || []
     if (deleted) toast.success(__('Deleted {0}', [deleted]))
     if (failed.length) {
-      const titles = Object.fromEntries(rows.value.map((r) => [r.name, r[props.section.columns[0].key] || r.name]))
+      const titles = Object.fromEntries(rows.value.map((r) => [r.name, r[columns.value[0].key] || r.name]))
       const lines = failed.slice(0, 3).map((f) => `${titles[f.name] || f.name}: ${f.reason}`)
       if (failed.length > 3) lines.push(__('and {0} more', [failed.length - 3]))
       toast.error(__('Not deleted: {0}', [lines.join('; ')]))
@@ -410,7 +474,7 @@ async function load(more = false) {
   try {
     const args = {
       doctype: props.section.doctype,
-      fields: ['name', ...props.section.columns.map((c) => c.key)],
+      fields: ['name', ...columns.value.map((c) => c.key)],
       filters: filters(),
       order_by: 'modified desc',
       limit_start: more ? rows.value.length : 0,
@@ -440,7 +504,7 @@ load()
 function display(row, column) {
   const value = row[column.key]
   if (value === null || value === undefined || value === '') return '—'
-  if (column.type === 'datetime') return dayjs(value).format('D MMM YYYY, h:mm a')
+  if (column.type === 'datetime') return dayjs(value).format(String(value).length > 10 ? 'D MMM YYYY, h:mm a' : 'D MMM YYYY')
   return value
 }
 

@@ -34,6 +34,10 @@
       <span class="ml-auto text-sm text-ink-gray-5">
         {{ total === null ? '' : __('{0} unsubscribed', [total]) }}
       </span>
+      <Button :aria-label="__('Reload')" :title="__('Reload')" :loading="loading" @click="load()">
+        <LucideRefreshCw v-if="!loading" class="size-4" />
+      </Button>
+      <ColumnsMenu :columns="columns" :available="ALL_COLUMNS" :defaults="DEFAULT_COLUMNS" @update:columns="setColumns" />
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
@@ -62,9 +66,7 @@
             :aria-label="__('Select all')"
             @change="toggleAll"
           />
-          <span>{{ __('Email') }}</span>
-          <span>{{ __('Unsubscribed') }}</span>
-          <span>{{ __('From broadcast') }}</span>
+          <span v-for="column in columns" :key="column.key" class="truncate">{{ __(column.label) }}</span>
         </div>
         <div
           v-for="row in rows"
@@ -85,18 +87,23 @@
               tabindex="-1"
             />
           </span>
-          <span class="truncate font-medium text-ink-gray-9" :title="row.email">{{ row.email }}</span>
-          <span class="truncate">{{ formatTime(row.unsubscribed_at) }}</span>
-          <span class="truncate">
+          <span
+            v-for="(column, idx) in columns"
+            :key="column.key"
+            class="truncate"
+            :class="idx === 0 && 'font-medium text-ink-gray-9'"
+            :title="column.key === 'email' ? row.email : undefined"
+          >
             <a
-              v-if="row.broadcast"
+              v-if="column.key === 'broadcast' && row.broadcast"
               :href="broadcastHref(row.broadcast)"
               class="text-ink-blue-link hover:underline"
               @click.stop="(event) => openBroadcast(event, row.broadcast)"
             >
               {{ row.broadcast_title || row.broadcast }}
             </a>
-            <template v-else>—</template>
+            <template v-else-if="column.key === 'unsubscribed_at'">{{ formatTime(row.unsubscribed_at) }}</template>
+            <template v-else>{{ row[column.key] || '—' }}</template>
           </span>
         </div>
         <button
@@ -170,7 +177,9 @@
 // unsubscribed from. A row opens its record. Those allowed to delete
 // unsubscribe records can select rows and delete them, which resubscribes
 // the addresses.
+import ColumnsMenu from '@/components/ColumnsMenu.vue'
 import CustomizeQuickFilters from '@/components/CustomizeQuickFilters.vue'
+import LucideRefreshCw from '~icons/lucide/refresh-cw'
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import { globalStore } from '@/stores/global'
 import LucideDownload from '~icons/lucide/download'
@@ -297,8 +306,40 @@ const { $dialog } = globalStore()
 const selected = ref(new Set())
 const deleting = ref(false)
 
+// Columns: what get_unsubscribes returns; the user's choice is kept in this browser
+const ALL_COLUMNS = [
+  { key: 'email', label: 'Email', width: '2fr' },
+  { key: 'unsubscribed_at', label: 'Unsubscribed', width: '1.2fr' },
+  { key: 'broadcast', label: 'From broadcast', width: '1.6fr' },
+  { key: 'reference_doctype', label: 'Reference Document Type', width: '1.2fr' },
+  { key: 'reference_name', label: 'Reference Name', width: '1.2fr' },
+]
+const DEFAULT_COLUMNS = ALL_COLUMNS.slice(0, 3)
+const userMatch = document.cookie.match(/(?:^|; )user_id=([^;]*)/)
+const COLUMNS_KEY = `msuite:columns:${userMatch ? decodeURIComponent(userMatch[1]) : 'Guest'}:Email Unsubscribe`
+
+function savedColumns() {
+  try {
+    const keys = JSON.parse(localStorage.getItem(COLUMNS_KEY) || 'null')
+    const cols = Array.isArray(keys) ? keys.map((k) => ALL_COLUMNS.find((c) => c.key === k)).filter(Boolean) : []
+    return cols.length ? cols : null
+  } catch {
+    return null
+  }
+}
+
+const columns = ref(savedColumns() || DEFAULT_COLUMNS)
+
+function setColumns(next) {
+  // a column's width and label come from ALL_COLUMNS, whatever the menu sent back
+  columns.value = next.map((c) => ALL_COLUMNS.find((a) => a.key === c.key)).filter(Boolean)
+  const keys = columns.value.map((c) => c.key)
+  if (JSON.stringify(keys) === JSON.stringify(DEFAULT_COLUMNS.map((c) => c.key))) localStorage.removeItem(COLUMNS_KEY)
+  else localStorage.setItem(COLUMNS_KEY, JSON.stringify(keys))
+}
+
 const grid = computed(() => ({
-  gridTemplateColumns: `${canDelete.value ? '1rem ' : ''}minmax(0,2fr) minmax(0,1.2fr) minmax(0,1.6fr)`,
+  gridTemplateColumns: [...(canDelete.value ? ['1rem'] : []), ...columns.value.map((c) => `minmax(0,${c.width})`)].join(' '),
 }))
 const allSelected = computed(() => rows.value.length > 0 && rows.value.every((r) => selected.value.has(r.name)))
 const someSelected = computed(() => rows.value.some((r) => selected.value.has(r.name)))
