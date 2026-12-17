@@ -1009,6 +1009,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 	new_mc.next_run_at = None
 	new_mc.parent_recurring_campaign = ""
 	new_mc.whatsapp_blast = ""  # reset WhatsApp blast link first, we will set it if we duplicate it
+	new_mc.flags.keep_legacy_objective = True  # a copy of a Traffic/Sales campaign keeps its objective
 	new_mc.insert()
 
 	# 2. Duplicate child records if requested
@@ -1052,6 +1053,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 				new_ac.error_message = ""
 				new_ac.status = "Draft"
 				new_ac.launch_on_run = 0
+				new_ac.flags.allow_hidden_objective = True  # a copy of a legacy Traffic/Sales ad keeps its objective
 				_clone_config_link(new_ac, "budget_configuration", "Budget Configuration")
 				_clone_config_link(new_ac, "conversion_configuration", "Conversion Configuration")
 				new_ac.insert()

@@ -156,8 +156,11 @@ class TestSecretSync(IntegrationTestCase):
 			dispatch._ensure_channel_secret_synced("whatsapp", frappe._dict(whatsapp_account="ACC"))
 
 	def test_a_channel_with_no_secret_does_nothing(self):
-		self.assertIsNone((get_adapters().get("email") or {}).get("sync_secret"))
-		dispatch._ensure_channel_secret_synced("email", frappe._dict())
+		"""Channel without sync_secret is a no-op; email adapter now registers sync_secret."""
+		email_sync = (get_adapters().get("email") or {}).get("sync_secret")
+		self.assertTrue(callable(email_sync))
+		with patch("msuite_campaigns.campaign.services.relationships.get_adapters", return_value={"custom": {}}):
+			dispatch._ensure_channel_secret_synced("custom", frappe._dict())
 
 
 class TestRecordOutbound(IntegrationTestCase):

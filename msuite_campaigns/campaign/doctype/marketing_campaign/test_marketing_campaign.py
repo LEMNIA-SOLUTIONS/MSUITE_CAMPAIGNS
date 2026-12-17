@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, get_datetime, now_datetime
 
 from unittest.mock import patch
 
@@ -388,3 +388,133 @@ class TestMarketingCampaign(IntegrationTestCase):
 			# collisions: left untouched, not merged or renamed
 			self.assertEqual(get(lead_clash), f"  TestMC Owner {tag}")
 			self.assertEqual(len(get(trail_clash)), len(f"TestMC Owner2 {tag}  "))
+
+
+class TestMarketingCampaignEndOfDay(IntegrationTestCase):
+	"""UAT ADM3-010 / ADM3-011: an end date picked as a day (midnight) means the end of that day."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		frappe.db.delete("Marketing Campaign", {"campaign_name": ["like", "TestMCEnd%"]})
+
+	def _create(self, start: str, end: str):
+		"""Insert a Draft campaign with the given start/end and return the saved document."""
+		return frappe.get_doc(
+			{
+				"doctype": "Marketing Campaign",
+				"campaign_name": f"TestMCEnd {frappe.generate_hash(length=8)}",
+				"status": "Draft",
+				"start_date": start,
+				"end_date": end,
+			}
+		).insert(ignore_permissions=True)
+
+	def test_midnight_end_date_saved_as_end_of_day(self):
+		doc = self._create("2031-10-01 09:00:00", "2031-10-05 00:00:00")
+		self.assertEqual(get_datetime(doc.end_date), get_datetime("2031-10-05 23:59:59"))
+
+	def test_end_date_with_time_kept(self):
+		doc = self._create("2031-10-01 09:00:00", "2031-10-05 17:45:00")
+		self.assertEqual(get_datetime(doc.end_date), get_datetime("2031-10-05 17:45:00"))
+
+	def test_start_and_end_on_the_same_picked_day_is_accepted(self):
+		"""Both picked as the same day at midnight: the campaign runs that whole day, not an error."""
+		doc = self._create("2031-10-05 00:00:00", "2031-10-05 00:00:00")
+		self.assertEqual(get_datetime(doc.end_date), get_datetime("2031-10-05 23:59:59"))
+
+	def test_end_before_start_is_still_rejected(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._create("2031-10-05 09:00:00", "2031-10-04 00:00:00")
+
+	def test_saving_again_keeps_the_end_date(self):
+		doc = self._create("2031-10-01 09:00:00", "2031-10-05 00:00:00")
+		doc.save(ignore_permissions=True)
+		doc.reload()
+		self.assertEqual(get_datetime(doc.end_date), get_datetime("2031-10-05 23:59:59"))
+
+	def test_date_only_string_from_a_client_becomes_end_of_day(self):
+		doc = self._create("2031-10-01", "2031-10-05")
+		self.assertEqual(get_datetime(doc.end_date), get_datetime("2031-10-05 23:59:59"))
+
+	def test_patch_moves_existing_midnight_ends_to_end_of_day_and_is_repeatable(self):
+		from msuite_campaigns.patches import normalize_campaign_end_dates
+
+		midnight = self._create("2031-10-01 09:00:00", "2031-10-05 17:45:00")
+		timed = self._create("2031-11-01 09:00:00", "2031-11-05 17:45:00")
+		blank = self._create("2031-12-01 09:00:00", "2031-12-05 17:45:00")
+		frappe.db.set_value("Marketing Campaign", midnight.name, "end_date", "2031-10-05 00:00:00", update_modified=False)
+		frappe.db.set_value("Marketing Campaign", blank.name, "end_date", None, update_modified=False)
+
+		for _ in range(2):  # the second run proves it is repeatable
+			normalize_campaign_end_dates.execute()
+			get = lambda n: frappe.db.get_value("Marketing Campaign", n, "end_date")
+			self.assertEqual(get_datetime(get(midnight.name)), get_datetime("2031-10-05 23:59:59"))
+			self.assertEqual(get_datetime(get(timed.name)), get_datetime("2031-11-05 17:45:00"))
+			self.assertIsNone(get(blank.name))
+
+
+class TestMarketingCampaignHiddenObjectives(IntegrationTestCase):
+	"""UAT ADM3-023: Traffic and Sales are not offered for a new campaign, as the ad composer does not offer them."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		frappe.db.delete("Marketing Campaign", {"campaign_name": ["like", "TestMCObj%"]})
+
+	def _doc(self, objective: str):
+		"""Return an unsaved Draft campaign with the given objective."""
+		return frappe.get_doc(
+			{
+				"doctype": "Marketing Campaign",
+				"campaign_name": f"TestMCObj {frappe.generate_hash(length=8)}",
+				"status": "Draft",
+				"start_date": "2031-10-01 09:00:00",
+				"end_date": "2031-10-05 17:00:00",
+				"objective": objective,
+			}
+		)
+
+	def test_new_campaign_cannot_use_a_hidden_objective(self):
+		for objective in ("Traffic", "Sales"):
+			with self.subTest(objective=objective), self.assertRaises(frappe.ValidationError) as ctx:
+				self._doc(objective).insert(ignore_permissions=True)
+			self.assertIn(objective, str(ctx.exception))
+
+	def test_new_campaign_accepts_the_offered_objectives(self):
+		for objective in ("", "Awareness", "Engagement", "Leads", "App Promotion"):
+			with self.subTest(objective=objective):
+				self.assertTrue(self._doc(objective).insert(ignore_permissions=True).name)
+
+	def test_existing_traffic_campaign_still_loads_and_saves(self):
+		doc = self._doc("Leads").insert(ignore_permissions=True)
+		frappe.db.set_value("Marketing Campaign", doc.name, "objective", "Traffic")
+
+		doc = frappe.get_doc("Marketing Campaign", doc.name)
+		doc.goal = "Edited after the objective was retired"
+		doc.save(ignore_permissions=True)
+
+		self.assertEqual(frappe.db.get_value("Marketing Campaign", doc.name, "objective"), "Traffic")
+
+	def test_a_copy_of_an_existing_traffic_campaign_keeps_its_objective(self):
+		source = self._doc("Leads").insert(ignore_permissions=True)
+		frappe.db.set_value("Marketing Campaign", source.name, "objective", "Sales")
+
+		copy = frappe.copy_doc(frappe.get_doc("Marketing Campaign", source.name))
+		copy.campaign_name = f"TestMCObj {frappe.generate_hash(length=8)}"
+		copy.flags.keep_legacy_objective = True
+		copy.insert(ignore_permissions=True)
+
+		self.assertEqual(copy.objective, "Sales")
+
+	def test_recurring_clone_of_a_traffic_campaign_keeps_its_objective(self):
+		from types import SimpleNamespace
+
+		from msuite_campaigns.campaign.scheduled_tasks.recurring_cloner import _clone_one_cycle
+
+		source = self._doc("Leads").insert(ignore_permissions=True)
+		frappe.db.set_value("Marketing Campaign", source.name, "objective", "Traffic")
+
+		clone_name = _clone_one_cycle(SimpleNamespace(name=source.name))
+
+		self.assertEqual(frappe.db.get_value("Marketing Campaign", clone_name, "objective"), "Traffic")
