@@ -3,18 +3,34 @@
     <template #left-header>
       <Breadcrumbs :items="[{ label: __(section.label) }]" />
     </template>
+    <template #right-header>
+      <Dropdown :options="menuOptions" placement="right">
+        <Button variant="subtle" :aria-label="__('More')">
+          <LucideEllipsis class="size-4" />
+        </Button>
+      </Dropdown>
+    </template>
   </LayoutHeader>
 
   <div class="flex min-h-0 flex-1 flex-col">
     <!-- quick filters, as on the other lists -->
     <div class="flex flex-wrap items-center gap-2 px-5 py-3">
-      <div class="w-56 shrink-0">
-        <TextInput v-model="emailFilter" :placeholder="__('Email')" />
-      </div>
-      <div class="w-56 shrink-0">
-        <TextInput v-model="broadcastFilter" :placeholder="__('From broadcast')" />
-      </div>
-      <Button v-if="search" variant="ghost" :label="__('Clear')" @click="emailFilter = broadcastFilter = ''" />
+      <template v-for="filter in quickFilters" :key="filter.key">
+        <div v-if="filter.type === 'select'" class="w-44 shrink-0 [&_button]:w-full">
+          <Select
+            v-model="quick[filter.key]"
+            :placeholder="__(filter.label)"
+            :options="[
+              { label: __('Any {0}', [__(filter.label).toLowerCase()]), value: ANY },
+              ...filter.options.map((o) => ({ label: __(o.label), value: o.value })),
+            ]"
+          />
+        </div>
+        <div v-else class="w-56 shrink-0">
+          <TextInput v-model="quick[filter.key]" :placeholder="__(filter.label)" />
+        </div>
+      </template>
+      <Button v-if="search" variant="ghost" :label="__('Clear')" @click="clearFilters" />
       <span class="ml-auto text-sm text-ink-gray-5">
         {{ total === null ? '' : __('{0} unsubscribed', [total]) }}
       </span>
@@ -95,6 +111,36 @@
     </div>
   </div>
 
+  <CustomizeQuickFilters
+    v-model="customizing"
+    doctype="Email Unsubscribe"
+    :label="section.label"
+    :current="quickFilters.map((f) => ({ fieldname: f.key, label: f.label }))"
+    @saved="loadQuickFilters"
+  />
+
+  <Dialog v-model:open="exporting" :title="__('Export {0}', [__(section.label)])" size="sm">
+    <template #default>
+      <div class="flex flex-col gap-3">
+        <FormControl
+          v-model="exportFormat"
+          type="select"
+          :label="__('Format')"
+          :options="[{ label: 'Excel', value: 'Excel' }, { label: 'CSV', value: 'CSV' }]"
+        />
+        <p class="text-sm text-ink-gray-6">
+          {{ search ? __('Exports the {0} unsubscribes that match the filters.', [total]) : __('Exports all {0} unsubscribes.', [total]) }}
+        </p>
+      </div>
+    </template>
+    <template #actions>
+      <div class="flex justify-end gap-2">
+        <Button :label="__('Cancel')" @click="exporting = false" />
+        <Button variant="solid" :label="__('Download')" :disabled="!total" @click="exportRows" />
+      </div>
+    </template>
+  </Dialog>
+
   <!-- the bar CRM's own lists show when rows are selected -->
   <div
     v-if="selected.size"
@@ -113,11 +159,16 @@
 // unsubscribed from. A row opens its record. Those allowed to delete
 // unsubscribe records can select rows and delete them, which resubscribes
 // the addresses.
+import CustomizeQuickFilters from '@/components/CustomizeQuickFilters.vue'
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import { globalStore } from '@/stores/global'
+import LucideDownload from '~icons/lucide/download'
+import LucideEllipsis from '~icons/lucide/ellipsis'
+import LucideListFilter from '~icons/lucide/list-filter'
+import LucideUpload from '~icons/lucide/upload'
 import LucideX from '~icons/lucide/x'
-import { Breadcrumbs, LoadingIndicator, TextInput, call, dayjs, toast } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { Breadcrumbs, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 defineProps({ section: { type: Object, required: true } })
@@ -129,10 +180,91 @@ const DELETE_API = 'msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubs
 const router = useRouter()
 const rows = ref([])
 const total = ref(null)
-const emailFilter = ref('')
-const broadcastFilter = ref('')
+// Quick filters: CRM's settings for Email Unsubscribe once customized, else these
+const DEFAULT_FILTERS = [
+  { key: 'email', label: 'Email', type: 'text', options: [] },
+  { key: 'source_broadcast', label: 'From broadcast', type: 'text', options: [] },
+]
+const ANY = '__any__'
+const savedFilters = ref(null)
+const quickFilters = computed(() => savedFilters.value || DEFAULT_FILTERS)
+const quick = reactive({})
+
+function asFilter(field) {
+  if (field.fieldtype === 'Select') {
+    return { key: field.fieldname, label: field.label, type: 'select', options: (field.options || []).filter((o) => o.value) }
+  }
+  if (field.fieldtype === 'Check') {
+    return {
+      key: field.fieldname,
+      label: field.label,
+      type: 'select',
+      options: [
+        { label: 'Yes', value: '1' },
+        { label: 'No', value: '0' },
+      ],
+    }
+  }
+  return { key: field.fieldname, label: field.label, type: 'text', options: [] }
+}
+
+async function loadQuickFilters() {
+  try {
+    const res = await call('msuite_campaigns.crm_ext.get_list_quick_filters', { doctype: 'Email Unsubscribe' })
+    savedFilters.value = res?.customized ? (res.filters || []).map(asFilter) : null
+  } catch {
+    savedFilters.value = null
+  }
+  for (const key of Object.keys(quick)) {
+    if (!quickFilters.value.some((f) => f.key === key)) delete quick[key]
+  }
+}
+loadQuickFilters()
+
+function filterValue(filter) {
+  const value = String(quick[filter.key] || '').trim()
+  return value === ANY ? '' : value
+}
+
+// {fieldname: value} of the filters in use, as the API takes them
+function filterValues() {
+  return Object.fromEntries(quickFilters.value.map((f) => [f.key, filterValue(f)]).filter(([, v]) => v))
+}
+
+function clearFilters() {
+  for (const f of quickFilters.value) quick[f.key] = ''
+}
+
 // What is filtered on, as one string: tells a stale response from the current one
-const search = computed(() => [emailFilter.value.trim(), broadcastFilter.value.trim()].filter(Boolean).join('|'))
+const search = computed(() => JSON.stringify(filterValues()) === '{}' ? '' : JSON.stringify(filterValues()))
+
+// The "⋯" menu, as on the other lists
+const customizing = ref(false)
+const exporting = ref(false)
+const exportFormat = ref('Excel')
+const menuOptions = computed(() => [
+  {
+    label: __('Import'),
+    icon: () => h(LucideDownload, { class: 'size-4' }),
+    onClick: () => router.push({ name: 'NewDataImport', params: { doctype: 'Email Unsubscribe' } }),
+  },
+  {
+    label: __('Export'),
+    icon: () => h(LucideUpload, { class: 'size-4' }),
+    onClick: () => (exporting.value = true),
+  },
+  {
+    label: __('Customize Quick Filters'),
+    icon: () => h(LucideListFilter, { class: 'size-4' }),
+    onClick: () => (customizing.value = true),
+  },
+])
+
+function exportRows() {
+  const params = new URLSearchParams({ file_format: exportFormat.value, filters: JSON.stringify(filterValues()) })
+  window.location.href = `/api/method/msuite_campaigns.broadcast.api.v1.unsubscribes.export_unsubscribes?${params}`
+  exporting.value = false
+}
 const loading = ref(false)
 const canDelete = ref(false)
 const { $dialog } = globalStore()
@@ -202,8 +334,7 @@ async function load(more = false) {
   const asked = search.value
   try {
     const res = await call(API, {
-      search: emailFilter.value.trim(),
-      broadcast: broadcastFilter.value.trim(),
+      filters: JSON.stringify(filterValues()),
       start: more ? rows.value.length : 0,
       length: PAGE,
     })

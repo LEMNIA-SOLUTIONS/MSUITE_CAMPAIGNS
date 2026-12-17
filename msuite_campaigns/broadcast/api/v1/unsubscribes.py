@@ -17,7 +17,7 @@ MAX_PAGE_LENGTH = 100
 
 @frappe.whitelist()
 def get_unsubscribes(
-	search: str = "", start: int = 0, length: int = 50, broadcast: str = ""
+	search: str = "", start: int = 0, length: int = 50, broadcast: str = "", filters: str | dict = ""
 ) -> dict:
 	"""Email addresses that unsubscribed, newest first.
 
@@ -26,51 +26,117 @@ def get_unsubscribes(
 		start: Offset for paging.
 		length: Page size, at most MAX_PAGE_LENGTH.
 		broadcast: Part of the source broadcast's title or ID to match.
+		filters: {fieldname: value} from the list's quick filters (see _query).
 
 	Returns:
 		dict: {"rows": [{name, email, unsubscribed_at, broadcast, broadcast_title,
 		reference_doctype, reference_name}], "total": int, "can_delete": bool}
 	"""
 	frappe.has_permission("Broadcast", "read", throw=True)
+	q = _query(search, broadcast, filters)
 
-	conditions = ["u.global_unsubscribe = 1"]
-	values: dict = {}
-	term = (search or "").strip()
-	if term:
-		conditions.append("u.email LIKE %(term)s")
-		values["term"] = f"%{term}%"
+	total = frappe.db.sql(f"SELECT COUNT(*) FROM `tabEmail Unsubscribe` u {q['joins']} WHERE {q['where']}", q["values"])[0][0]
+	values = {**q["values"], "start": max(cint(start), 0), "length": min(max(cint(length), 1), MAX_PAGE_LENGTH)}
+	rows = frappe.db.sql(f"{q['select']} LIMIT %(length)s OFFSET %(start)s", values, as_dict=True)
+	return {
+		"rows": rows,
+		"total": total,
+		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete")),
+	}
+
+
+MAX_EXPORT_ROWS = 50000
+
+
+@frappe.whitelist()
+def export_unsubscribes(
+	file_format: str = "Excel", search: str = "", broadcast: str = "", filters: str | dict = ""
+) -> None:
+	"""Download the unsubscribes that match the list's filters, as Excel or CSV.
+
+	Open to anyone who can read Broadcasts, like the list: Frappe's own report
+	export needs export rights on Email Unsubscribe, which only System Manager has.
+	"""
+	frappe.has_permission("Broadcast", "read", throw=True)
+	q = _query(search, broadcast, filters)
+	rows = frappe.db.sql(f"{q['select']} LIMIT {MAX_EXPORT_ROWS}", q["values"], as_dict=True)
+	data = [["Email", "Unsubscribed At", "Source Broadcast", "Broadcast Title", "Reference Document Type", "Reference Name"]]
+	for r in rows:
+		data.append(
+			[
+				r.email,
+				frappe.utils.get_datetime_str(r.unsubscribed_at) if r.unsubscribed_at else "",
+				r.broadcast or "",
+				r.broadcast_title or "",
+				r.reference_doctype or "",
+				r.reference_name or "",
+			]
+		)
+	if (file_format or "").upper() == "CSV":
+		from frappe.utils.csvutils import build_csv_response
+
+		build_csv_response(data, "Unsubscribes")
+	else:
+		from frappe.utils.xlsxutils import build_xlsx_response
+
+		build_xlsx_response(data, "Unsubscribes")
+
+
+# Quick filter fields matched in full; any other field matches part of the value
+_EXACT_FIELDTYPES = {"Check", "Select", "Int", "Float", "Currency", "Date"}
+
+
+def _query(search: str = "", broadcast: str = "", filters: str | dict = "") -> dict:
+	"""The SQL for the global unsubscribes that match the filters.
+
+	`filters` holds the list's quick filters by fieldname. Only fields of
+	Email Unsubscribe count; source_broadcast matches the broadcast's title or
+	ID, and the old `search` and `broadcast` arguments are kept as the email
+	and broadcast filters.
+	"""
 	meta = frappe.get_meta("Email Unsubscribe")
 	at = "COALESCE(u.unsubscribed_at, u.creation)" if meta.has_field("unsubscribed_at") else "u.creation"
 	source = "u.source_broadcast" if meta.has_field("source_broadcast") else "NULL"
-	broadcast_term = (broadcast or "").strip()
-	if broadcast_term:
-		conditions.append(f"({source} LIKE %(bterm)s OR b.title LIKE %(bterm)s)")
-		values["bterm"] = f"%{broadcast_term}%"
-	where = " AND ".join(conditions)
-	joins = f"LEFT JOIN `tabBroadcast` b ON b.name = {source}"
 
-	total = frappe.db.sql(
-		f"SELECT COUNT(*) FROM `tabEmail Unsubscribe` u {joins} WHERE {where}", values
-	)[0][0]
-	values.update(start=max(cint(start), 0), length=min(max(cint(length), 1), MAX_PAGE_LENGTH))
-	rows = frappe.db.sql(
-		f"""
+	wanted = frappe.parse_json(filters) if isinstance(filters, str) and filters else (filters or {})
+	if not isinstance(wanted, dict):
+		wanted = {}
+	wanted = {k: v for k, v in wanted.items() if v not in (None, "")}
+	if (search or "").strip():
+		wanted.setdefault("email", search.strip())
+	if (broadcast or "").strip():
+		wanted.setdefault("source_broadcast", broadcast.strip())
+
+	conditions = ["u.global_unsubscribe = 1"]
+	values: dict = {}
+	for idx, (fieldname, value) in enumerate(wanted.items()):
+		key = f"f{idx}"
+		value = str(value).strip()
+		if fieldname == "source_broadcast":
+			conditions.append(f"({source} LIKE %({key})s OR b.title LIKE %({key})s)")
+			values[key] = f"%{value}%"
+			continue
+		field = meta.get_field(fieldname)
+		if not field or field.fieldtype in ("Table", "Table MultiSelect") or field.is_virtual:
+			continue
+		if field.fieldtype in _EXACT_FIELDTYPES:
+			conditions.append(f"u.`{fieldname}` = %({key})s")
+			values[key] = value
+		else:
+			conditions.append(f"u.`{fieldname}` LIKE %({key})s")
+			values[key] = f"%{value}%"
+
+	joins = f"LEFT JOIN `tabBroadcast` b ON b.name = {source}"
+	where = " AND ".join(conditions)
+	select = f"""
 		SELECT u.name, u.email, {at} AS unsubscribed_at, {source} AS broadcast,
 			b.title AS broadcast_title, u.reference_doctype, u.reference_name
 		FROM `tabEmail Unsubscribe` u
 		{joins}
 		WHERE {where}
 		ORDER BY {at} DESC
-		LIMIT %(length)s OFFSET %(start)s
-		""",
-		values,
-		as_dict=True,
-	)
-	return {
-		"rows": rows,
-		"total": total,
-		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete")),
-	}
+	"""
+	return {"select": select, "joins": joins, "where": where, "values": values}
 
 
 @frappe.whitelist()

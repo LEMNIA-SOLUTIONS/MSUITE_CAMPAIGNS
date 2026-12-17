@@ -1,6 +1,8 @@
 # Copyright (c) 2026, MSuite and contributors
 # For license information, please see license.txt
 
+import json
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -130,3 +132,21 @@ class TestUnsubscribesApi(IntegrationTestCase):
 			res = delete_unsubscribes([doc.name])
 		self.assertEqual([f["name"] for f in res["failed"]], [doc.name])
 		self.assertTrue(frappe.db.exists("Email Unsubscribe", doc.name))
+
+	def test_quick_filters_match_by_field(self):
+		doc = self._global("qf-match@example.com")
+		frappe.db.set_value("Email Unsubscribe", doc.name, "reference_name", "QF-REF-1")
+		names = lambda f: [r["name"] for r in get_unsubscribes(filters=json.dumps(f))["rows"]]
+		self.assertIn(doc.name, names({"email": "qf-match", "reference_name": "QF-REF"}))
+		self.assertNotIn(doc.name, names({"email": "qf-match", "reference_name": "OTHER"}))
+		# not a field of Email Unsubscribe: ignored, not an error
+		self.assertIn(doc.name, names({"email": "qf-match", "no_such_field": "x"}))
+
+	def test_export_writes_the_filtered_rows(self):
+		from msuite_campaigns.broadcast.api.v1.unsubscribes import export_unsubscribes
+
+		self._global("export-row@example.com")
+		export_unsubscribes(file_format="CSV", filters=json.dumps({"email": "export-row"}))
+		content = frappe.response["result"]
+		self.assertIn("export-row@example.com", content)
+		self.assertIn("Email", content.splitlines()[0])

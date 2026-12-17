@@ -98,7 +98,7 @@ def set_template_html_flag(doc, method=None):
 
 
 # The added CRM lists whose quick filters can be customized
-QUICK_FILTER_DOCTYPES = ("Broadcast", "Recipient List")
+QUICK_FILTER_DOCTYPES = ("Broadcast", "Recipient List", "Email Unsubscribe")
 
 
 @frappe.whitelist()
@@ -114,7 +114,8 @@ def get_list_quick_filters(doctype: str) -> dict:
 	"""
 	if doctype not in QUICK_FILTER_DOCTYPES:
 		frappe.throw(frappe._("Unsupported document type {0}").format(doctype))
-	frappe.has_permission(doctype, "read", throw=True)
+	# The Unsubscribes list is open to Broadcast readers (Email Unsubscribe is System Manager only)
+	frappe.has_permission("Broadcast" if doctype == "Email Unsubscribe" else doctype, "read", throw=True)
 	from crm.api.doc import get_quick_filters
 
 	customized = bool(frappe.db.exists("CRM Global Settings", {"dt": doctype, "type": "Quick Filters"}))
