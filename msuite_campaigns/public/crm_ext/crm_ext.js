@@ -30830,8 +30830,71 @@ function aI(e, t = 3e3) {
 	});
 }
 //#endregion
+//#region src/unsubscribedEmailBadge.js
+var oI = "email_unsubscribed", sI = "data-msuite-unsubscribed-email", cI = {
+	Lead: ["CRM Lead", "leadId"],
+	Deal: ["CRM Deal", "dealId"]
+}, lI = (e) => window.__ ? window.__(e) : e, uI = null, dI = !1;
+function fI(e) {
+	let t = () => {
+		let t = e.currentRoute.value, n = cI[t.name];
+		uI = n ? {
+			doctype: n[0],
+			name: t.params[n[1]],
+			email: null,
+			unsubscribed: !1
+		} : null, pI();
+	}, n = !1;
+	new MutationObserver((e) => {
+		n || !uI || e.every((e) => mI(e.target)) || (n = !0, requestAnimationFrame(() => {
+			n = !1;
+			let e = (hI()?.querySelector("input")?.value || "").trim().toLowerCase();
+			uI?.email !== null && e && e !== uI.email ? pI() : gI();
+		}));
+	}).observe(document.body, {
+		childList: !0,
+		subtree: !0,
+		characterData: !0
+	}), e.afterEach(t), t();
+}
+function pI() {
+	if (gI(), !uI || dI) return;
+	let e = uI;
+	dI = !0, OE("frappe.client.get_value", {
+		doctype: e.doctype,
+		filters: e.name,
+		fieldname: ["email", oI]
+	}).then((t) => {
+		uI === e && (e.email = (t?.email || "").trim().toLowerCase(), e.unsubscribed = !!t?.[oI]);
+	}).catch(() => {}).finally(() => {
+		dI = !1, gI();
+	});
+}
+function mI(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${sI}]`);
+}
+function hI() {
+	for (let e of document.querySelectorAll(".field .truncate.text-ink-gray-5")) if (e.textContent.trim() === lI("Email")) return e.closest(".field");
+	return null;
+}
+function gI() {
+	let e = document.querySelector(`[${sI}]`), t = uI?.unsubscribed ? hI() : null, n = t?.querySelector(".ml-1") || t?.lastElementChild;
+	if (!n) {
+		e?.remove();
+		return;
+	}
+	if (e && e.parentElement === n) return;
+	e?.remove();
+	let r = document.createElement("span");
+	r.setAttribute(sI, ""), r.className = "inline-flex shrink-0", r.title = lI("This email address is unsubscribed from broadcast emails."), Zl($(iD, {
+		theme: "red",
+		variant: "subtle",
+		label: lI("Unsubscribed")
+	}), r), n.appendChild(r);
+}
+//#endregion
 //#region src/main.js
-var oI = {
+var _I = {
 	Alert: rD,
 	Badge: iD,
 	Button: cy,
@@ -30839,12 +30902,12 @@ var oI = {
 	ErrorMessage: xT,
 	FormControl: hw,
 	TextInput: Py
-}, sI = {
+}, vI = {
 	name: "MsuiteCampaignsPage",
 	render: () => null
-}, cI = /* @__PURE__ */ Kt({ route: null }), lI = null;
-uI(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(dI);
-function uI(e, t = 6e4) {
+}, yI = /* @__PURE__ */ Kt({ route: null }), bI = null;
+xI(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(SI);
+function xI(e, t = 6e4) {
 	return new Promise((n) => {
 		let r = Date.now();
 		(function i() {
@@ -30854,12 +30917,12 @@ function uI(e, t = 6e4) {
 		})();
 	});
 }
-function dI(e) {
+function SI(e) {
 	Wv(e);
 	for (let t of UP) e.hasRoute(t.name) || (e.addRoute({
 		path: t.path,
 		name: t.name,
-		component: sI,
+		component: vI,
 		meta: { msuite: !0 }
 	}), t.kind === "list" && e.addRoute({
 		path: `${t.path}/view/:viewType?`,
@@ -30868,32 +30931,32 @@ function dI(e) {
 		meta: { msuite: !0 }
 	}));
 	e.afterEach((e, t, n) => {
-		n || fI(e);
+		n || CI(e);
 	});
 	let t = window.location.pathname.replace(/^\/crm/, "") || "/", n = e.resolve(t + window.location.search + window.location.hash);
-	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : fI(e.currentRoute.value), QP(e), qF();
+	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : CI(e.currentRoute.value), QP(e), qF(), fI(e);
 }
-function fI(e) {
+function CI(e) {
 	if (document.documentElement.toggleAttribute("data-msuite-page", !!e.meta?.msuite), !e.meta?.msuite) {
-		cI.route = null, lI && (lI.style.display = "none");
+		yI.route = null, bI && (bI.style.display = "none");
 		return;
 	}
-	cI.route = {
+	yI.route = {
 		name: e.name,
 		params: { ...e.params },
 		fullPath: e.fullPath
-	}, uI(pI, 1e4).then(mI);
+	}, xI(wI, 1e4).then(TI);
 }
-function pI() {
+function wI() {
 	return document.getElementById("app-header")?.parentElement?.parentElement;
 }
-function mI(e) {
-	lI || (lI = document.createElement("div"), lI.className = "flex min-h-0 flex-1 flex-col", lI.setAttribute("data-msuite-pages", ""), hI().mount(lI)), lI.parentElement !== e && e.appendChild(lI), lI.style.display = cI.route ? "" : "none";
+function TI(e) {
+	bI || (bI = document.createElement("div"), bI.className = "flex min-h-0 flex-1 flex-col", bI.setAttribute("data-msuite-pages", ""), EI().mount(bI)), bI.parentElement !== e && e.appendChild(bI), bI.style.display = yI.route ? "" : "none";
 }
-function hI() {
+function EI() {
 	Tu("resourceFetcher", DE);
-	let e = $l(GP, { state: cI });
-	for (let [t, n] of Object.entries(oI)) e.component(t, n);
+	let e = $l(GP, { state: yI });
+	for (let [t, n] of Object.entries(_I)) e.component(t, n);
 	return e.component("RouterLink", Jv), e.config.globalProperties.__ = (...e) => window.__ ? window.__(...e) : e[0], e;
 }
 //#endregion
