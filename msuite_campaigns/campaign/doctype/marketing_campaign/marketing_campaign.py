@@ -27,6 +27,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, add_months, flt, get_datetime, now_datetime
 
+from msuite_core.utils.dates import normalize_end_of_day
+
 # Maximum allowed budget for a Marketing Campaign (owner: 5 lakh).
 MAX_CAMPAIGN_BUDGET = 500_000
 
@@ -209,11 +211,14 @@ class MarketingCampaign(Document):
 		Social posts and Ads must schedule inside `start_date → end_date`.
 		Enforcing both as mandatory + ordered here removes three downstream
 		"what if dates are missing" branches in the child composers.
+		A midnight end date is stored as 23:59:59 of that day (`normalize_end_of_day`).
 		"""
 		if not self.start_date:
 			frappe.throw(_("Start date is required."))
 		if not self.end_date:
 			frappe.throw(_("End date is required."))
+		# A date picker sends the end day as midnight; the campaign runs through that whole day (ADM3-010/011).
+		self.end_date = normalize_end_of_day(self.end_date)
 		if get_datetime(self.end_date) <= get_datetime(self.start_date):
 			frappe.throw(_("End date must be after the start date."))
 
