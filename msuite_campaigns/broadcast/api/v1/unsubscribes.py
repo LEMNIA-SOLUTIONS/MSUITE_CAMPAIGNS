@@ -58,3 +58,32 @@ def get_unsubscribes(search: str = "", start: int = 0, length: int = 50) -> dict
 		as_dict=True,
 	)
 	return {"rows": rows, "total": total}
+
+
+@frappe.whitelist()
+def get_unsubscribe(name: str) -> dict:
+	"""One unsubscribe record, for its CRM page.
+
+	Returns:
+		dict: email, global_unsubscribe, unsubscribed_at, reference_doctype,
+		reference_name, source_broadcast, broadcast_title, source_campaign.
+	"""
+	frappe.has_permission("Broadcast", "read", throw=True)
+	if not frappe.db.exists("Email Unsubscribe", name):
+		frappe.throw(frappe._("Unsubscribe record {0} not found").format(name), frappe.DoesNotExistError)
+
+	doc = frappe.get_doc("Email Unsubscribe", name)
+	broadcast = doc.get("source_broadcast") or (
+		doc.reference_name if doc.reference_doctype == "Broadcast" else None
+	)
+	return {
+		"name": doc.name,
+		"email": doc.email,
+		"global_unsubscribe": cint(doc.global_unsubscribe),
+		"unsubscribed_at": doc.get("unsubscribed_at") or doc.creation,
+		"reference_doctype": doc.reference_doctype,
+		"reference_name": doc.reference_name,
+		"source_broadcast": broadcast,
+		"broadcast_title": frappe.db.get_value("Broadcast", broadcast, "title") if broadcast else None,
+		"source_campaign": doc.get("source_campaign"),
+	}

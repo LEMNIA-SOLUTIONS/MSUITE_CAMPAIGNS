@@ -3,6 +3,7 @@
 import BroadcastForm from '@/components/BroadcastForm.vue'
 import RecipientListForm from '@/components/RecipientListForm.vue'
 import UnsubscribeList from '@/pages/UnsubscribeList.vue'
+import UnsubscribeRecord from '@/pages/UnsubscribeRecord.vue'
 
 export const SECTIONS = [
   {
@@ -44,13 +45,15 @@ export const SECTIONS = [
     searchField: 'title',
   },
   {
-    // A list page only: its own page instead of RecordList, no record page
+    // Read-only: its own list page instead of RecordList
     label: 'Unsubscribes',
     icon: 'mail-x',
     doctype: 'Email Unsubscribe',
     listRoute: 'Unsubscribes',
+    recordRoute: 'Unsubscribe',
     path: '/unsubscribes',
     page: UnsubscribeList,
+    form: UnsubscribeRecord,
   },
 ]
 

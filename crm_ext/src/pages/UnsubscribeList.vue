@@ -39,8 +39,12 @@
         <div
           v-for="row in rows"
           :key="row.name"
-          class="grid items-center gap-3 border-b border-outline-gray-1 px-4 py-2.5 text-base text-ink-gray-8 last:border-b-0"
+          role="link"
+          tabindex="0"
+          class="grid cursor-pointer items-center gap-3 border-b border-outline-gray-1 px-4 py-2.5 text-base text-ink-gray-8 last:border-b-0 hover:bg-surface-gray-1"
           :style="GRID"
+          @click="(event) => openRecord(event, row.name)"
+          @keydown.enter="(event) => openRecord(event, row.name)"
         >
           <span class="truncate font-medium text-ink-gray-9" :title="row.email">{{ row.email }}</span>
           <span class="truncate">{{ formatTime(row.unsubscribed_at) }}</span>
@@ -49,7 +53,7 @@
               v-if="row.broadcast"
               :href="broadcastHref(row.broadcast)"
               class="text-ink-blue-link hover:underline"
-              @click="(event) => openBroadcast(event, row.broadcast)"
+              @click.stop="(event) => openBroadcast(event, row.broadcast)"
             >
               {{ row.broadcast_title || row.broadcast }}
             </a>
@@ -71,7 +75,8 @@
 
 <script setup>
 // Everyone who unsubscribed from email, newest first, with the broadcast they
-// unsubscribed from. Read-only: resubscribing stays with consent admins.
+// unsubscribed from. A row opens its record. Read-only: resubscribing stays
+// with consent admins.
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import LucideSearch from '~icons/lucide/search'
 import { Breadcrumbs, LoadingIndicator, TextInput, call, dayjs, toast } from 'frappe-ui'
@@ -126,6 +131,16 @@ function broadcastRoute(name) {
 
 function broadcastHref(name) {
   return router.resolve(broadcastRoute(name)).href
+}
+
+// A row opens its record; with a modifier key, in a new tab
+function openRecord(event, docname) {
+  const route = { name: 'Unsubscribe', params: { docname } }
+  if (event.metaKey || event.ctrlKey) {
+    window.open(router.resolve(route).href, '_blank')
+    return
+  }
+  router.push(route)
 }
 
 function openBroadcast(event, name) {

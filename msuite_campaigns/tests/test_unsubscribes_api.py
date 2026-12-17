@@ -4,7 +4,7 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from msuite_campaigns.broadcast.api.v1.unsubscribes import get_unsubscribes
+from msuite_campaigns.broadcast.api.v1.unsubscribes import get_unsubscribe, get_unsubscribes
 
 EMAIL = "unsub-list-test@example.com"
 
@@ -34,3 +34,17 @@ class TestUnsubscribesApi(IntegrationTestCase):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			get_unsubscribes()
+
+	def test_one_record_has_its_details(self):
+		name = frappe.db.get_value("Email Unsubscribe", {"email": EMAIL})
+		res = get_unsubscribe(name)
+		self.assertEqual(res["email"], EMAIL)
+		self.assertEqual(res["global_unsubscribe"], 1)
+		self.assertTrue(res["unsubscribed_at"])
+		self.assertIsNone(res["source_broadcast"])
+
+	def test_one_record_needs_broadcast_read_permission(self):
+		name = frappe.db.get_value("Email Unsubscribe", {"email": EMAIL})
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			get_unsubscribe(name)
