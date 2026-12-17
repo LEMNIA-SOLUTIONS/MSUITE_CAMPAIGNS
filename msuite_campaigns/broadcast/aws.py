@@ -20,6 +20,7 @@ from msuite_campaigns.aws_pipeline import client
 from msuite_campaigns.aws_pipeline.dispatch import (
 	_check_size,
 	_require_feature,
+	email_routes_to_standard,
 	get_min_recipient_threshold,
 	is_ready,
 )
@@ -74,6 +75,7 @@ def should_use_aws(broadcast_doc: Any, channel_row: Any) -> bool:
 
 	Evaluates:
 	  1. channel_row delivery_engine == 'AWS'
+	  1b. for Email, the provider's pushed engine and OAuth guard (``email_routes_to_standard``)
 	  2. recipient_count > min_recipient_threshold (when threshold > 0, count <= threshold routes Standard)
 	  3. is_ready(channel) (requires provider master switch, credentials, and plan feature)
 
@@ -97,6 +99,20 @@ def should_use_aws(broadcast_doc: Any, channel_row: Any) -> bool:
 	)
 	if (engine or "AWS") != "AWS":
 		return False
+
+	channel_name = (
+		channel_row.get("channel")
+		if isinstance(channel_row, dict)
+		else getattr(channel_row, "channel", "")
+	)
+	if (channel_name or "").lower() == "email":
+		email_account = (
+			channel_row.get("email_account")
+			if isinstance(channel_row, dict)
+			else getattr(channel_row, "email_account", None)
+		)
+		if email_routes_to_standard(email_account):
+			return False
 
 	count = int(
 		(
@@ -316,14 +332,19 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 			)
 
 	# 4. Trigger
-	result = client.trigger_campaign(
-		key=slot["key"],
-		channel=channel,
-		bulk_doctype="Broadcast",
-		bulk_doc_name=broadcast,
-		campaign_id=campaign_id,
-		recipient_count=count,
-	)
+	trigger_kwargs: dict[str, Any] = {
+		"key": slot["key"],
+		"channel": channel,
+		"bulk_doctype": "Broadcast",
+		"bulk_doc_name": broadcast,
+		"campaign_id": campaign_id,
+		"recipient_count": count,
+	}
+	if (channel or "").lower() == "email":
+		trigger_kwargs["mailbox"] = header.get("mailbox") or ""
+		trigger_kwargs["mailbox_provider"] = header.get("mailbox_provider") or ""
+
+	result = client.trigger_campaign(**trigger_kwargs)
 
 	# Record trigger on channel row & cache to guard against re-trigger on retry
 	frappe.db.set_value(

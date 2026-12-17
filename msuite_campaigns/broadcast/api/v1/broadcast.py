@@ -1006,7 +1006,11 @@ def get_broadcast_recipients(
 	if target_channel:
 		filters.append(["channel", "=", target_channel])
 	if status and str(status).strip():
-		filters.append(["status", "=", str(status).strip()])
+		clean_status = str(status).strip()
+		if target_channel == "Email" and clean_status == "Read":
+			filters.append(["opened_at", "is", "set"])
+		else:
+			filters.append(["status", "=", clean_status])
 
 	or_filters: list[Any] = []
 	if search and str(search).strip():
