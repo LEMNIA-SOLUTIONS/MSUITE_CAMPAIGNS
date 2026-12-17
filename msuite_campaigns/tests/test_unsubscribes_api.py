@@ -4,7 +4,11 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from msuite_campaigns.broadcast.api.v1.unsubscribes import get_unsubscribe, get_unsubscribes
+from msuite_campaigns.broadcast.api.v1.unsubscribes import (
+	get_unsubscribe,
+	get_unsubscribe_status,
+	get_unsubscribes,
+)
 
 EMAIL = "unsub-list-test@example.com"
 
@@ -48,3 +52,24 @@ class TestUnsubscribesApi(IntegrationTestCase):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			get_unsubscribe(name)
+
+	def _lead(self, email):
+		return frappe.get_doc({"doctype": "CRM Lead", "first_name": "Unsub Test", "email": email}).insert(
+			ignore_permissions=True
+		)
+
+	def test_lead_with_unsubscribed_email_shows_unsubscribed(self):
+		lead = self._lead(EMAIL.upper())
+		res = get_unsubscribe_status("CRM Lead", lead.name)
+		self.assertTrue(res["unsubscribed"])
+		self.assertEqual(res["record"], frappe.db.get_value("Email Unsubscribe", {"email": EMAIL}))
+
+	def test_lead_with_other_email_is_not_unsubscribed(self):
+		lead = self._lead("still-subscribed-test@example.com")
+		res = get_unsubscribe_status("CRM Lead", lead.name)
+		self.assertFalse(res["unsubscribed"])
+		self.assertIsNone(res["record"])
+
+	def test_status_refuses_other_doctypes(self):
+		with self.assertRaises(frappe.ValidationError):
+			get_unsubscribe_status("User", "Administrator")

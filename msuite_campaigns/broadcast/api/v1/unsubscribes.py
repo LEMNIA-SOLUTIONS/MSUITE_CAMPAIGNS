@@ -87,3 +87,47 @@ def get_unsubscribe(name: str) -> dict:
 		"broadcast_title": frappe.db.get_value("Broadcast", broadcast, "title") if broadcast else None,
 		"source_campaign": doc.get("source_campaign"),
 	}
+
+
+# CRM records that carry an email address and get a status badge
+CRM_RECORD_DOCTYPES = ("CRM Lead", "CRM Deal")
+
+
+@frappe.whitelist()
+def get_unsubscribe_status(doctype: str, name: str) -> dict:
+	"""Whether a CRM Lead's or Deal's email address is unsubscribed from email.
+
+	Matches what blocks sending: the global unsubscribe registry, or an
+	email opt-out on the address's Contact.
+
+	Returns:
+		dict: {"unsubscribed": bool, "record": Email Unsubscribe name or None,
+		"email": the address}
+	"""
+	if doctype not in CRM_RECORD_DOCTYPES:
+		frappe.throw(frappe._("Unsupported document type {0}").format(doctype))
+	frappe.has_permission(doctype, "read", doc=name, throw=True)
+
+	email = (frappe.db.get_value(doctype, name, "email") or "").strip().lower()
+	if not email:
+		return {"unsubscribed": False, "record": None, "email": ""}
+
+	record = frappe.db.get_value("Email Unsubscribe", {"email": email, "global_unsubscribe": 1}, "name")
+	unsubscribed = bool(record) or _contact_opted_out(email)
+	return {"unsubscribed": unsubscribed, "record": record, "email": email}
+
+
+def _contact_opted_out(email: str) -> bool:
+	columns = set(frappe.db.get_table_columns("Contact"))
+	flags = [f"`{c}` = 1" for c in ("unsubscribed_email", "unsubscribed") if c in columns]
+	if not flags:
+		return False
+	match = "LOWER(email_id) = %(email)s"
+	if "email_normalized" in columns:
+		match = f"(email_normalized = %(email)s OR {match})"
+	return bool(
+		frappe.db.sql(
+			f"SELECT name FROM `tabContact` WHERE {match} AND ({' OR '.join(flags)}) LIMIT 1",
+			{"email": email},
+		)
+	)
