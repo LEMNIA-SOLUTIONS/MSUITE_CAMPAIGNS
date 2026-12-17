@@ -303,3 +303,30 @@ def activate_due_marketing_campaigns() -> None:
 			emit(CampaignEvent.STARTED, doc.name)
 			logger = frappe.logger("msuite_campaigns")
 			logger.info(f"Marketing Campaign {doc.name} activated automatically.")
+
+
+def complete_due_marketing_campaigns() -> None:
+	"""Cron task: complete Active or Paused Marketing Campaigns whose end date has passed (UAT ADM3-016).
+
+	Draft and Scheduled campaigns are never touched, and a campaign that is already
+	Completed, Cancelled or Archived is not selected, so a second run does nothing.
+	A failure on one campaign is logged and the loop carries on with the next.
+
+	Returns:
+		None.
+
+	Side effects:
+		Runs `complete_campaign` for each due campaign (status write, event emit, commit).
+	"""
+	due_campaigns = frappe.get_all(
+		"Marketing Campaign",
+		filters={"status": ["in", ["Active", "Paused"]], "end_date": ["<", now_datetime()]},
+		pluck="name",
+	)
+	for name in due_campaigns:
+		try:
+			complete_campaign(name)
+		except Exception:
+			frappe.log_error(title=f"complete_due_marketing_campaigns: {name}")
+			continue
+		frappe.logger("msuite_campaigns").info(f"Marketing Campaign {name} completed automatically after its end date.")

@@ -100,6 +100,7 @@ scheduler_events = {
 	"cron": {
 		"*/5 * * * *": [
 			"msuite_campaigns.campaign.services.lifecycle.activate_due_marketing_campaigns",
+			"msuite_campaigns.campaign.services.lifecycle.complete_due_marketing_campaigns",
 			"msuite_campaigns.broadcast.scheduler.start_due_channels",
 		],
 		"15 * * * *": [
