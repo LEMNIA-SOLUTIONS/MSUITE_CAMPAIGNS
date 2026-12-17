@@ -12,6 +12,12 @@ from __future__ import annotations
 import frappe
 from frappe.utils import cint
 
+from msuite_campaigns.broadcast.crm_unsubscribe_flag import (
+	CRM_RECORD_DOCTYPES,
+	contact_opted_out,
+	unsubscribe_record,
+)
+
 MAX_PAGE_LENGTH = 100
 
 
@@ -92,10 +98,6 @@ def get_unsubscribe(name: str) -> dict:
 	}
 
 
-# CRM records that carry an email address and get a status badge
-CRM_RECORD_DOCTYPES = ("CRM Lead", "CRM Deal")
-
-
 @frappe.whitelist()
 def get_unsubscribe_status(doctype: str, name: str) -> dict:
 	"""Whether a CRM Lead's or Deal's email address is unsubscribed from email.
@@ -115,22 +117,5 @@ def get_unsubscribe_status(doctype: str, name: str) -> dict:
 	if not email:
 		return {"unsubscribed": False, "record": None, "email": ""}
 
-	record = frappe.db.get_value("Email Unsubscribe", {"email": email, "global_unsubscribe": 1}, "name")
-	unsubscribed = bool(record) or _contact_opted_out(email)
-	return {"unsubscribed": unsubscribed, "record": record, "email": email}
-
-
-def _contact_opted_out(email: str) -> bool:
-	columns = set(frappe.db.get_table_columns("Contact"))
-	flags = [f"`{c}` = 1" for c in ("unsubscribed_email", "unsubscribed") if c in columns]
-	if not flags:
-		return False
-	match = "LOWER(email_id) = %(email)s"
-	if "email_normalized" in columns:
-		match = f"(email_normalized = %(email)s OR {match})"
-	return bool(
-		frappe.db.sql(
-			f"SELECT name FROM `tabContact` WHERE {match} AND ({' OR '.join(flags)}) LIMIT 1",
-			{"email": email},
-		)
-	)
+	record = unsubscribe_record(email)
+	return {"unsubscribed": bool(record) or contact_opted_out(email), "record": record, "email": email}
