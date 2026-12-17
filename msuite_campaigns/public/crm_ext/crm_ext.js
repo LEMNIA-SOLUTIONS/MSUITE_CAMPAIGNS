@@ -30847,14 +30847,11 @@ function fI(e) {
 	}, n = !1;
 	new MutationObserver((e) => {
 		n || !uI || e.every((e) => mI(e.target)) || (n = !0, requestAnimationFrame(() => {
-			n = !1;
-			let e = (hI()?.querySelector("input")?.value || "").trim().toLowerCase();
-			uI?.email !== null && e && e !== uI.email ? pI() : gI();
+			n = !1, gI();
 		}));
 	}).observe(document.body, {
 		childList: !0,
-		subtree: !0,
-		characterData: !0
+		subtree: !0
 	}), e.afterEach(t), t();
 }
 function pI() {
@@ -30874,23 +30871,23 @@ function mI(e) {
 	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${sI}]`);
 }
 function hI() {
-	for (let e of document.querySelectorAll(".field .truncate.text-ink-gray-5")) if (e.textContent.trim() === lI("Email")) return e.closest(".field");
+	for (let e of document.querySelectorAll("div.h-8.items-center")) if (e.firstChild?.textContent?.trim() === lI("Emails")) return e;
 	return null;
 }
 function gI() {
-	let e = document.querySelector(`[${sI}]`), t = uI?.unsubscribed ? hI() : null, n = t?.querySelector(".ml-1") || t?.lastElementChild;
-	if (!n) {
+	let e = document.querySelector(`[${sI}]`), t = uI?.unsubscribed ? hI() : null;
+	if (!t) {
 		e?.remove();
 		return;
 	}
-	if (e && e.parentElement === n) return;
+	if (e && e.parentElement === t) return;
 	e?.remove();
-	let r = document.createElement("span");
-	r.setAttribute(sI, ""), r.className = "inline-flex shrink-0", r.title = lI("This email address is unsubscribed from broadcast emails."), Zl($(iD, {
+	let n = document.createElement("span");
+	n.setAttribute(sI, ""), n.className = "ml-2 inline-flex shrink-0", n.title = lI("This email address is unsubscribed from broadcast emails."), Zl($(iD, {
 		theme: "red",
 		variant: "subtle",
 		label: lI("Unsubscribed")
-	}), r), n.appendChild(r);
+	}), n), t.appendChild(n);
 }
 //#endregion
 //#region src/main.js
