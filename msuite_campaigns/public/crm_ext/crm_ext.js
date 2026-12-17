@@ -24706,7 +24706,10 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 	"checked",
 	"indeterminate",
 	"aria-label"
-], MO = ["href", "onClick"], NO = ["onClick"], PO = ["checked", "aria-label"], FO = { class: "flex flex-col gap-3" }, IO = { class: "text-sm text-ink-gray-6" }, LO = { class: "flex justify-end gap-2" }, RO = {
+], MO = ["href", "onClick"], NO = ["onClick"], PO = ["checked", "aria-label"], FO = { class: "flex flex-col gap-3" }, IO = {
+	key: 1,
+	class: "text-sm text-ink-gray-6"
+}, LO = { class: "flex justify-end gap-2" }, RO = {
 	key: 0,
 	class: "fixed bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-outline-gray-2 bg-surface-modal px-4 py-2 shadow-xl"
 }, zO = { class: "text-base text-ink-gray-8" }, BO = 20, VO = "__any__", HO = {
@@ -24771,10 +24774,17 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 			} catch {
 				o.value = null;
 			}
-			for (let e of Object.keys(h)) s.value.some((t) => t.key === e) || delete h[e];
+			for (let e of Object.keys(v)) s.value.some((t) => t.key === e) || delete v[e];
 		}
 		l();
-		let u = /* @__PURE__ */ L(!1), d = /* @__PURE__ */ L(!1), f = /* @__PURE__ */ L("Excel"), p = Q(() => [
+		let u = /* @__PURE__ */ L(!1), d = /* @__PURE__ */ L(!1), f = /* @__PURE__ */ L("Excel"), p = /* @__PURE__ */ L("selected");
+		function m() {
+			p.value = T.value.size ? "selected" : "all", d.value = !0;
+		}
+		function h() {
+			return p.value === "selected" && T.value.size > 0;
+		}
+		let g = Q(() => [
 			{
 				label: __("Import"),
 				icon: () => $(fO, { class: "size-4" }),
@@ -24786,7 +24796,7 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 			{
 				label: __("Export"),
 				icon: () => $(gO, { class: "size-4" }),
-				onClick: () => d.value = !0
+				onClick: m
 			},
 			{
 				label: __("Customize Quick Filters"),
@@ -24794,38 +24804,42 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 				onClick: () => u.value = !0
 			}
 		]);
-		function m() {
+		function _() {
 			let e = new URLSearchParams({
 				file_format_type: f.value,
 				title: t.section.label,
 				doctype: t.section.doctype,
 				fields: JSON.stringify(["name", ...t.section.columns.map((e) => e.key)]),
-				filters: JSON.stringify(j()),
+				filters: JSON.stringify(h() ? [[
+					"name",
+					"in",
+					[...T.value]
+				]] : ne()),
 				order_by: "modified desc",
-				page_length: String(a.value || 0),
+				page_length: String(h() ? T.value.size : a.value || 0),
 				view: "Report"
 			});
 			window.location.href = `/api/method/frappe.desk.reportview.export_query?${e}`, d.value = !1;
 		}
-		let h = /* @__PURE__ */ Gt({}), g = Q(() => s.value.map((e) => _(e)).filter(Boolean).join("|"));
-		function _(e) {
-			let t = String(h[e.key] || "").trim();
+		let v = /* @__PURE__ */ Gt({}), y = Q(() => s.value.map((e) => b(e)).filter(Boolean).join("|"));
+		function b(e) {
+			let t = String(v[e.key] || "").trim();
 			return t === VO ? "" : t;
 		}
-		function v() {
-			for (let e of s.value) h[e.key] = "";
+		function x() {
+			for (let e of s.value) v[e.key] = "";
 		}
-		let y = /* @__PURE__ */ L(!1), b = Q(() => !!t.section.deleteMethod), { $dialog: x } = bO(), S = /* @__PURE__ */ L(/* @__PURE__ */ new Set()), C = /* @__PURE__ */ L(!1), w = Q(() => ({ gridTemplateColumns: [...b.value ? ["1rem"] : [], ...t.section.columns.map((e) => `minmax(0,${e.width})`)].join(" ") })), T = Q(() => i.value.length > 0 && i.value.every((e) => S.value.has(e.name))), E = Q(() => i.value.some((e) => S.value.has(e.name)));
-		function D(e) {
-			let t = new Set(S.value);
-			t.has(e) ? t.delete(e) : t.add(e), S.value = t;
+		let S = /* @__PURE__ */ L(!1), C = Q(() => !!t.section.deleteMethod), { $dialog: w } = bO(), T = /* @__PURE__ */ L(/* @__PURE__ */ new Set()), E = /* @__PURE__ */ L(!1), D = Q(() => ({ gridTemplateColumns: [...C.value ? ["1rem"] : [], ...t.section.columns.map((e) => `minmax(0,${e.width})`)].join(" ") })), O = Q(() => i.value.length > 0 && i.value.every((e) => T.value.has(e.name))), k = Q(() => i.value.some((e) => T.value.has(e.name)));
+		function A(e) {
+			let t = new Set(T.value);
+			t.has(e) ? t.delete(e) : t.add(e), T.value = t;
 		}
-		function O() {
-			S.value = T.value ? /* @__PURE__ */ new Set() : new Set(i.value.map((e) => e.name));
+		function j() {
+			T.value = O.value ? /* @__PURE__ */ new Set() : new Set(i.value.map((e) => e.name));
 		}
-		function k() {
-			let e = S.value.size, n = __(t.section.label).toLowerCase();
-			x({
+		function ee() {
+			let e = T.value.size, n = __(t.section.label).toLowerCase();
+			w({
 				title: __("Delete {0} {1}?", [e, n]),
 				message: t.section.deleteNote ? __(t.section.deleteNote) : __("This cannot be undone."),
 				size: "sm",
@@ -24837,30 +24851,30 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 					variant: "solid",
 					theme: "red",
 					onClick: ({ close: e }) => {
-						e(), A();
+						e(), te();
 					}
 				}]
 			});
 		}
-		async function A() {
-			C.value = !0;
+		async function te() {
+			E.value = !0;
 			try {
-				let e = await OE(t.section.deleteMethod, { names: JSON.stringify([...S.value]) }), n = Array.isArray(e?.deleted) ? e.deleted.length : Number(e?.deleted || 0), r = e?.failed || [];
+				let e = await OE(t.section.deleteMethod, { names: JSON.stringify([...T.value]) }), n = Array.isArray(e?.deleted) ? e.deleted.length : Number(e?.deleted || 0), r = e?.failed || [];
 				if (n && iO.success(__("Deleted {0}", [n])), r.length) {
 					let e = Object.fromEntries(i.value.map((e) => [e.name, e[t.section.columns[0].key] || e.name])), n = r.slice(0, 3).map((t) => `${e[t.name] || t.name}: ${t.reason}`);
 					r.length > 3 && n.push(__("and {0} more", [r.length - 3])), iO.error(__("Not deleted: {0}", [n.join("; ")]));
 				}
-				S.value = new Set(r.map((e) => e.name));
+				T.value = new Set(r.map((e) => e.name));
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not delete"));
 			} finally {
-				C.value = !1, ee();
+				E.value = !1, M();
 			}
 		}
-		function j() {
+		function ne() {
 			let e = [];
 			for (let t of s.value) {
-				let n = _(t);
+				let n = b(t);
 				n && e.push(t.type === "select" ? [
 					t.key,
 					"=",
@@ -24873,59 +24887,59 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 			}
 			return e;
 		}
-		async function ee(e = !1) {
-			y.value = !0;
-			let n = g.value;
+		async function M(e = !1) {
+			S.value = !0;
+			let n = y.value;
 			try {
 				let r = {
 					doctype: t.section.doctype,
 					fields: ["name", ...t.section.columns.map((e) => e.key)],
-					filters: j(),
+					filters: ne(),
 					order_by: "modified desc",
 					limit_start: e ? i.value.length : 0,
 					limit_page_length: BO
 				}, [o, s] = await Promise.all([OE("frappe.client.get_list", r), e ? a.value : OE("frappe.client.get_count", {
 					doctype: t.section.doctype,
-					filters: j()
+					filters: ne()
 				})]);
-				if (n !== g.value) return;
+				if (n !== y.value) return;
 				i.value = e ? [...i.value, ...o] : o, a.value = s;
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not load the list"));
 			} finally {
-				y.value = !1;
+				S.value = !1;
 			}
 		}
-		let te = null;
-		B(g, () => {
-			clearTimeout(te), te = setTimeout(() => ee(), 300);
-		}), ee();
-		function ne(e, t) {
+		let N = null;
+		B(y, () => {
+			clearTimeout(N), N = setTimeout(() => M(), 300);
+		}), M();
+		function re(e, t) {
 			let n = e[t.key];
 			return n == null || n === "" ? "—" : t.type === "datetime" ? rC(n).format("D MMM YYYY, h:mm a") : n;
 		}
-		function M(e) {
+		function ie(e) {
 			return {
 				name: t.section.recordRoute,
 				params: { docname: e }
 			};
 		}
-		function N(e) {
-			return r.resolve(M(e)).href;
+		function ae(e) {
+			return r.resolve(ie(e)).href;
 		}
-		function re(e) {
-			r.push(M(e));
+		function oe(e) {
+			r.push(ie(e));
 		}
-		function ie(e, t) {
-			e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || (e.preventDefault(), re(t));
+		function se(e, t) {
+			e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || (e.preventDefault(), oe(t));
 		}
 		return (t, r) => {
-			let o = Zi("Button"), c = Zi("FormControl"), _ = Zi("Dialog");
+			let o = Zi("Button"), c = Zi("FormControl"), h = Zi("Dialog");
 			return W(), G(U, null, [
 				J(uu, null, {
 					"left-header": z(() => [J(R(BD), { items: [{ label: t.__(e.section.label) }] }, null, 8, ["items"])]),
 					"right-header": z(() => [J(R(jD), {
-						options: p.value,
+						options: g.value,
 						placement: "right"
 					}, {
 						default: z(() => [J(o, {
@@ -24939,7 +24953,7 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 					}, 8, ["options"]), J(o, {
 						variant: "solid",
 						label: t.__("Create"),
-						onClick: r[0] ||= (e) => re("new")
+						onClick: r[0] ||= (e) => oe("new")
 					}, {
 						prefix: z(() => [J(R(hO), { class: "size-4" })]),
 						_: 1
@@ -24948,8 +24962,8 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 				}),
 				q("div", xO, [q("div", SO, [
 					(W(!0), G(U, null, ra(s.value, (e) => (W(), G(U, { key: e.key }, [e.type === "select" ? (W(), G("div", CO, [J(R(Sb), {
-						modelValue: h[e.key],
-						"onUpdate:modelValue": (t) => h[e.key] = t,
+						modelValue: v[e.key],
+						"onUpdate:modelValue": (t) => v[e.key] = t,
 						placeholder: t.__(e.label),
 						options: [{
 							label: t.__("Any {0}", [t.__(e.label).toLowerCase()]),
@@ -24964,51 +24978,51 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 						"placeholder",
 						"options"
 					])])) : (W(), G("div", wO, [J(R(Py), {
-						modelValue: h[e.key],
-						"onUpdate:modelValue": (t) => h[e.key] = t,
+						modelValue: v[e.key],
+						"onUpdate:modelValue": (t) => v[e.key] = t,
 						placeholder: t.__(e.label)
 					}, null, 8, [
 						"modelValue",
 						"onUpdate:modelValue",
 						"placeholder"
 					])]))], 64))), 128)),
-					g.value ? (W(), K(o, {
+					y.value ? (W(), K(o, {
 						key: 0,
 						variant: "ghost",
 						label: t.__("Clear"),
-						onClick: v
+						onClick: x
 					}, null, 8, ["label"])) : X("", !0),
 					q("span", TO, I(a.value === null ? "" : t.__("{0} records", [a.value])), 1)
-				]), q("div", EO, [y.value && !i.value.length ? (W(), G("div", DO, [J(R(Qv), { class: "size-5" })])) : i.value.length ? (W(), G("div", AO, [
+				]), q("div", EO, [S.value && !i.value.length ? (W(), G("div", DO, [J(R(Qv), { class: "size-5" })])) : i.value.length ? (W(), G("div", AO, [
 					q("div", {
 						class: "grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6",
-						style: ue(w.value)
-					}, [b.value ? (W(), G("input", {
+						style: ue(D.value)
+					}, [C.value ? (W(), G("input", {
 						key: 0,
 						type: "checkbox",
 						class: "size-3.5 cursor-pointer rounded-1",
-						checked: T.value,
-						indeterminate: E.value && !T.value,
+						checked: O.value,
+						indeterminate: k.value && !O.value,
 						"aria-label": t.__("Select all"),
-						onChange: O
+						onChange: j
 					}, null, 40, jO)) : X("", !0), (W(!0), G(U, null, ra(e.section.columns, (e) => (W(), G("span", {
 						key: e.key,
 						class: "truncate"
 					}, I(t.__(e.label)), 1))), 128))], 4),
 					(W(!0), G(U, null, ra(i.value, (r) => (W(), G("a", {
 						key: r.name,
-						href: N(r.name),
+						href: ae(r.name),
 						class: "grid cursor-pointer items-center gap-3 border-b border-outline-gray-1 px-4 py-2.5 text-base text-ink-gray-8 last:border-b-0 hover:bg-surface-gray-1",
-						style: ue(w.value),
-						onClick: (e) => ie(e, r.name)
-					}, [b.value ? (W(), G("span", {
+						style: ue(D.value),
+						onClick: (e) => se(e, r.name)
+					}, [C.value ? (W(), G("span", {
 						key: 0,
 						class: "flex items-center",
-						onClick: Ul((e) => D(r.name), ["stop", "prevent"])
+						onClick: Ul((e) => A(r.name), ["stop", "prevent"])
 					}, [q("input", {
 						type: "checkbox",
 						class: "pointer-events-none size-3.5 rounded-1",
-						checked: S.value.has(r.name),
+						checked: T.value.has(r.name),
 						"aria-label": t.__("Select"),
 						tabindex: "-1"
 					}, null, 8, PO)], 8, NO)) : X("", !0), (W(!0), G(U, null, ra(e.section.columns, (e, i) => (W(), G("span", {
@@ -25019,17 +25033,17 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 						variant: "subtle",
 						theme: n[r[e.key]] || "gray",
 						label: t.__(r[e.key])
-					}, null, 8, ["theme", "label"])) : (W(), G(U, { key: 1 }, [fs(I(ne(r, e)), 1)], 64))], 2))), 128))], 12, MO))), 128)),
+					}, null, 8, ["theme", "label"])) : (W(), G(U, { key: 1 }, [fs(I(re(r, e)), 1)], 64))], 2))), 128))], 12, MO))), 128)),
 					i.value.length < a.value ? (W(), G("button", {
 						key: 0,
 						type: "button",
 						class: "w-full py-2 text-sm text-ink-gray-7 hover:bg-surface-gray-1",
-						onClick: r[2] ||= (e) => ee(!0)
+						onClick: r[2] ||= (e) => M(!0)
 					}, I(t.__("Show more ({0} left)", [a.value - i.value.length])), 1)) : X("", !0)
-				])) : (W(), G("div", OO, [q("span", kO, I(g.value ? t.__("Nothing matches these filters") : t.__("No {0} yet", [t.__(e.section.label).toLowerCase()])), 1), g.value ? X("", !0) : (W(), K(o, {
+				])) : (W(), G("div", OO, [q("span", kO, I(y.value ? t.__("Nothing matches these filters") : t.__("No {0} yet", [t.__(e.section.label).toLowerCase()])), 1), y.value ? X("", !0) : (W(), K(o, {
 					key: 0,
 					label: t.__("Create"),
-					onClick: r[1] ||= (e) => re("new")
+					onClick: r[1] ||= (e) => oe("new")
 				}, {
 					prefix: z(() => [J(R(hO), { class: "size-4" })]),
 					_: 1
@@ -25050,9 +25064,9 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 					"label",
 					"current"
 				]),
-				J(_, {
+				J(h, {
 					open: d.value,
-					"onUpdate:open": r[6] ||= (e) => d.value = e,
+					"onUpdate:open": r[7] ||= (e) => d.value = e,
 					title: t.__("Export {0}", [t.__(e.section.label)]),
 					size: "sm"
 				}, {
@@ -25068,30 +25082,51 @@ var xO = { class: "flex min-h-0 flex-1 flex-col" }, SO = { class: "flex flex-wra
 							label: "CSV",
 							value: "CSV"
 						}]
-					}, null, 8, ["modelValue", "label"]), q("p", IO, I(g.value ? t.__("Exports the {0} records that match the filters.", [a.value]) : t.__("Exports all {0} records.", [a.value])), 1)])]),
+					}, null, 8, ["modelValue", "label"]), T.value.size ? (W(), K(c, {
+						key: 0,
+						modelValue: p.value,
+						"onUpdate:modelValue": r[5] ||= (e) => p.value = e,
+						type: "select",
+						label: t.__("Records"),
+						options: [{
+							label: t.__("Selected ({0})", [T.value.size]),
+							value: "selected"
+						}, {
+							label: y.value ? t.__("All matching the filters ({0})", [a.value]) : t.__("All ({0})", [a.value]),
+							value: "all"
+						}]
+					}, null, 8, [
+						"modelValue",
+						"label",
+						"options"
+					])) : (W(), G("p", IO, I(y.value ? t.__("Exports the {0} records that match the filters.", [a.value]) : t.__("Exports all {0} records.", [a.value])), 1))])]),
 					actions: z(() => [q("div", LO, [J(o, {
 						label: t.__("Cancel"),
-						onClick: r[5] ||= (e) => d.value = !1
+						onClick: r[6] ||= (e) => d.value = !1
 					}, null, 8, ["label"]), J(o, {
 						variant: "solid",
 						label: t.__("Download"),
 						disabled: !a.value,
-						onClick: m
+						onClick: _
 					}, null, 8, ["label", "disabled"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
-				S.value.size ? (W(), G("div", RO, [
-					q("span", zO, I(t.__("{0} selected", [S.value.size])), 1),
+				T.value.size ? (W(), G("div", RO, [
+					q("span", zO, I(t.__("{0} selected", [T.value.size])), 1),
+					J(o, {
+						label: t.__("Export"),
+						onClick: m
+					}, null, 8, ["label"]),
 					J(o, {
 						theme: "red",
 						label: t.__("Delete"),
-						loading: C.value,
-						onClick: k
+						loading: E.value,
+						onClick: ee
 					}, null, 8, ["label", "loading"]),
 					J(o, {
 						variant: "ghost",
 						"aria-label": t.__("Clear selection"),
-						onClick: r[7] ||= (e) => S.value = /* @__PURE__ */ new Set()
+						onClick: r[8] ||= (e) => T.value = /* @__PURE__ */ new Set()
 					}, {
 						default: z(() => [J(R(fu), { class: "size-4" })]),
 						_: 1
@@ -30240,7 +30275,10 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 	"checked",
 	"indeterminate",
 	"aria-label"
-], NP = ["onClick", "onKeydown"], PP = ["onClick"], FP = ["checked", "aria-label"], IP = ["title"], LP = { class: "truncate" }, RP = { class: "truncate" }, zP = ["href", "onClick"], BP = { class: "flex flex-col gap-3" }, VP = { class: "text-sm text-ink-gray-6" }, HP = { class: "flex justify-end gap-2" }, UP = {
+], NP = ["onClick", "onKeydown"], PP = ["onClick"], FP = ["checked", "aria-label"], IP = ["title"], LP = { class: "truncate" }, RP = { class: "truncate" }, zP = ["href", "onClick"], BP = { class: "flex flex-col gap-3" }, VP = {
+	key: 1,
+	class: "text-sm text-ink-gray-6"
+}, HP = { class: "flex justify-end gap-2" }, UP = {
 	key: 0,
 	class: "fixed bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-outline-gray-2 bg-surface-modal px-4 py-2 shadow-xl"
 }, WP = { class: "text-base text-ink-gray-8" }, GP = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribes", KP = 50, qP = "msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes", JP = "__any__", YP = {
@@ -30305,7 +30343,14 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 		function f() {
 			for (let e of o.value) s[e.key] = "";
 		}
-		let p = Q(() => JSON.stringify(d()) === "{}" ? "" : JSON.stringify(d())), m = /* @__PURE__ */ L(!1), h = /* @__PURE__ */ L(!1), g = /* @__PURE__ */ L("Excel"), _ = Q(() => [
+		let p = Q(() => JSON.stringify(d()) === "{}" ? "" : JSON.stringify(d())), m = /* @__PURE__ */ L(!1), h = /* @__PURE__ */ L(!1), g = /* @__PURE__ */ L("Excel"), _ = /* @__PURE__ */ L("selected");
+		function v() {
+			_.value = T.value.size ? "selected" : "all", h.value = !0;
+		}
+		function y() {
+			return _.value === "selected" && T.value.size > 0;
+		}
+		let b = Q(() => [
 			{
 				label: __("Import"),
 				icon: () => $(fO, { class: "size-4" }),
@@ -30317,7 +30362,7 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 			{
 				label: __("Export"),
 				icon: () => $(gO, { class: "size-4" }),
-				onClick: () => h.value = !0
+				onClick: v
 			},
 			{
 				label: __("Customize Quick Filters"),
@@ -30325,24 +30370,27 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 				onClick: () => m.value = !0
 			}
 		]);
-		function v() {
-			let e = new URLSearchParams({
+		function x() {
+			let e = new URLSearchParams(y() ? {
+				file_format: g.value,
+				names: JSON.stringify([...T.value])
+			} : {
 				file_format: g.value,
 				filters: JSON.stringify(d())
 			});
 			window.location.href = `/api/method/msuite_campaigns.broadcast.api.v1.unsubscribes.export_unsubscribes?${e}`, h.value = !1;
 		}
-		let y = /* @__PURE__ */ L(!1), b = /* @__PURE__ */ L(!1), { $dialog: x } = bO(), S = /* @__PURE__ */ L(/* @__PURE__ */ new Set()), C = /* @__PURE__ */ L(!1), w = Q(() => ({ gridTemplateColumns: `${b.value ? "1rem " : ""}minmax(0,2fr) minmax(0,1.2fr) minmax(0,1.6fr)` })), T = Q(() => n.value.length > 0 && n.value.every((e) => S.value.has(e.name))), E = Q(() => n.value.some((e) => S.value.has(e.name)));
-		function D(e) {
-			let t = new Set(S.value);
-			t.has(e) ? t.delete(e) : t.add(e), S.value = t;
+		let S = /* @__PURE__ */ L(!1), C = /* @__PURE__ */ L(!1), { $dialog: w } = bO(), T = /* @__PURE__ */ L(/* @__PURE__ */ new Set()), E = /* @__PURE__ */ L(!1), D = Q(() => ({ gridTemplateColumns: `${C.value ? "1rem " : ""}minmax(0,2fr) minmax(0,1.2fr) minmax(0,1.6fr)` })), O = Q(() => n.value.length > 0 && n.value.every((e) => T.value.has(e.name))), k = Q(() => n.value.some((e) => T.value.has(e.name)));
+		function A(e) {
+			let t = new Set(T.value);
+			t.has(e) ? t.delete(e) : t.add(e), T.value = t;
 		}
-		function O() {
-			S.value = T.value ? /* @__PURE__ */ new Set() : new Set(n.value.map((e) => e.name));
+		function j() {
+			T.value = O.value ? /* @__PURE__ */ new Set() : new Set(n.value.map((e) => e.name));
 		}
-		function k() {
-			let e = S.value.size;
-			x({
+		function ee() {
+			let e = T.value.size;
+			w({
 				title: __("Delete {0} unsubscribes?", [e]),
 				message: __("Broadcast emails will reach these addresses again: their email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone."),
 				size: "sm",
@@ -30354,28 +30402,28 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 					variant: "solid",
 					theme: "red",
 					onClick: ({ close: e }) => {
-						e(), A();
+						e(), te();
 					}
 				}]
 			});
 		}
-		async function A() {
-			C.value = !0;
+		async function te() {
+			E.value = !0;
 			try {
-				let e = await OE(qP, { names: JSON.stringify([...S.value]) }), t = e?.failed || [];
+				let e = await OE(qP, { names: JSON.stringify([...T.value]) }), t = e?.failed || [];
 				if (e?.deleted?.length && iO.success(__("Deleted {0}", [e.deleted.length])), t.length) {
 					let e = Object.fromEntries(n.value.map((e) => [e.name, e.email]));
 					iO.error(__("Not deleted: {0}", [t.map((t) => `${e[t.name] || t.name}: ${t.reason}`).join("; ")]));
 				}
-				S.value = new Set(t.map((e) => e.name));
+				T.value = new Set(t.map((e) => e.name));
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not delete"));
 			} finally {
-				C.value = !1, j();
+				E.value = !1, ne();
 			}
 		}
-		async function j(e = !1) {
-			y.value = !0;
+		async function ne(e = !1) {
+			S.value = !0;
 			let t = p.value;
 			try {
 				let i = await OE(GP, {
@@ -30384,30 +30432,30 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 					length: KP
 				});
 				if (t !== p.value) return;
-				n.value = e ? [...n.value, ...i?.rows || []] : i?.rows || [], r.value = i?.total || 0, b.value = !!i?.can_delete;
+				n.value = e ? [...n.value, ...i?.rows || []] : i?.rows || [], r.value = i?.total || 0, C.value = !!i?.can_delete;
 			} catch (e) {
 				iO.error(e.messages?.[0] || __("Could not load the list"));
 			} finally {
-				y.value = !1;
+				S.value = !1;
 			}
 		}
-		let ee = null;
+		let M = null;
 		B(p, () => {
-			clearTimeout(ee), ee = setTimeout(() => j(), 300);
-		}), j();
-		function te(e) {
+			clearTimeout(M), M = setTimeout(() => ne(), 300);
+		}), ne();
+		function N(e) {
 			return e ? rC(e).format("D MMM YYYY, h:mm a") : "—";
 		}
-		function ne(e) {
+		function re(e) {
 			return {
 				name: "Broadcast",
 				params: { docname: e }
 			};
 		}
-		function M(e) {
-			return t.resolve(ne(e)).href;
+		function ie(e) {
+			return t.resolve(re(e)).href;
 		}
-		function N(e, n) {
+		function ae(e, n) {
 			let r = {
 				name: "Unsubscribe",
 				params: { docname: n }
@@ -30418,8 +30466,8 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 			}
 			t.push(r);
 		}
-		function re(e, n) {
-			e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || (e.preventDefault(), t.push(ne(n)));
+		function oe(e, n) {
+			e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || (e.preventDefault(), t.push(re(n)));
 		}
 		return (t, i) => {
 			let a = Zi("Button"), c = Zi("FormControl"), u = Zi("Dialog");
@@ -30427,7 +30475,7 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 				J(uu, null, {
 					"left-header": z(() => [J(R(BD), { items: [{ label: t.__(e.section.label) }] }, null, 8, ["items"])]),
 					"right-header": z(() => [J(R(jD), {
-						options: _.value,
+						options: b.value,
 						placement: "right"
 					}, {
 						default: z(() => [J(a, {
@@ -30474,19 +30522,19 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 						onClick: f
 					}, null, 8, ["label"])) : X("", !0),
 					q("span", TP, I(r.value === null ? "" : t.__("{0} unsubscribed", [r.value])), 1)
-				]), q("div", EP, [y.value && !n.value.length ? (W(), G("div", DP, [J(R(Qv), { class: "size-5" })])) : n.value.length ? (W(), G("div", jP, [
+				]), q("div", EP, [S.value && !n.value.length ? (W(), G("div", DP, [J(R(Qv), { class: "size-5" })])) : n.value.length ? (W(), G("div", jP, [
 					q("div", {
 						class: "grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6",
-						style: ue(w.value)
+						style: ue(D.value)
 					}, [
-						b.value ? (W(), G("input", {
+						C.value ? (W(), G("input", {
 							key: 0,
 							type: "checkbox",
 							class: "size-3.5 cursor-pointer rounded-1",
-							checked: T.value,
-							indeterminate: E.value && !T.value,
+							checked: O.value,
+							indeterminate: k.value && !O.value,
 							"aria-label": t.__("Select all"),
-							onChange: O
+							onChange: j
 						}, null, 40, MP)) : X("", !0),
 						q("span", null, I(t.__("Email")), 1),
 						q("span", null, I(t.__("Unsubscribed")), 1),
@@ -30497,18 +30545,18 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 						role: "link",
 						tabindex: "0",
 						class: "grid cursor-pointer items-center gap-3 border-b border-outline-gray-1 px-4 py-2.5 text-base text-ink-gray-8 last:border-b-0 hover:bg-surface-gray-1",
-						style: ue(w.value),
-						onClick: (t) => N(t, e.name),
-						onKeydown: Gl((t) => N(t, e.name), ["enter"])
+						style: ue(D.value),
+						onClick: (t) => ae(t, e.name),
+						onKeydown: Gl((t) => ae(t, e.name), ["enter"])
 					}, [
-						b.value ? (W(), G("span", {
+						C.value ? (W(), G("span", {
 							key: 0,
 							class: "flex items-center",
-							onClick: Ul((t) => D(e.name), ["stop"])
+							onClick: Ul((t) => A(e.name), ["stop"])
 						}, [q("input", {
 							type: "checkbox",
 							class: "pointer-events-none size-3.5 rounded-1",
-							checked: S.value.has(e.name),
+							checked: T.value.has(e.name),
 							"aria-label": t.__("Select"),
 							tabindex: "-1"
 						}, null, 8, FP)], 8, PP)) : X("", !0),
@@ -30516,19 +30564,19 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 							class: "truncate font-medium text-ink-gray-9",
 							title: e.email
 						}, I(e.email), 9, IP),
-						q("span", LP, I(te(e.unsubscribed_at)), 1),
+						q("span", LP, I(N(e.unsubscribed_at)), 1),
 						q("span", RP, [e.broadcast ? (W(), G("a", {
 							key: 0,
-							href: M(e.broadcast),
+							href: ie(e.broadcast),
 							class: "text-ink-blue-link hover:underline",
-							onClick: Ul((t) => re(t, e.broadcast), ["stop"])
+							onClick: Ul((t) => oe(t, e.broadcast), ["stop"])
 						}, I(e.broadcast_title || e.broadcast), 9, zP)) : (W(), G(U, { key: 1 }, [fs("—")], 64))])
 					], 44, NP))), 128)),
 					n.value.length < r.value ? (W(), G("button", {
 						key: 0,
 						type: "button",
 						class: "w-full py-2 text-sm text-ink-gray-7 hover:bg-surface-gray-1",
-						onClick: i[0] ||= (e) => j(!0)
+						onClick: i[0] ||= (e) => ne(!0)
 					}, I(t.__("Show more ({0} left)", [r.value - n.value.length])), 1)) : X("", !0)
 				])) : (W(), G("div", OP, [q("span", kP, I(p.value ? t.__("Nothing matches these filters") : t.__("No one has unsubscribed yet")), 1), p.value ? X("", !0) : (W(), G("span", AP, I(t.__("People who click Unsubscribe in a broadcast email show here.")), 1))]))])]),
 				J(dO, {
@@ -30548,7 +30596,7 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 				]),
 				J(u, {
 					open: h.value,
-					"onUpdate:open": i[4] ||= (e) => h.value = e,
+					"onUpdate:open": i[5] ||= (e) => h.value = e,
 					title: t.__("Export {0}", [t.__(e.section.label)]),
 					size: "sm"
 				}, {
@@ -30564,30 +30612,51 @@ var tM = { class: "flex items-center gap-2" }, nM = { class: "flex-1 overflow-y-
 							label: "CSV",
 							value: "CSV"
 						}]
-					}, null, 8, ["modelValue", "label"]), q("p", VP, I(p.value ? t.__("Exports the {0} unsubscribes that match the filters.", [r.value]) : t.__("Exports all {0} unsubscribes.", [r.value])), 1)])]),
+					}, null, 8, ["modelValue", "label"]), T.value.size ? (W(), K(c, {
+						key: 0,
+						modelValue: _.value,
+						"onUpdate:modelValue": i[3] ||= (e) => _.value = e,
+						type: "select",
+						label: t.__("Records"),
+						options: [{
+							label: t.__("Selected ({0})", [T.value.size]),
+							value: "selected"
+						}, {
+							label: p.value ? t.__("All matching the filters ({0})", [r.value]) : t.__("All ({0})", [r.value]),
+							value: "all"
+						}]
+					}, null, 8, [
+						"modelValue",
+						"label",
+						"options"
+					])) : (W(), G("p", VP, I(p.value ? t.__("Exports the {0} unsubscribes that match the filters.", [r.value]) : t.__("Exports all {0} unsubscribes.", [r.value])), 1))])]),
 					actions: z(() => [q("div", HP, [J(a, {
 						label: t.__("Cancel"),
-						onClick: i[3] ||= (e) => h.value = !1
+						onClick: i[4] ||= (e) => h.value = !1
 					}, null, 8, ["label"]), J(a, {
 						variant: "solid",
 						label: t.__("Download"),
 						disabled: !r.value,
-						onClick: v
+						onClick: x
 					}, null, 8, ["label", "disabled"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
-				S.value.size ? (W(), G("div", UP, [
-					q("span", WP, I(t.__("{0} selected", [S.value.size])), 1),
+				T.value.size ? (W(), G("div", UP, [
+					q("span", WP, I(t.__("{0} selected", [T.value.size])), 1),
+					J(a, {
+						label: t.__("Export"),
+						onClick: v
+					}, null, 8, ["label"]),
 					J(a, {
 						theme: "red",
 						label: t.__("Delete"),
-						loading: C.value,
-						onClick: k
+						loading: E.value,
+						onClick: ee
 					}, null, 8, ["label", "loading"]),
 					J(a, {
 						variant: "ghost",
 						"aria-label": t.__("Clear selection"),
-						onClick: i[5] ||= (e) => S.value = /* @__PURE__ */ new Set()
+						onClick: i[6] ||= (e) => T.value = /* @__PURE__ */ new Set()
 					}, {
 						default: z(() => [J(R(fu), { class: "size-4" })]),
 						_: 1

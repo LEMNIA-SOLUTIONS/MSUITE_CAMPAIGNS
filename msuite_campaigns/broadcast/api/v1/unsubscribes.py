@@ -50,15 +50,19 @@ MAX_EXPORT_ROWS = 50000
 
 @frappe.whitelist()
 def export_unsubscribes(
-	file_format: str = "Excel", search: str = "", broadcast: str = "", filters: str | dict = ""
+	file_format: str = "Excel",
+	search: str = "",
+	broadcast: str = "",
+	filters: str | dict = "",
+	names: str | list = "",
 ) -> None:
-	"""Download the unsubscribes that match the list's filters, as Excel or CSV.
+	"""Download the unsubscribes that match the list's filters, or the selected ones, as Excel or CSV.
 
 	Open to anyone who can read Broadcasts, like the list: Frappe's own report
 	export needs export rights on Email Unsubscribe, which only System Manager has.
 	"""
 	frappe.has_permission("Broadcast", "read", throw=True)
-	q = _query(search, broadcast, filters)
+	q = _query(search, broadcast, filters, names)
 	rows = frappe.db.sql(f"{q['select']} LIMIT {MAX_EXPORT_ROWS}", q["values"], as_dict=True)
 	data = [["Email", "Unsubscribed At", "Source Broadcast", "Broadcast Title", "Reference Document Type", "Reference Name"]]
 	for r in rows:
@@ -86,7 +90,7 @@ def export_unsubscribes(
 _EXACT_FIELDTYPES = {"Check", "Select", "Int", "Float", "Currency", "Date"}
 
 
-def _query(search: str = "", broadcast: str = "", filters: str | dict = "") -> dict:
+def _query(search: str = "", broadcast: str = "", filters: str | dict = "", names: str | list = "") -> dict:
 	"""The SQL for the global unsubscribes that match the filters.
 
 	`filters` holds the list's quick filters by fieldname. Only fields of
@@ -125,6 +129,12 @@ def _query(search: str = "", broadcast: str = "", filters: str | dict = "") -> d
 		else:
 			conditions.append(f"u.`{fieldname}` LIKE %({key})s")
 			values[key] = f"%{value}%"
+
+	# only these records, such as the rows selected in the list
+	selected = frappe.parse_json(names) if isinstance(names, str) and names else (names or [])
+	if selected:
+		conditions.append("u.name IN %(names)s")
+		values["names"] = tuple(str(n) for n in selected)
 
 	joins = f"LEFT JOIN `tabBroadcast` b ON b.name = {source}"
 	where = " AND ".join(conditions)

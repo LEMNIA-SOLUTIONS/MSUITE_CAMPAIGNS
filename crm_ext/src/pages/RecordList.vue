@@ -133,7 +133,17 @@
           :label="__('Format')"
           :options="[{ label: 'Excel', value: 'Excel' }, { label: 'CSV', value: 'CSV' }]"
         />
-        <p class="text-sm text-ink-gray-6">
+        <FormControl
+          v-if="selected.size"
+          v-model="exportScope"
+          type="select"
+          :label="__('Records')"
+          :options="[
+            { label: __('Selected ({0})', [selected.size]), value: 'selected' },
+            { label: search ? __('All matching the filters ({0})', [total]) : __('All ({0})', [total]), value: 'all' },
+          ]"
+        />
+        <p v-else class="text-sm text-ink-gray-6">
           {{ search ? __('Exports the {0} records that match the filters.', [total]) : __('Exports all {0} records.', [total]) }}
         </p>
       </div>
@@ -154,6 +164,7 @@
     <span class="text-base text-ink-gray-8">
       {{ __('{0} selected', [selected.size]) }}
     </span>
+    <Button :label="__('Export')" @click="openExport" />
     <Button theme="red" :label="__('Delete')" :loading="deleting" @click="confirmDelete" />
     <Button variant="ghost" :aria-label="__('Clear selection')" @click="selected = new Set()">
       <LucideX class="size-4" />
@@ -243,6 +254,17 @@ loadQuickFilters()
 const customizing = ref(false)
 const exporting = ref(false)
 const exportFormat = ref('Excel')
+// With rows selected, the export is of those rows unless "All" is chosen
+const exportScope = ref('selected')
+
+function openExport() {
+  exportScope.value = selected.value.size ? 'selected' : 'all'
+  exporting.value = true
+}
+
+function exportingSelected() {
+  return exportScope.value === 'selected' && selected.value.size > 0
+}
 const menuOptions = computed(() => [
   {
     label: __('Import'),
@@ -252,7 +274,7 @@ const menuOptions = computed(() => [
   {
     label: __('Export'),
     icon: () => h(LucideUpload, { class: 'size-4' }),
-    onClick: () => (exporting.value = true),
+    onClick: openExport,
   },
   {
     label: __('Customize Quick Filters'),
@@ -261,16 +283,16 @@ const menuOptions = computed(() => [
   },
 ])
 
-// Downloads the filtered records with Frappe's report export, as CRM does
+// Downloads the selected or filtered records with Frappe's report export, as CRM does
 function exportRows() {
   const params = new URLSearchParams({
     file_format_type: exportFormat.value,
     title: props.section.label,
     doctype: props.section.doctype,
     fields: JSON.stringify(['name', ...props.section.columns.map((c) => c.key)]),
-    filters: JSON.stringify(filters()),
+    filters: JSON.stringify(exportingSelected() ? [['name', 'in', [...selected.value]]] : filters()),
     order_by: 'modified desc',
-    page_length: String(total.value || 0),
+    page_length: String(exportingSelected() ? selected.value.size : total.value || 0),
     view: 'Report',
   })
   window.location.href = `/api/method/frappe.desk.reportview.export_query?${params}`

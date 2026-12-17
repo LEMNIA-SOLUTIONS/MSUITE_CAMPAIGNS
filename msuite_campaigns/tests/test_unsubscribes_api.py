@@ -150,3 +150,13 @@ class TestUnsubscribesApi(IntegrationTestCase):
 		content = frappe.response["result"]
 		self.assertIn("export-row@example.com", content)
 		self.assertIn("Email", content.splitlines()[0])
+
+	def test_export_of_selected_rows_only(self):
+		from msuite_campaigns.broadcast.api.v1.unsubscribes import export_unsubscribes
+
+		picked = self._global("export-picked@example.com")
+		self._global("export-not-picked@example.com")
+		export_unsubscribes(file_format="CSV", names=json.dumps([picked.name]))
+		content = frappe.response["result"]
+		self.assertIn("export-picked@example.com", content)
+		self.assertNotIn("export-not-picked@example.com", content)

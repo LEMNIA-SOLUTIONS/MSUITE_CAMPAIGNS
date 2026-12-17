@@ -128,7 +128,17 @@
           :label="__('Format')"
           :options="[{ label: 'Excel', value: 'Excel' }, { label: 'CSV', value: 'CSV' }]"
         />
-        <p class="text-sm text-ink-gray-6">
+        <FormControl
+          v-if="selected.size"
+          v-model="exportScope"
+          type="select"
+          :label="__('Records')"
+          :options="[
+            { label: __('Selected ({0})', [selected.size]), value: 'selected' },
+            { label: search ? __('All matching the filters ({0})', [total]) : __('All ({0})', [total]), value: 'all' },
+          ]"
+        />
+        <p v-else class="text-sm text-ink-gray-6">
           {{ search ? __('Exports the {0} unsubscribes that match the filters.', [total]) : __('Exports all {0} unsubscribes.', [total]) }}
         </p>
       </div>
@@ -147,6 +157,7 @@
     class="fixed bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-outline-gray-2 bg-surface-modal px-4 py-2 shadow-xl"
   >
     <span class="text-base text-ink-gray-8">{{ __('{0} selected', [selected.size]) }}</span>
+    <Button :label="__('Export')" @click="openExport" />
     <Button theme="red" :label="__('Delete')" :loading="deleting" @click="confirmDelete" />
     <Button variant="ghost" :aria-label="__('Clear selection')" @click="selected = new Set()">
       <LucideX class="size-4" />
@@ -242,6 +253,17 @@ const search = computed(() => JSON.stringify(filterValues()) === '{}' ? '' : JSO
 const customizing = ref(false)
 const exporting = ref(false)
 const exportFormat = ref('Excel')
+// With rows selected, the export is of those rows unless "All" is chosen
+const exportScope = ref('selected')
+
+function openExport() {
+  exportScope.value = selected.value.size ? 'selected' : 'all'
+  exporting.value = true
+}
+
+function exportingSelected() {
+  return exportScope.value === 'selected' && selected.value.size > 0
+}
 const menuOptions = computed(() => [
   {
     label: __('Import'),
@@ -251,7 +273,7 @@ const menuOptions = computed(() => [
   {
     label: __('Export'),
     icon: () => h(LucideUpload, { class: 'size-4' }),
-    onClick: () => (exporting.value = true),
+    onClick: openExport,
   },
   {
     label: __('Customize Quick Filters'),
@@ -261,7 +283,11 @@ const menuOptions = computed(() => [
 ])
 
 function exportRows() {
-  const params = new URLSearchParams({ file_format: exportFormat.value, filters: JSON.stringify(filterValues()) })
+  const params = new URLSearchParams(
+    exportingSelected()
+      ? { file_format: exportFormat.value, names: JSON.stringify([...selected.value]) }
+      : { file_format: exportFormat.value, filters: JSON.stringify(filterValues()) },
+  )
   window.location.href = `/api/method/msuite_campaigns.broadcast.api.v1.unsubscribes.export_unsubscribes?${params}`
   exporting.value = false
 }
