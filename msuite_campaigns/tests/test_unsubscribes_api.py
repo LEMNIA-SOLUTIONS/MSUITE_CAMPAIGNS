@@ -46,6 +46,9 @@ class TestUnsubscribesApi(IntegrationTestCase):
 		self.assertEqual(res["global_unsubscribe"], 1)
 		self.assertTrue(res["unsubscribed_at"])
 		self.assertIsNone(res["source_broadcast"])
+		# Administrator may change and delete Email Unsubscribe records
+		self.assertTrue(res["can_edit"])
+		self.assertTrue(res["can_delete"])
 
 	def test_one_record_needs_broadcast_read_permission(self):
 		name = frappe.db.get_value("Email Unsubscribe", {"email": EMAIL})

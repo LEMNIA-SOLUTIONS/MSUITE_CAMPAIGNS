@@ -66,7 +66,7 @@ def get_unsubscribe(name: str) -> dict:
 
 	Returns:
 		dict: email, global_unsubscribe, unsubscribed_at, reference_doctype,
-		reference_name, source_broadcast, broadcast_title, source_campaign.
+		reference_name, source_broadcast, broadcast_title, source_campaign, can_edit, can_delete.
 	"""
 	frappe.has_permission("Broadcast", "read", throw=True)
 	if not frappe.db.exists("Email Unsubscribe", name):
@@ -86,6 +86,9 @@ def get_unsubscribe(name: str) -> dict:
 		"source_broadcast": broadcast,
 		"broadcast_title": frappe.db.get_value("Broadcast", broadcast, "title") if broadcast else None,
 		"source_campaign": doc.get("source_campaign"),
+		# Saving goes through frappe.client, so Email Unsubscribe's own write permission decides
+		"can_edit": bool(frappe.has_permission("Email Unsubscribe", "write", doc=doc)),
+		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete", doc=doc)),
 	}
 
 
