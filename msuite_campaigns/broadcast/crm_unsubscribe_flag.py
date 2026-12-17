@@ -28,7 +28,8 @@ _FIELD = {
 	"insert_after": "email",
 	"read_only": 1,
 	"no_copy": 1,
-	"description": "Ticked when this email address is unsubscribed from broadcast emails.",
+	# Kept empty: an update must clear the help text an earlier version set
+	"description": "",
 }
 
 
