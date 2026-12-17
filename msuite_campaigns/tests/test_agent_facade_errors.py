@@ -55,7 +55,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             campaign_name="Facade Test Campaign 2",
             start_date="2026-07-01",
             end_date="2026-07-31",
-            objective="Traffic"
+            objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
         campaign_name = campaign_res["data"]["id"]
@@ -139,7 +139,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             campaign_name="Facade Test Campaign 3",
             start_date="2026-07-01",
             end_date="2026-07-31",
-            objective="Traffic"
+            objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
         campaign_name = campaign_res["data"]["id"]
@@ -180,7 +180,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             campaign_name="Empty Publish Campaign",
             start_date="2026-07-01",
             end_date="2026-07-31",
-            objective="Traffic"
+            objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
         campaign_name = campaign_res["data"]["id"]
@@ -225,7 +225,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
                 campaign_name="Publish Child Fails Campaign",
                 start_date="2026-07-01",
                 end_date="2026-07-31",
-                objective="Traffic"
+                objective="Awareness"
             )
             self.assertTrue(campaign_res["ok"])
             campaign_name = campaign_res["data"]["id"]
@@ -274,7 +274,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             campaign_name="Facade Test Campaign 5",
             start_date="2026-07-01",
             end_date="2026-07-31",
-            objective="Traffic"
+            objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
         campaign_name = campaign_res["data"]["id"]
@@ -336,7 +336,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             campaign_name="Facade Test Campaign 6",
             start_date="2026-07-01",
             end_date="2026-07-31",
-            objective="Traffic"
+            objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
         campaign_name = campaign_res["data"]["id"]
@@ -445,7 +445,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             campaign_name="Facade Test Campaign 7",
             start_date="2026-07-01",
             end_date="2026-07-31",
-            objective="Traffic"
+            objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
         campaign_name = campaign_res["data"]["id"]

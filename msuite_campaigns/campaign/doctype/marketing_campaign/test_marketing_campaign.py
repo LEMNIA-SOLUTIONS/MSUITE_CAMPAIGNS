@@ -452,3 +452,57 @@ class TestMarketingCampaignEndOfDay(IntegrationTestCase):
 			self.assertEqual(get_datetime(get(midnight.name)), get_datetime("2031-10-05 23:59:59"))
 			self.assertEqual(get_datetime(get(timed.name)), get_datetime("2031-11-05 17:45:00"))
 			self.assertIsNone(get(blank.name))
+
+
+class TestMarketingCampaignHiddenObjectives(IntegrationTestCase):
+	"""UAT ADM3-023: Traffic and Sales are not offered for a new campaign, as the ad composer does not offer them."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		frappe.db.delete("Marketing Campaign", {"campaign_name": ["like", "TestMCObj%"]})
+
+	def _doc(self, objective: str):
+		"""Return an unsaved Draft campaign with the given objective."""
+		return frappe.get_doc(
+			{
+				"doctype": "Marketing Campaign",
+				"campaign_name": f"TestMCObj {frappe.generate_hash(length=8)}",
+				"status": "Draft",
+				"start_date": "2031-10-01 09:00:00",
+				"end_date": "2031-10-05 17:00:00",
+				"objective": objective,
+			}
+		)
+
+	def test_new_campaign_cannot_use_a_hidden_objective(self):
+		for objective in ("Traffic", "Sales"):
+			with self.subTest(objective=objective), self.assertRaises(frappe.ValidationError) as ctx:
+				self._doc(objective).insert(ignore_permissions=True)
+			self.assertIn(objective, str(ctx.exception))
+
+	def test_new_campaign_accepts_the_offered_objectives(self):
+		for objective in ("", "Awareness", "Engagement", "Leads", "App Promotion"):
+			with self.subTest(objective=objective):
+				self.assertTrue(self._doc(objective).insert(ignore_permissions=True).name)
+
+	def test_existing_traffic_campaign_still_loads_and_saves(self):
+		doc = self._doc("Leads").insert(ignore_permissions=True)
+		frappe.db.set_value("Marketing Campaign", doc.name, "objective", "Traffic")
+
+		doc = frappe.get_doc("Marketing Campaign", doc.name)
+		doc.goal = "Edited after the objective was retired"
+		doc.save(ignore_permissions=True)
+
+		self.assertEqual(frappe.db.get_value("Marketing Campaign", doc.name, "objective"), "Traffic")
+
+	def test_a_copy_of_an_existing_traffic_campaign_keeps_its_objective(self):
+		source = self._doc("Leads").insert(ignore_permissions=True)
+		frappe.db.set_value("Marketing Campaign", source.name, "objective", "Sales")
+
+		copy = frappe.copy_doc(frappe.get_doc("Marketing Campaign", source.name))
+		copy.campaign_name = f"TestMCObj {frappe.generate_hash(length=8)}"
+		copy.flags.keep_legacy_objective = True
+		copy.insert(ignore_permissions=True)
+
+		self.assertEqual(copy.objective, "Sales")

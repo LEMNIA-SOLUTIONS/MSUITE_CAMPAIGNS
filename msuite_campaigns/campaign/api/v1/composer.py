@@ -1009,6 +1009,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 	new_mc.next_run_at = None
 	new_mc.parent_recurring_campaign = ""
 	new_mc.whatsapp_blast = ""  # reset WhatsApp blast link first, we will set it if we duplicate it
+	new_mc.flags.keep_legacy_objective = True  # a copy of a Traffic/Sales campaign keeps its objective
 	new_mc.insert()
 
 	# 2. Duplicate child records if requested

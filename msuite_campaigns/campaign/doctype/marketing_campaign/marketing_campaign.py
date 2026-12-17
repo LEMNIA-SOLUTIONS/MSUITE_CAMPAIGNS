@@ -32,6 +32,12 @@ from msuite_core.utils.dates import normalize_end_of_day
 # Maximum allowed budget for a Marketing Campaign (owner: 5 lakh).
 MAX_CAMPAIGN_BUDGET = 500_000
 
+# Objectives the ad composer no longer offers; a new campaign cannot pick them (UAT ADM3-023).
+# Campaigns that already hold one keep it. Mirrors msuite_ads COMPOSER_HIDDEN_OBJECTIVES, which
+# this app cannot import (ads depends on campaigns, not the other way round).
+NEW_CAMPAIGN_HIDDEN_OBJECTIVES = ("Traffic", "Sales")
+MSG_HIDDEN_OBJECTIVE = "Objective '{0}' is no longer offered for new campaigns. Pick another objective."
+
 
 class CampaignNameExistsError(frappe.ValidationError):
 	"""Raised when a campaign name is already taken.
@@ -152,6 +158,7 @@ def make_unique_campaign_name(base: str, exclude_name: str | None = None) -> str
 
 class MarketingCampaign(Document):
 	def validate(self):
+		self._validate_objective()
 		self._validate_window()
 		self._slugify_utm_fields()
 		self._validate_name_and_utm_lengths()
@@ -159,6 +166,18 @@ class MarketingCampaign(Document):
 		self._validate_amounts()
 		self._backlink_whatsapp()
 		self._normalise_recurrence()
+
+	def _validate_objective(self):
+		"""Reject a retired objective on a new campaign.
+
+		Existing campaigns keep theirs, and a copy of one (`flags.keep_legacy_objective`)
+		keeps it too.
+
+		Raises:
+			frappe.ValidationError: A new campaign picked Traffic or Sales.
+		"""
+		if self.is_new() and not self.flags.keep_legacy_objective and self.objective in NEW_CAMPAIGN_HIDDEN_OBJECTIVES:
+			frappe.throw(_(MSG_HIDDEN_OBJECTIVE).format(self.objective))
 
 	def after_insert(self):
 		# Event Architecture (Phase 4) — the one lifecycle event that
