@@ -87,7 +87,7 @@ def export_unsubscribes(
 
 
 # Quick filter fields matched in full; any other field matches part of the value
-_EXACT_FIELDTYPES = {"Check", "Select", "Int", "Float", "Currency", "Date"}
+_EXACT_FIELDTYPES = {"Check", "Select", "Int", "Float", "Currency", "Percent"}
 
 
 def _query(search: str = "", broadcast: str = "", filters: str | dict = "", names: str | list = "") -> dict:
@@ -123,7 +123,11 @@ def _query(search: str = "", broadcast: str = "", filters: str | dict = "", name
 		field = meta.get_field(fieldname)
 		if not field or field.fieldtype in ("Table", "Table MultiSelect") or field.is_virtual:
 			continue
-		if field.fieldtype in _EXACT_FIELDTYPES:
+		if field.fieldtype in ("Date", "Datetime"):
+			# a day picked in the date filter: everything on that day
+			conditions.append(f"DATE(u.`{fieldname}`) = %({key})s")
+			values[key] = value
+		elif field.fieldtype in _EXACT_FIELDTYPES:
 			conditions.append(f"u.`{fieldname}` = %({key})s")
 			values[key] = value
 		else:

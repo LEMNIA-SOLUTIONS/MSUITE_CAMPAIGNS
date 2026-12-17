@@ -27,7 +27,7 @@
           />
         </div>
         <div v-else class="w-56 shrink-0">
-          <TextInput v-model="quick[filter.key]" :placeholder="__(filter.label)" />
+          <TextInput v-model="quick[filter.key]" :type="inputType(filter)" :placeholder="__(filter.label)" :title="__(filter.label)" />
         </div>
       </template>
       <Button v-if="search" variant="ghost" :label="__('Clear')" @click="clearFilters" />
@@ -182,6 +182,7 @@ import CustomizeQuickFilters from '@/components/CustomizeQuickFilters.vue'
 import LucideRefreshCw from '~icons/lucide/refresh-cw'
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import { globalStore } from '@/stores/global'
+import { asFilter, inputType } from '@/utils/quickFilters.js'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
 import LucideListFilter from '~icons/lucide/list-filter'
@@ -209,24 +210,6 @@ const ANY = '__any__'
 const savedFilters = ref(null)
 const quickFilters = computed(() => savedFilters.value || DEFAULT_FILTERS)
 const quick = reactive({})
-
-function asFilter(field) {
-  if (field.fieldtype === 'Select') {
-    return { key: field.fieldname, label: field.label, type: 'select', options: (field.options || []).filter((o) => o.value) }
-  }
-  if (field.fieldtype === 'Check') {
-    return {
-      key: field.fieldname,
-      label: field.label,
-      type: 'select',
-      options: [
-        { label: 'Yes', value: '1' },
-        { label: 'No', value: '0' },
-      ],
-    }
-  }
-  return { key: field.fieldname, label: field.label, type: 'text', options: [] }
-}
 
 async function loadQuickFilters() {
   try {

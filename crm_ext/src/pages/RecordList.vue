@@ -30,7 +30,7 @@
           />
         </div>
         <div v-else class="w-52 shrink-0">
-          <TextInput v-model="quick[filter.key]" :placeholder="__(filter.label)" />
+          <TextInput v-model="quick[filter.key]" :type="inputType(filter)" :placeholder="__(filter.label)" :title="__(filter.label)" />
         </div>
       </template>
       <Button v-if="search" variant="ghost" :label="__('Clear')" @click="clearFilters" />
@@ -195,6 +195,7 @@ import LucidePlus from '~icons/lucide/plus'
 import LucideUpload from '~icons/lucide/upload'
 import LucideX from '~icons/lucide/x'
 import { globalStore } from '@/stores/global'
+import { asFilter, inputType, toCondition } from '@/utils/quickFilters.js'
 import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -280,25 +281,6 @@ const quickFilters = computed(() => {
 })
 
 // A CRM quick filter field as a filter box: dropdowns for Select and Check
-function asFilter(field) {
-  if (field.fieldtype === 'Select') {
-    const options = (field.options || []).filter((o) => o.value)
-    return { key: field.fieldname, label: field.label, type: 'select', options }
-  }
-  if (field.fieldtype === 'Check') {
-    return {
-      key: field.fieldname,
-      label: field.label,
-      type: 'select',
-      options: [
-        { label: 'Yes', value: '1' },
-        { label: 'No', value: '0' },
-      ],
-    }
-  }
-  return { key: field.fieldname, label: field.label, type: 'text' }
-}
-
 async function loadQuickFilters() {
   try {
     const res = await call('msuite_campaigns.crm_ext.get_list_quick_filters', { doctype: props.section.doctype })
@@ -463,7 +445,7 @@ function filters() {
   for (const f of quickFilters.value) {
     const value = filterValue(f)
     if (!value) continue
-    out.push(f.type === 'select' ? [f.key, '=', value] : [f.key, 'like', `%${value}%`])
+    out.push(toCondition(f, value))
   }
   return out
 }
