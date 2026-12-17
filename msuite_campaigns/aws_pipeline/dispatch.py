@@ -272,7 +272,8 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 	For Bulk Email Message:
 	  1. pushed engine Relay -> False
 	  2. pushed engine SES -> continue to threshold and is_ready checks, but
-	     return False (with warning logged) if sender Email Account uses Gmail/Outlook OAuth.
+	     return False (with warning logged) if sender Email Account uses Gmail/Outlook OAuth
+	     and the provider's `email_ses_domain_verified` checkbox is checked.
 	  3. no pushed engine -> existing behaviour based on doc delivery_engine.
 	Other doctypes (Bulk WhatsApp Message, Bulk SMS Message) follow existing
 	doc delivery_engine behaviour.
@@ -301,7 +302,7 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 		elif pushed_engine == EmailBulkEngine.SES:
 			account = doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
 			account_provider = _get_email_account_provider(account)
-			if account_provider in EMAIL_OAUTH_PROVIDERS:
+			if account_provider in EMAIL_OAUTH_PROVIDERS and plan_enforcer.get_email_ses_domain_verified():
 				frappe.logger("aws_pipeline").warning(
 					f"aws_pipeline: {doctype} {doc_name} sender Email Account uses {account_provider} "
 					"which cannot verify domain identity in SES — falling back to Relay"

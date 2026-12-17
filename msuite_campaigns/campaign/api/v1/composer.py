@@ -1053,6 +1053,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 				new_ac.error_message = ""
 				new_ac.status = "Draft"
 				new_ac.launch_on_run = 0
+				new_ac.flags.allow_hidden_objective = True  # a copy of a legacy Traffic/Sales ad keeps its objective
 				_clone_config_link(new_ac, "budget_configuration", "Budget Configuration")
 				_clone_config_link(new_ac, "conversion_configuration", "Conversion Configuration")
 				new_ac.insert()

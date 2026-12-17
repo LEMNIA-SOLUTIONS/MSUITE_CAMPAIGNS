@@ -327,6 +327,8 @@ def complete_due_marketing_campaigns() -> None:
 		try:
 			complete_campaign(name)
 		except Exception:
+			# Drop any half-written status so the next campaign's commit cannot save it.
+			frappe.db.rollback()
 			frappe.log_error(title=f"complete_due_marketing_campaigns: {name}")
 			continue
 		frappe.logger("msuite_campaigns").info(f"Marketing Campaign {name} completed automatically after its end date.")

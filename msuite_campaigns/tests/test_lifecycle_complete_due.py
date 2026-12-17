@@ -33,6 +33,10 @@ class TestCompleteDueMarketingCampaigns(IntegrationTestCase):
 		commit_patcher = patch.object(frappe.db, "commit")
 		commit_patcher.start()
 		self.addCleanup(commit_patcher.stop)
+		# A real rollback would also discard the uncommitted fixtures; tests assert it was asked for.
+		rollback_patcher = patch.object(frappe.db, "rollback")
+		self.rollback = rollback_patcher.start()
+		self.addCleanup(rollback_patcher.stop)
 		self.addCleanup(self._remove_campaigns)
 
 	def _remove_campaigns(self) -> None:
@@ -146,6 +150,23 @@ class TestCompleteDueMarketingCampaigns(IntegrationTestCase):
 		with patch.object(lifecycle, "complete_campaign", side_effect=fail_for_first):
 			lifecycle.complete_due_marketing_campaigns()
 
+		self.assertEqual(self._status(second), "Completed")
+
+	def test_failure_rolls_back_before_the_next_campaign_commits(self) -> None:
+		first = self._make("Active", -2, "first")
+		second = self._make("Active", -1, "second")
+		real_complete = lifecycle.complete_campaign
+
+		def write_then_fail(campaign: str) -> dict:
+			if campaign == first:
+				frappe.db.set_value("Marketing Campaign", first, "status", "Completed")
+				raise RuntimeError("listener exploded")
+			return real_complete(campaign)
+
+		with patch.object(lifecycle, "complete_campaign", side_effect=write_then_fail):
+			lifecycle.complete_due_marketing_campaigns()
+
+		self.rollback.assert_called_once()
 		self.assertEqual(self._status(second), "Completed")
 
 	def test_end_one_second_in_the_past_counts_as_due(self) -> None:

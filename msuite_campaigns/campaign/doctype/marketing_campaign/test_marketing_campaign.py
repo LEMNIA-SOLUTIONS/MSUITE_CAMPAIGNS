@@ -506,3 +506,15 @@ class TestMarketingCampaignHiddenObjectives(IntegrationTestCase):
 		copy.insert(ignore_permissions=True)
 
 		self.assertEqual(copy.objective, "Sales")
+
+	def test_recurring_clone_of_a_traffic_campaign_keeps_its_objective(self):
+		from types import SimpleNamespace
+
+		from msuite_campaigns.campaign.scheduled_tasks.recurring_cloner import _clone_one_cycle
+
+		source = self._doc("Leads").insert(ignore_permissions=True)
+		frappe.db.set_value("Marketing Campaign", source.name, "objective", "Traffic")
+
+		clone_name = _clone_one_cycle(SimpleNamespace(name=source.name))
+
+		self.assertEqual(frappe.db.get_value("Marketing Campaign", clone_name, "objective"), "Traffic")
