@@ -9,14 +9,13 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from msuite_core.constants import EMAIL_OAUTH_PROVIDERS, EmailBulkEngine
+from msuite_core.constants import EmailBulkEngine
 from msuite_core.services.plans import plan_enforcer
 
 from msuite_campaigns.aws_pipeline import dispatch
 from msuite_campaigns.broadcast import aws as broadcast_aws
 
 SMTP_PROVIDER = "SMTP/IMAP"
-ALL_PROVIDERS = (*EMAIL_OAUTH_PROVIDERS, SMTP_PROVIDER)
 THRESHOLD_LIMIT = 10
 BELOW_OR_EQUAL_THRESHOLD = 10
 ABOVE_THRESHOLD = 11
@@ -149,19 +148,22 @@ class TestShouldUseAwsEmailSender(IntegrationTestCase):
 					else:
 						mock_logger.return_value.warning.assert_not_called()
 
-	def test_missing_checkbox_key_defaults_to_unchecked_behavior(self):
-		"""Missing email_ses_domain_verified in plan_data routes OAuth senders to AWS under SES engine.
+	def test_missing_checkbox_key_keeps_oauth_on_relay(self):
+		"""A missing email_ses_domain_verified key (older provider) keeps OAuth senders on Relay.
+
+		Changed from asserting AWS: an older provider and Lambda do not know the mailbox sender,
+		so they would try SES with an address SES cannot send for. SMTP/IMAP is unaffected.
 
 		Returns:
 			None.
 
 		Raises:
-			AssertionError: If missing key prevents OAuth sender from routing to AWS.
+			AssertionError: If an OAuth sender is routed to AWS without the checkbox key.
 
 		Side effects:
 			None.
 		"""
-		for provider in EMAIL_OAUTH_PROVIDERS:
+		for provider, expected in (("Gmail OAuth", False), ("Outlook OAuth", False), (SMTP_PROVIDER, True)):
 			with self.subTest(provider=provider):
 				doc = _make_bulk_email_doc(name=f"BEM-MISSING-{provider}")
 				with (
@@ -172,7 +174,7 @@ class TestShouldUseAwsEmailSender(IntegrationTestCase):
 					),
 					patch.object(dispatch, "_get_email_account_provider", return_value=provider),
 				):
-					self.assertTrue(dispatch.should_use_aws(doc))
+					self.assertIs(dispatch.should_use_aws(doc), expected)
 
 	def test_threshold_and_is_ready_still_gate_unchecked_oauth_senders(self):
 		"""Unchecked OAuth sender still routes Standard if count <= threshold or is_ready is False.
@@ -209,7 +211,7 @@ class TestShouldUseAwsEmailSender(IntegrationTestCase):
 			self.assertFalse(dispatch.should_use_aws(large_doc))
 
 	def test_broadcast_path_routes_oauth_sender_to_aws(self):
-		"""Broadcast aws.should_use_aws applies no OAuth guard and routes Email OAuth sender to AWS.
+		"""Broadcast aws.should_use_aws routes an Email OAuth sender to AWS when the box is unchecked.
 
 		Returns:
 			None.
@@ -227,7 +229,15 @@ class TestShouldUseAwsEmailSender(IntegrationTestCase):
 			email_account="ACC-GMAIL-OAUTH",
 			recipient_count=ABOVE_THRESHOLD,
 		)
+		# Plan data is pinned to "unchecked box": without it the test read the site's real
+		# plan data. Checked/absent-box cases live in test_email_routing_guard.py.
 		with (
+			patch.object(
+				plan_enforcer,
+				"get_plan_data",
+				return_value={"email_bulk_engine": EmailBulkEngine.SES, "email_ses_domain_verified": False},
+			),
+			patch.object(dispatch, "_get_email_account_provider", return_value="Gmail OAuth"),
 			patch.object(broadcast_aws, "get_min_recipient_threshold", return_value=THRESHOLD_LIMIT),
 			patch.object(broadcast_aws, "is_ready", return_value=True),
 		):

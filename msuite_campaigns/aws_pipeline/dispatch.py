@@ -270,6 +270,48 @@ def resolve_recipient_count(doc, rows: list | None = None) -> int:
 	return 0
 
 
+def _get_pushed_email_engine() -> str | None:
+	"""Return the provider-pushed email engine, or None when none was pushed.
+
+	:return: ``"Relay"``, ``"SES"`` or None.
+	:raises: None.
+	:side effects: None.
+	"""
+	from msuite_core.services.plans import plan_enforcer
+
+	return plan_enforcer.get_email_bulk_engine()
+
+
+def email_routes_to_standard(email_account: object) -> bool:
+	"""Say whether the provider's pushed email settings keep this mailbox off AWS.
+
+	The one Email routing guard for both the legacy and the Broadcast path:
+	  * pushed engine Relay -> True (never AWS);
+	  * pushed engine SES -> True only for a Gmail/Outlook OAuth mailbox that must stay on
+	    Relay (``plan_enforcer.email_oauth_requires_relay``);
+	  * no pushed engine (older provider) -> False, the caller keeps its own engine rule.
+
+	:param email_account: Email Account name, doc, or dict of the sending mailbox.
+	:return: True when the blast must take the Standard (Relay) engine.
+	:raises: None.
+	:side effects: Logs a warning when an OAuth mailbox is kept on Relay under the SES engine.
+	"""
+	from msuite_core.services.plans import plan_enforcer
+
+	pushed_engine = plan_enforcer.get_email_bulk_engine()
+	if pushed_engine == EmailBulkEngine.RELAY:
+		return True
+	if pushed_engine == EmailBulkEngine.SES:
+		provider = _get_email_account_provider(email_account)
+		if provider in EMAIL_OAUTH_PROVIDERS and plan_enforcer.email_oauth_requires_relay():
+			frappe.logger("aws_pipeline").warning(
+				f"aws_pipeline: sender Email Account uses {provider} and the SES domain is verified "
+				"or unknown — keeping the blast on Relay"
+			)
+			return True
+	return False
+
+
 def should_use_aws(doc, rows: list | None = None) -> bool:
 	"""True when this blast should take the AWS path.
 
@@ -299,23 +341,11 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 	) or "AWS"
 
 	if doctype == "Bulk Email Message":
-		from msuite_core.services.plans import plan_enforcer
-
-		pushed_engine = plan_enforcer.get_email_bulk_engine()
-		if pushed_engine == EmailBulkEngine.RELAY:
+		account = doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
+		if email_routes_to_standard(account):
 			return False
-		elif pushed_engine == EmailBulkEngine.SES:
-			account = doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
-			account_provider = _get_email_account_provider(account)
-			if account_provider in EMAIL_OAUTH_PROVIDERS and plan_enforcer.get_email_ses_domain_verified():
-				frappe.logger("aws_pipeline").warning(
-					f"aws_pipeline: {doctype} {doc_name} sender Email Account uses {account_provider} "
-					"which cannot verify domain identity in SES — falling back to Relay"
-				)
-				return False
-		else:
-			if delivery_engine != "AWS":
-				return False
+		if _get_pushed_email_engine() is None and delivery_engine != "AWS":
+			return False
 	else:
 		if delivery_engine != "AWS":
 			return False
