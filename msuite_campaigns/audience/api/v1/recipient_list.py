@@ -30,7 +30,7 @@ MAX_PAGE_LENGTH: int = 500
 MAX_BULK_DELETE_COUNT: int = 100
 MAX_CONTACTS_PAYLOAD: int = 5000
 DEFAULT_REGION: str = "IN"
-VALID_SOURCES: set[str] = {"Manual", "CSV Upload", "DocType Import", "Segment"}
+VALID_SOURCES: set[str] = {"Manual", "CSV Upload", "DocType Import"}
 
 
 @frappe.whitelist()
@@ -209,7 +209,9 @@ def bulk_delete_recipient_lists(names: str | list) -> dict:
 		names: JSON array string or Python list of recipient list names.
 
 	Returns:
-		dict: {"ok": True, "deleted": int} with count of deleted documents.
+		dict: {"ok": True, "deleted": int, "failed": [{"name", "reason"}]}. A list
+		that cannot go, such as one a broadcast uses, is left and reported in
+		"failed"; the others are still deleted.
 
 	Raises:
 		frappe.PermissionError: If caller lacks delete permission.
@@ -230,12 +232,24 @@ def bulk_delete_recipient_lists(names: str | list) -> dict:
 		)
 
 	deleted = 0
-	for name in name_list:
+	failed: list[dict[str, str]] = []
+	for idx, name in enumerate(name_list):
 		if name and frappe.db.exists(DOCTYPE, name):
 			frappe.has_permission(DOCTYPE, "delete", name, throw=True)
-			frappe.delete_doc(DOCTYPE, name, ignore_permissions=False)
-			deleted += 1
-	return {"ok": True, "deleted": deleted}
+			savepoint = f"delete_recipient_list_{idx}"
+			frappe.db.savepoint(savepoint)
+			try:
+				frappe.delete_doc(DOCTYPE, name, ignore_permissions=False)
+				deleted += 1
+			except frappe.LinkExistsError:
+				frappe.db.rollback(save_point=savepoint)
+				frappe.clear_messages()
+				failed.append({"name": name, "reason": _("A broadcast uses this list.")})
+			except frappe.ValidationError as exc:
+				frappe.db.rollback(save_point=savepoint)
+				frappe.clear_messages()
+				failed.append({"name": name, "reason": frappe.utils.strip_html(str(exc))[:200]})
+	return {"ok": True, "deleted": deleted, "failed": failed}
 
 
 @frappe.whitelist()
@@ -536,7 +550,7 @@ def parse_file_rows(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 
 
@@ -676,7 +690,7 @@ def import_contacts(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 	added = doc.add_contacts(rows)
 	doc.source = "CSV Upload"
@@ -722,7 +736,7 @@ def import_from_doctype(
 	frappe.has_permission(DOCTYPE, "write", recipient_list, throw=True)
 	doc = frappe.get_doc(DOCTYPE, recipient_list, check_permission="write")
 	if doctype_to_import:
-		doc.import_from_doctype = 1
+		doc.source = "DocType Import"
 		doc.doctype_to_import = doctype_to_import
 		doc.phone_field = phone_field
 		doc.email_field = email_field
@@ -730,6 +744,105 @@ def import_from_doctype(
 		doc.save()
 	added = doc.import_from_linked_doctype()
 	return {"added": added, "summary": doc.validate_contacts()}
+
+
+@frappe.whitelist()
+def preview_doctype_import(doc: str | dict) -> dict:
+	"""Build contact rows from the configured DocType for an unsaved Recipient List form.
+
+	Nothing is saved: the caller appends the returned rows to its form and saves when ready.
+
+	Args:
+		doc: The Recipient List form state (JSON string or dict), including its current contacts.
+
+	Returns:
+		dict: {"contacts": list[dict], "skipped": int}
+
+	Raises:
+		frappe.PermissionError: If caller lacks write permission or read on the source DocType.
+		frappe.ValidationError: If the import configuration is invalid.
+
+	Side effects:
+		None (read only).
+	"""
+	recipient_list = _in_memory_list(doc)
+	recipient_list.import_from_doctype = int(recipient_list.source == "DocType Import")
+	return _new_contacts(recipient_list, recipient_list.fetch_linked_rows())
+
+
+@frappe.whitelist()
+def preview_file_import(
+	doc: str | dict,
+	file_url: str,
+	phone_column: str = "",
+	email_column: str = "",
+	name_column: str = "",
+	data_columns: str = "",
+) -> dict:
+	"""Build contact rows from an uploaded CSV/Excel file for an unsaved Recipient List form.
+
+	Nothing is saved: the caller appends the returned rows to its form and saves when ready.
+
+	Args:
+		doc: The Recipient List form state (JSON string or dict), including its current contacts.
+		file_url: URL to uploaded file.
+		phone_column: Name of phone column.
+		email_column: Name of email column.
+		name_column: Name of name column.
+		data_columns: JSON string or list of extra column names.
+
+	Returns:
+		dict: {"contacts": list[dict], "skipped": int}
+
+	Raises:
+		frappe.PermissionError: If caller cannot create or edit Recipient Lists.
+		frappe.ValidationError: If file_url is empty.
+
+	Side effects:
+		None (read only).
+	"""
+	if not file_url:
+		frappe.throw(_("File URL is required."), frappe.ValidationError)
+
+	recipient_list = _in_memory_list(doc)
+	recipient_list.check_permission("write" if recipient_list.get("creation") else "create")
+
+	from msuite_campaigns.audience import validation_import_adapter as import_adapter
+
+	rows = import_adapter.rows_from_file(
+		file_url,
+		phone_column=phone_column,
+		email_column=email_column,
+		name_column=name_column,
+		data_columns=_loads(data_columns, None) or None,
+	)
+	return _new_contacts(recipient_list, rows)
+
+
+def _in_memory_list(doc: str | dict):
+	"""Build an unsaved Recipient List document from client form state."""
+	data = _loads(doc, {})
+	if not isinstance(data, dict):
+		frappe.throw(_("Invalid Recipient List data."), frappe.ValidationError)
+	data["doctype"] = DOCTYPE
+	return frappe.get_doc(data)
+
+
+def _new_contacts(recipient_list, rows: list[dict]) -> dict:
+	"""Normalise and de-duplicate rows against the list's current contacts.
+
+	Returns:
+		dict: {"contacts": rows that were added, "skipped": rows dropped as empty or duplicate}
+	"""
+	before = len(recipient_list.contacts or [])
+	added = recipient_list.add_contacts(rows)
+	return {
+		"contacts": [
+			c.as_dict(no_default_fields=True, no_child_table_fields=True)
+			for c in recipient_list.contacts[before:]
+		],
+		"skipped": len(rows) - added,
+	}
 
 
 @frappe.whitelist(methods=["POST"])

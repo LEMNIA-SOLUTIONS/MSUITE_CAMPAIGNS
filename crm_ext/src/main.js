@@ -1,0 +1,117 @@
+// Adds the Recipient List and Broadcast pages to a running Frappe CRM, without
+// changing CRM itself. msuite_campaigns puts this script on every /crm page.
+//
+// It waits for CRM's Vue app, adds CRM routes for the pages (each draws nothing
+// in CRM's own view), and adds the sidebar items. On those routes it shows the
+// page, a separate small Vue app, in CRM's main column, under CRM's header.
+import App from './App.vue'
+import { ROUTES } from './pages.js'
+import { RouterLink, setHostRouter } from './shims/vue-router.js'
+import { startSidebar } from './sidebar.js'
+import { startTemplateTools } from './templateTools.js'
+import { startUnsubscribedEmailBadge } from './unsubscribedEmailBadge.js'
+import './style.css'
+import {
+  Alert,
+  Badge,
+  Button,
+  Dialog,
+  ErrorMessage,
+  FormControl,
+  TextInput,
+  frappeRequest,
+  setConfig,
+} from 'frappe-ui'
+import { createApp, reactive } from 'vue'
+
+const GLOBAL_COMPONENTS = { Alert, Badge, Button, Dialog, ErrorMessage, FormControl, TextInput }
+// what CRM's view draws on an added route: nothing, the page is drawn here
+const EmptyView = { name: 'MsuiteCampaignsPage', render: () => null }
+
+const state = reactive({ route: null })
+let container = null
+
+waitFor(() => document.getElementById('app')?.__vue_app__?.config.globalProperties.$router).then(
+  start,
+)
+
+function waitFor(get, timeout = 60000) {
+  return new Promise((resolve) => {
+    const started = Date.now()
+    ;(function poll() {
+      const value = get()
+      if (value) return resolve(value)
+      if (Date.now() - started < timeout) setTimeout(poll, 100)
+    })()
+  })
+}
+
+function start(router) {
+  setHostRouter(router)
+  for (const route of ROUTES) {
+    if (router.hasRoute(route.name)) continue
+    router.addRoute({ path: route.path, name: route.name, component: EmptyView, meta: { msuite: true } })
+    // CRM's own lists live at /<doctype>/view/<type>; send that form of the
+    // address to the list instead of a blank page.
+    if (route.kind === 'list') {
+      router.addRoute({
+        path: `${route.path}/view/:viewType?`,
+        name: `${route.name} View`,
+        redirect: { name: route.name },
+        meta: { msuite: true },
+      })
+    }
+  }
+  // A navigation a guard stopped (such as leaving unsaved changes) stays put.
+  router.afterEach((to, from, failure) => {
+    if (!failure) show(to)
+  })
+  // Opened straight on one of these pages: CRM matched the URL before these routes
+  // existed, so its first navigation goes nowhere. Navigate to the URL again.
+  const path = window.location.pathname.replace(/^\/crm/, '') || '/'
+  const opened = router.resolve(path + window.location.search + window.location.hash)
+  if (opened.meta?.msuite && router.currentRoute.value.name !== opened.name) {
+    router.replace(opened.fullPath).catch(() => {})
+  } else {
+    show(router.currentRoute.value)
+  }
+  startSidebar(router)
+  startTemplateTools()
+  startUnsubscribedEmailBadge(router)
+}
+
+function show(to) {
+  document.documentElement.toggleAttribute('data-msuite-page', Boolean(to.meta?.msuite))
+  if (!to.meta?.msuite) {
+    state.route = null
+    if (container) container.style.display = 'none'
+    return
+  }
+  state.route = { name: to.name, params: { ...to.params }, fullPath: to.fullPath }
+  waitFor(mainColumn, 10000).then(place)
+}
+
+// CRM's main column: the parent of its header bar, where its pages draw.
+function mainColumn() {
+  return document.getElementById('app-header')?.parentElement?.parentElement
+}
+
+function place(column) {
+  if (!container) {
+    container = document.createElement('div')
+    container.className = 'flex min-h-0 flex-1 flex-col'
+    container.setAttribute('data-msuite-pages', '')
+    makeApp().mount(container)
+  }
+  if (container.parentElement !== column) column.appendChild(container)
+  container.style.display = state.route ? '' : 'none'
+}
+
+function makeApp() {
+  setConfig('resourceFetcher', frappeRequest)
+  const app = createApp(App, { state })
+  for (const [name, component] of Object.entries(GLOBAL_COMPONENTS)) app.component(name, component)
+  app.component('RouterLink', RouterLink)
+  app.config.globalProperties.__ = (...args) => (window.__ ? window.__(...args) : args[0])
+  return app
+}

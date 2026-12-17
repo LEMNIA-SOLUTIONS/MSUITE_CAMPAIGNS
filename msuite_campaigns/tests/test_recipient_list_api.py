@@ -304,6 +304,27 @@ class TestRecipientListApi(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Recipient List", rl1.name))
 		self.assertFalse(frappe.db.exists("Recipient List", rl2.name))
 
+	def test_bulk_delete_keeps_a_list_a_broadcast_uses(self):
+		"""A list a broadcast uses is reported and kept; the others are still deleted."""
+		frappe.set_user("Administrator")
+		used = self._create_recipient_list("BulkDelUsed")
+		free = self._create_recipient_list("BulkDelFree")
+		frappe.get_doc(
+			{
+				"doctype": "Broadcast",
+				"title": "Uses BulkDelUsed",
+				"recipient_source": "Recipient List",
+				"recipient_list": used.name,
+			}
+		).insert(ignore_permissions=True, ignore_mandatory=True, ignore_links=True)
+
+		res = rl_api.bulk_delete_recipient_lists(json.dumps([used.name, free.name]))
+
+		self.assertEqual(res["deleted"], 1)
+		self.assertEqual([f["name"] for f in res["failed"]], [used.name])
+		self.assertTrue(frappe.db.exists("Recipient List", used.name))
+		self.assertFalse(frappe.db.exists("Recipient List", free.name))
+
 	def test_oversized_payloads_rejected(self):
 		"""bulk_delete and contacts addition must reject payloads exceeding max limits."""
 		frappe.set_user(self.user_mgr)
@@ -598,3 +619,104 @@ class TestRecipientListApi(IntegrationTestCase):
 		self.assertIn("channels", summary)
 		self.assertIn("WhatsApp", summary["channels"])
 		self.assertEqual(summary["channels"]["WhatsApp"]["reachable"], 1)
+
+
+class TestValidEmailCount(IntegrationTestCase):
+	"""Valid emails counts the addresses MillionVerifier's verdict lets through."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_invalid_verdict_is_not_counted_or_sent(self):
+		"""ok, catch_all and error count; an invalid verdict does not, and is not sent."""
+		doc = frappe.get_doc({
+			"doctype": "Recipient List",
+			"list_name": f"{TEST_PREFIX}count-{frappe.generate_hash(length=6)}",
+			"source": "Manual",
+			"contacts": [
+				{"raw_email": "one@example.com", "email_normalized": "one@example.com", "email_status": "error"},
+				{"raw_email": "two@example.com", "email_normalized": "two@example.com", "email_status": "ok"},
+				{"raw_email": "three@example.com", "email_normalized": "three@example.com", "email_status": "catch_all"},
+				{"raw_email": "bad@example.com", "email_normalized": "bad@example.com", "email_status": "invalid"},
+			],
+		})
+		doc.flags.ignore_permissions = True
+		doc.insert()
+
+		self.assertEqual(doc.valid_email_count, 3)
+		sent_to = {m["email"] for m in doc.contacts_for("Email")}
+		self.assertNotIn("bad@example.com", sent_to)
+		self.assertEqual(doc.rejection_breakdown("Email").get("Email verdict: invalid"), 1)
+
+
+class TestLabelledReasons(IntegrationTestCase):
+	"""A contact's check reasons say whether they are about the phone or the email."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_phone_reason_is_labelled_on_add(self):
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}lbl-{frappe.generate_hash(length=6)}", "source": "Manual"})
+		doc.add_contacts([{"full_name": "Row", "raw_phone": "12345", "raw_email": "not-an-email"}])
+		self.assertTrue(doc.contacts[0].validation_error.startswith("Phone: "))
+
+	def test_apply_verdict_labels_both_reasons(self):
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}lbl2", "source": "Manual",
+			"contacts": [{"raw_phone": "12345", "raw_email": "x@example.com"}]})
+		verdict = {
+			"phone": "12345", "phone_e164": "", "phone_country": "", "phone_type": "", "phone_status": "Invalid",
+			"phone_reason": "Not a possible number for its country code",
+			"email_normalized": "x@example.com", "email_status": "error", "email_reason": "Relay down",
+		}
+		doc.apply_verdict(doc.contacts[0], verdict, frappe.utils.now_datetime())
+		self.assertEqual(
+			doc.contacts[0].validation_error,
+			"Phone: Not a possible number for its country code; Email: Relay down",
+		)
+
+	def test_invalid_email_gets_its_own_reason_beside_the_phone(self):
+		"""MillionVerifier's invalid verdict has no text: the email still says why."""
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}lbl3", "source": "Manual",
+			"contacts": [{"raw_phone": "12345", "raw_email": "not-an-email"}]})
+		verdict = {
+			"phone": "12345", "phone_e164": "", "phone_country": "", "phone_type": "", "phone_status": "Invalid",
+			"phone_reason": "Not a possible number for its country code",
+			"email_normalized": "not-an-email", "email_status": "invalid", "email_reason": "",
+		}
+		doc.apply_verdict(doc.contacts[0], verdict, frappe.utils.now_datetime())
+		self.assertEqual(
+			doc.contacts[0].validation_error,
+			"Phone: Not a possible number for its country code; Email: Not a valid email address",
+		)
+
+	def test_contact_without_phone_has_no_phone_status(self):
+		"""No phone number is not a bad one: the phone status stays empty."""
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}nophone-{frappe.generate_hash(length=6)}", "source": "Manual"})
+		doc.add_contacts([{"full_name": "Email only", "raw_email": "only@example.com"}])
+		self.assertEqual(doc.contacts[0].phone_status, "")
+		verdict = {
+			"phone": "", "phone_e164": "", "phone_country": "", "phone_type": "", "phone_status": "Unparseable",
+			"phone_reason": "Empty", "email_normalized": "only@example.com", "email_status": "ok", "email_reason": "",
+		}
+		doc.apply_verdict(doc.contacts[0], verdict, frappe.utils.now_datetime())
+		self.assertEqual(doc.contacts[0].phone_status, "")
+		self.assertEqual(doc.contacts[0].validation_error, "")
+
+	def test_patch_clears_unparseable_on_contacts_without_phone(self):
+		from msuite_campaigns.patches.clear_missing_phone_status import execute
+
+		doc = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{TEST_PREFIX}nophone2-{frappe.generate_hash(length=6)}", "source": "Manual",
+			"contacts": [{"raw_email": "a@example.com"}, {"raw_phone": "12345", "raw_email": "b@example.com"}]})
+		doc.flags.ignore_permissions = True
+		doc.insert()
+		for c in doc.contacts:
+			frappe.db.set_value("Recipient Contact", c.name, "phone_status", "Unparseable")
+		execute()
+		statuses = [frappe.db.get_value("Recipient Contact", c.name, "phone_status") for c in doc.contacts]
+		self.assertEqual(statuses, ["", "Unparseable"])

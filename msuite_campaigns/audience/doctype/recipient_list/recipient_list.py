@@ -42,8 +42,48 @@ from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
 
 
+# Why an email is not sent to, for MillionVerifier results that carry no text.
+EMAIL_STATUS_REASONS = {
+	"invalid": "Not a valid email address",
+	"disposable": "Disposable email address",
+	"catch_all": "The domain accepts every address, so this mailbox cannot be confirmed",
+	"unknown": "The mail server did not confirm this mailbox",
+}
+
+
+def labelled_reasons(phone_reason: str | None, email_reason: str | None) -> str:
+	"""Join a contact's phone and email check reasons, each named by its check.
+
+	A contact has one `validation_error` for both checks, so an unlabelled phone
+	reason read as if it were about the email.
+	"""
+	parts = []
+	if phone_reason:
+		parts.append(_("Phone: {0}").format(phone_reason))
+	if email_reason:
+		parts.append(_("Email: {0}").format(_(email_reason)))
+	return "; ".join(parts)
+
+
 class RecipientList(Document):
 	"""Recipient List document managing contacts across messaging channels."""
+
+	@staticmethod
+	def default_list_data() -> dict:
+		"""Columns for the Recipient Lists page in the Frappe CRM sidebar."""
+		columns = [
+			{"label": "List Name", "type": "Data", "key": "list_name", "width": "16rem"},
+			{"label": "Source", "type": "Select", "key": "source", "width": "10rem"},
+			{"label": "Contacts", "type": "Int", "key": "total_contacts", "width": "8rem"},
+			{"label": "Valid Phones", "type": "Int", "key": "valid_phone_count", "width": "8rem"},
+			{"label": "Valid Emails", "type": "Int", "key": "valid_email_count", "width": "8rem"},
+			{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"},
+		]
+		rows = [
+			"name", "list_name", "source", "total_contacts",
+			"valid_phone_count", "valid_email_count", "modified",
+		]
+		return {"columns": columns, "rows": rows}
 
 	def validate(self) -> None:
 		"""Validate Recipient List: enforce plan gates, sync contacts to master, recompute rollups.
@@ -53,6 +93,7 @@ class RecipientList(Document):
 			- Synchronizes contacts with tabContact.
 			- Updates total_contacts, valid_phone_count, and valid_email_count on self.
 		"""
+		self.import_from_doctype = int(self.source == "DocType Import")
 		check_recipient_list_size_gate(self)
 		if self.contacts:
 			sync_recipient_list_to_contacts(self)
@@ -146,24 +187,44 @@ class RecipientList(Document):
 		contact.phone_e164 = verdict["phone_e164"]
 		contact.phone_country = verdict["phone_country"]
 		contact.phone_type = verdict["phone_type"]
-		contact.phone_status = verdict["phone_status"]
+		# No phone is not a bad phone: leave the status empty, as for a missing email.
+		contact.phone_status = verdict["phone_status"] if verdict.get("phone") else ""
 		contact.email_normalized = verdict["email_normalized"]
 		contact.email_status = verdict["email_status"] or ("Pending" if not verdict["email_normalized"] else "")
 		if verdict["email_normalized"]:
 			contact.email_checked_at = now
-		contact.validation_error = verdict["phone_reason"] or verdict["email_reason"] or ""
+		# A contact without a phone gets the phone reason "Empty", which is not an
+		# error and would hide the email's reason.
+		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
+		email_reason = verdict["email_reason"] or EMAIL_STATUS_REASONS.get(contact.email_status, "")
+		contact.validation_error = labelled_reasons(phone_reason, email_reason)
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
 	@frappe.whitelist(methods=["POST"])
 	def import_from_linked_doctype(self) -> int:
-		"""Pull contacts from another DocType (CRM Lead, Contact, etc.).
+		"""Pull contacts from another DocType (CRM Lead, Contact, etc.) and save.
 
 		Returns:
 			int: Number of contacts imported and added.
 
 		Raises:
 			frappe.PermissionError: If caller lacks write permission.
+			frappe.ValidationError: If configuration or selected fields are invalid.
+		"""
+		added = self.add_contacts(self.fetch_linked_rows())
+		self.source = "DocType Import"
+		self.save(ignore_permissions=True)
+		return added
+
+	def fetch_linked_rows(self) -> list[dict]:
+		"""Read contact rows from the configured DocType without changing this list.
+
+		Returns:
+			list[dict]: Rows in the shape `add_contacts` expects.
+
+		Raises:
+			frappe.PermissionError: If caller lacks write permission or read on the source DocType.
 			frappe.ValidationError: If configuration or selected fields are invalid.
 		"""
 		self.check_permission("write")
@@ -221,20 +282,15 @@ class RecipientList(Document):
 			limit=self.import_limit or 0,
 		)
 
-		added = self.add_contacts(
-			[
-				{
-					"full_name": r.get(self.name_field) if self.name_field else None,
-					"raw_phone": r.get(self.phone_field) if self.phone_field else None,
-					"raw_email": r.get(self.email_field) if self.email_field else None,
-					"recipient_data": {k: r.get(k) for k in extra if r.get(k) is not None},
-				}
-				for r in rows
-			]
-		)
-		self.source = "DocType Import"
-		self.save(ignore_permissions=True)
-		return added
+		return [
+			{
+				"full_name": r.get(self.name_field) if self.name_field else None,
+				"raw_phone": r.get(self.phone_field) if self.phone_field else None,
+				"raw_email": r.get(self.email_field) if self.email_field else None,
+				"recipient_data": {k: r.get(k) for k in extra if r.get(k) is not None},
+			}
+			for r in rows
+		]
 
 	def add_contacts(self, rows: list[dict]) -> int:
 		"""Append contact rows, skipping duplicates present in the list.
@@ -279,11 +335,11 @@ class RecipientList(Document):
 					"phone_e164": verdict["e164"],
 					"phone_country": verdict["country"],
 					"phone_type": verdict["number_type"],
-					"phone_status": verdict["status"],
+					"phone_status": verdict["status"] if raw_phone else "",
 					"raw_email": raw_email,
 					"email_normalized": email,
 					"email_status": "Pending" if email else "",
-					"validation_error": verdict["reason"],
+					"validation_error": labelled_reasons(verdict["reason"] if raw_phone else "", ""),
 					"recipient_data": json.dumps(data) if isinstance(data, dict) else (data or "{}"),
 				},
 			)
