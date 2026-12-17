@@ -37,9 +37,18 @@
       </div>
       <div v-else class="overflow-hidden rounded-lg border border-outline-gray-2">
         <div
-          class="grid gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6"
+          class="grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6"
           :style="gridStyle"
         >
+          <input
+            v-if="canDelete"
+            type="checkbox"
+            class="size-3.5 cursor-pointer rounded-1"
+            :checked="allSelected"
+            :indeterminate="someSelected && !allSelected"
+            :aria-label="__('Select all')"
+            @change="toggleAll"
+          />
           <span v-for="column in section.columns" :key="column.key" class="truncate">
             {{ __(column.label) }}
           </span>
@@ -52,6 +61,15 @@
           :style="gridStyle"
           @click="(event) => onRowClick(event, row.name)"
         >
+          <span v-if="canDelete" class="flex items-center" @click.stop.prevent="toggle(row.name)">
+            <input
+              type="checkbox"
+              class="pointer-events-none size-3.5 rounded-1"
+              :checked="selected.has(row.name)"
+              :aria-label="__('Select')"
+              tabindex="-1"
+            />
+          </span>
           <span
             v-for="(column, idx) in section.columns"
             :key="column.key"
@@ -78,6 +96,20 @@
       </div>
     </div>
   </div>
+
+  <!-- the bar CRM's own lists show when rows are selected -->
+  <div
+    v-if="selected.size"
+    class="fixed bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-outline-gray-2 bg-surface-modal px-4 py-2 shadow-xl"
+  >
+    <span class="text-base text-ink-gray-8">
+      {{ __('{0} selected', [selected.size]) }}
+    </span>
+    <Button theme="red" :label="__('Delete')" :loading="deleting" @click="confirmDelete" />
+    <Button variant="ghost" :aria-label="__('Clear selection')" @click="selected = new Set()">
+      <LucideX class="size-4" />
+    </Button>
+  </div>
 </template>
 
 <script setup>
@@ -86,6 +118,8 @@
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import LucidePlus from '~icons/lucide/plus'
 import LucideSearch from '~icons/lucide/search'
+import LucideX from '~icons/lucide/x'
+import { globalStore } from '@/stores/global'
 import { Badge, Breadcrumbs, LoadingIndicator, TextInput, call, dayjs, toast } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -111,9 +145,78 @@ const total = ref(null)
 const search = ref('')
 const loading = ref(false)
 
+// Rows can be selected and deleted when the section has a delete method
+const canDelete = computed(() => Boolean(props.section.deleteMethod))
+const { $dialog } = globalStore()
+const selected = ref(new Set())
+const deleting = ref(false)
+
 const gridStyle = computed(() => ({
-  gridTemplateColumns: props.section.columns.map((c) => `minmax(0,${c.width})`).join(' '),
+  gridTemplateColumns: [
+    ...(canDelete.value ? ['1rem'] : []),
+    ...props.section.columns.map((c) => `minmax(0,${c.width})`),
+  ].join(' '),
 }))
+
+const allSelected = computed(() => rows.value.length > 0 && rows.value.every((r) => selected.value.has(r.name)))
+const someSelected = computed(() => rows.value.some((r) => selected.value.has(r.name)))
+
+function toggle(name) {
+  const next = new Set(selected.value)
+  next.has(name) ? next.delete(name) : next.add(name)
+  selected.value = next
+}
+
+function toggleAll() {
+  selected.value = allSelected.value ? new Set() : new Set(rows.value.map((r) => r.name))
+}
+
+function confirmDelete() {
+  const count = selected.value.size
+  const what = __(props.section.label).toLowerCase()
+  $dialog({
+    title: __('Delete {0} {1}?', [count, what]),
+    message: props.section.deleteNote
+      ? __(props.section.deleteNote)
+      : __('This cannot be undone.'),
+    size: 'sm',
+    actions: [
+      { label: __('Keep them'), onClick: ({ close }) => close() },
+      {
+        label: __('Delete'),
+        variant: 'solid',
+        theme: 'red',
+        onClick: ({ close }) => {
+          close()
+          deleteSelected()
+        },
+      },
+    ],
+  })
+}
+
+async function deleteSelected() {
+  deleting.value = true
+  try {
+    const res = await call(props.section.deleteMethod, { names: JSON.stringify([...selected.value]) })
+    const deleted = Array.isArray(res?.deleted) ? res.deleted.length : Number(res?.deleted || 0)
+    const failed = res?.failed || []
+    if (deleted) toast.success(__('Deleted {0}', [deleted]))
+    if (failed.length) {
+      const titles = Object.fromEntries(rows.value.map((r) => [r.name, r[props.section.columns[0].key] || r.name]))
+      const lines = failed.slice(0, 3).map((f) => `${titles[f.name] || f.name}: ${f.reason}`)
+      if (failed.length > 3) lines.push(__('and {0} more', [failed.length - 3]))
+      toast.error(__('Not deleted: {0}', [lines.join('; ')]))
+    }
+    // keep the ones that could not go selected, so they can be dealt with
+    selected.value = new Set(failed.map((f) => f.name))
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not delete'))
+  } finally {
+    deleting.value = false
+    load()
+  }
+}
 
 // Search matches the record's title field.
 function filters() {

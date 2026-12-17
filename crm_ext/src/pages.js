@@ -24,6 +24,8 @@ export const SECTIONS = [
       { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
     ],
     searchField: 'list_name',
+    deleteMethod: 'msuite_campaigns.audience.api.v1.recipient_list.bulk_delete_recipient_lists',
+    deleteNote: 'The lists and their contacts are deleted. A list a broadcast uses is kept. This cannot be undone.',
   },
   {
     label: 'Broadcasts',
@@ -43,6 +45,8 @@ export const SECTIONS = [
       { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
     ],
     searchField: 'title',
+    deleteMethod: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
+    deleteNote: 'The broadcasts and their recipient reports are deleted. A broadcast that is sending is kept. This cannot be undone.',
   },
   {
     // Read-only: its own list page instead of RecordList
