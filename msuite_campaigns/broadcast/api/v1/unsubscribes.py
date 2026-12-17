@@ -1,0 +1,60 @@
+# Copyright (c) 2026, MSuite and contributors
+# For license information, please see license.txt
+
+"""The people who unsubscribed from email, for the CRM Unsubscribes page.
+
+Core `Email Unsubscribe` is readable by System Manager only. Anyone who can
+read Broadcasts may see who opted out of them, so this reads it for them.
+"""
+
+from __future__ import annotations
+
+import frappe
+from frappe.utils import cint
+
+MAX_PAGE_LENGTH = 100
+
+
+@frappe.whitelist()
+def get_unsubscribes(search: str = "", start: int = 0, length: int = 50) -> dict:
+	"""Email addresses that unsubscribed, newest first.
+
+	Args:
+		search: Part of an email address to match.
+		start: Offset for paging.
+		length: Page size, at most MAX_PAGE_LENGTH.
+
+	Returns:
+		dict: {"rows": [{name, email, unsubscribed_at, broadcast, broadcast_title,
+		reference_doctype, reference_name}], "total": int}
+	"""
+	frappe.has_permission("Broadcast", "read", throw=True)
+
+	conditions = ["u.global_unsubscribe = 1"]
+	values: dict = {}
+	term = (search or "").strip()
+	if term:
+		conditions.append("u.email LIKE %(term)s")
+		values["term"] = f"%{term}%"
+	where = " AND ".join(conditions)
+
+	meta = frappe.get_meta("Email Unsubscribe")
+	at = "COALESCE(u.unsubscribed_at, u.creation)" if meta.has_field("unsubscribed_at") else "u.creation"
+	broadcast = "u.source_broadcast" if meta.has_field("source_broadcast") else "NULL"
+
+	total = frappe.db.sql(f"SELECT COUNT(*) FROM `tabEmail Unsubscribe` u WHERE {where}", values)[0][0]
+	values.update(start=max(cint(start), 0), length=min(max(cint(length), 1), MAX_PAGE_LENGTH))
+	rows = frappe.db.sql(
+		f"""
+		SELECT u.name, u.email, {at} AS unsubscribed_at, {broadcast} AS broadcast,
+			b.title AS broadcast_title, u.reference_doctype, u.reference_name
+		FROM `tabEmail Unsubscribe` u
+		LEFT JOIN `tabBroadcast` b ON b.name = {broadcast}
+		WHERE {where}
+		ORDER BY {at} DESC
+		LIMIT %(length)s OFFSET %(start)s
+		""",
+		values,
+		as_dict=True,
+	)
+	return {"rows": rows, "total": total}
