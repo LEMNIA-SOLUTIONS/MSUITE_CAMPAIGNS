@@ -55,8 +55,8 @@ doc_events = {
 		"before_insert": "msuite_campaigns.crm_ext.set_template_html_flag",
 	},
 	# The "Email Unsubscribed" checkbox on CRM leads and deals (see crm_unsubscribe_flag.py).
-	"CRM Lead": {"validate": f"{_UNSUB}.set_record_flag"},
-	"CRM Deal": {"validate": f"{_UNSUB}.set_record_flag"},
+	"CRM Lead": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},
+	"CRM Deal": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},
 	"Email Unsubscribe": {
 		"after_insert": f"{_UNSUB}.on_unsubscribe_change",
 		"on_update": f"{_UNSUB}.on_unsubscribe_change",

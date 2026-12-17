@@ -3,14 +3,18 @@
 
 """The "Email Unsubscribed" checkbox on CRM Leads and Deals.
 
-A read-only custom field, shown on the record's Data tab, that is ticked when
-the record's email address is unsubscribed from broadcast emails. It follows
-what stops a send: the global unsubscribe registry (Email Unsubscribe) or an
-email opt-out on the address's Contact.
+A custom field, shown on the record's Data tab, that is ticked when the
+record's email address is unsubscribed from broadcast emails. It follows what
+stops a send: the global unsubscribe registry (Email Unsubscribe) or an email
+opt-out on the address's Contact.
 
 It is set when a lead or deal is saved, and again on every lead and deal with
 the address when an Email Unsubscribe record is created, changed or deleted.
 A Contact opt-out written straight to the database shows on the next save.
+
+A user may also tick or untick it. Ticking unsubscribes the address
+everywhere; unticking resubscribes it, which takes the right to delete
+Email Unsubscribe records (the same as on the CRM Unsubscribes page).
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ _FIELD = {
 	"label": "Email Unsubscribed",
 	"fieldtype": "Check",
 	"insert_after": "email",
-	"read_only": 1,
+	"read_only": 0,
 	"no_copy": 1,
 	# Kept empty: an update must clear the help text an earlier version set
 	"description": "",
@@ -88,9 +92,97 @@ def sync_email(email: str | None) -> None:
 
 
 def set_record_flag(doc, method=None) -> None:
-	"""CRM Lead / CRM Deal validate: set the field from the record's email."""
-	if doc.meta.has_field(FIELDNAME):
-		doc.set(FIELDNAME, 1 if is_email_unsubscribed(doc.get("email")) else 0)
+	"""CRM Lead / CRM Deal validate: set the field, or note the user's change to it.
+
+	A changed email address, or a field nobody touched, takes the address's
+	status. A tick or untick by the user is kept and carried out on save
+	(apply_record_flag).
+	"""
+	if not doc.meta.has_field(FIELDNAME):
+		return
+	email = (doc.get("email") or "").strip().lower()
+	current = is_email_unsubscribed(email)
+	wanted = bool(doc.get(FIELDNAME))
+	user_changed = (
+		email
+		and wanted != current
+		and not doc.has_value_changed("email")
+		and (doc.has_value_changed(FIELDNAME) or (doc.is_new() and wanted))
+	)
+	if not user_changed:
+		doc.set(FIELDNAME, 1 if current else 0)
+		return
+	if not wanted and not frappe.has_permission("Email Unsubscribe", "delete"):
+		frappe.throw(
+			frappe._("You are not allowed to resubscribe {0}. Ask a System Manager.").format(email),
+			frappe.PermissionError,
+		)
+	doc.flags.email_unsubscribe_change = "unsubscribe" if wanted else "resubscribe"
+
+
+def apply_record_flag(doc, method=None) -> None:
+	"""CRM Lead / CRM Deal on_update: carry out a tick or untick made by the user."""
+	change = doc.flags.pop("email_unsubscribe_change", None)
+	email = (doc.get("email") or "").strip().lower()
+	if not change or not email:
+		return
+	if change == "unsubscribe":
+		unsubscribe_email(email, doc.doctype, doc.name)
+	else:
+		resubscribe_email(email)
+
+
+def unsubscribe_email(email: str, reference_doctype: str | None = None, reference_name: str | None = None) -> None:
+	"""Unsubscribe `email` from all broadcast emails, as its unsubscribe link would."""
+	from msuite_campaigns.audience.services.contact_sync_service import record_channel_opt_out
+
+	if not unsubscribe_record(email):
+		doc = frappe.new_doc("Email Unsubscribe")
+		doc.update(
+			{
+				"email": email,
+				"global_unsubscribe": 1,
+				"reference_doctype": reference_doctype,
+				"reference_name": reference_name,
+			}
+		)
+		if doc.meta.has_field("unsubscribed_at"):
+			doc.unsubscribed_at = frappe.utils.now_datetime()
+		doc.insert(ignore_permissions=True)
+	record_channel_opt_out("Email", email, reason="Unsubscribed in CRM")
+	if frappe.db.table_exists("Recipient Contact"):
+		frappe.db.sql(
+			"UPDATE `tabRecipient Contact` SET unsubscribed_email = 1"
+			" WHERE email_normalized = %(email)s OR LOWER(raw_email) = %(email)s",
+			{"email": email},
+		)
+	sync_email(email)
+
+
+def resubscribe_email(email: str) -> None:
+	"""Let broadcast emails reach `email` again: remove its global unsubscribe and opt-outs."""
+	clear_email_opt_outs(email)
+	for name in frappe.get_all("Email Unsubscribe", {"email": email, "global_unsubscribe": 1}, pluck="name"):
+		frappe.delete_doc("Email Unsubscribe", name, ignore_permissions=True)
+	sync_email(email)
+
+
+def clear_email_opt_outs(email: str) -> None:
+	"""Clear the email opt-out on `email`'s Contacts and recipient lists."""
+	from msuite_campaigns.audience.services.contact_sync_service import record_channel_opt_in
+
+	email = (email or "").strip().lower()
+	if not email:
+		return
+	record_channel_opt_in("Email", email, reason="Resubscribed in CRM")
+	if frappe.db.table_exists("Recipient Contact"):
+		frappe.db.sql(
+			"UPDATE `tabRecipient Contact` SET unsubscribed_email = 0"
+			" WHERE email_normalized = %(email)s OR LOWER(raw_email) = %(email)s",
+			{"email": email},
+		)
+	# The Contact change above is a direct write: refresh the leads' checkbox
+	sync_email(email)
 
 
 def on_unsubscribe_change(doc, method=None) -> None:

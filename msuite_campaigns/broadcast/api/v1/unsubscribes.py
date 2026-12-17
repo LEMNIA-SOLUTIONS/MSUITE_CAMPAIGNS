@@ -145,19 +145,6 @@ def _replace_with_reference_only(doc, changes: dict) -> str:
 
 
 def _clear_email_opt_outs(email: str) -> None:
-	"""Let broadcast emails reach `email` again: Contacts and recipient lists."""
-	from msuite_campaigns.audience.services.contact_sync_service import record_channel_opt_in
-	from msuite_campaigns.broadcast.crm_unsubscribe_flag import sync_email
+	from msuite_campaigns.broadcast.crm_unsubscribe_flag import clear_email_opt_outs
 
-	email = (email or "").strip().lower()
-	if not email:
-		return
-	record_channel_opt_in("Email", email, reason="Global unsubscribe removed in CRM")
-	if frappe.db.table_exists("Recipient Contact"):
-		frappe.db.sql(
-			"UPDATE `tabRecipient Contact` SET unsubscribed_email = 0"
-			" WHERE email_normalized = %(email)s OR LOWER(raw_email) = %(email)s",
-			{"email": email},
-		)
-	# The Contact change above is a direct write: refresh the leads' checkbox
-	sync_email(email)
+	clear_email_opt_outs(email)

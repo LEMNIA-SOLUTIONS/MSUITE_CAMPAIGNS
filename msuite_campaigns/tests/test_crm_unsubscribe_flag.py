@@ -56,3 +56,47 @@ class TestCrmUnsubscribeFlag(IntegrationTestCase):
 		layout = frappe.db.get_value("CRM Fields Layout", {"dt": "CRM Lead", "type": "Data Fields"}, "layout")
 		if layout:
 			self.assertEqual(layout.count(FIELDNAME), 1)
+
+	def _save_flag(self, lead, value):
+		lead.reload()
+		lead.set(FIELDNAME, value)
+		lead.save(ignore_permissions=True)
+		return self._flag(lead)
+
+	def test_ticking_on_the_lead_unsubscribes_the_address(self):
+		lead = self._lead("flag-tick@example.com")
+		self.assertEqual(self._save_flag(lead, 1), 1)
+		record = frappe.db.get_value(
+			"Email Unsubscribe",
+			{"email": "flag-tick@example.com", "global_unsubscribe": 1},
+			["reference_doctype", "reference_name"],
+			as_dict=True,
+		)
+		self.assertEqual((record.reference_doctype, record.reference_name), ("CRM Lead", lead.name))
+
+	def test_unticking_on_the_lead_resubscribes_the_address(self):
+		lead = self._lead("flag-untick@example.com")
+		self._unsubscribe("flag-untick@example.com")
+		self.assertEqual(self._save_flag(lead, 0), 0)
+		self.assertFalse(frappe.db.exists("Email Unsubscribe", {"email": "flag-untick@example.com"}))
+
+	def test_unticking_needs_the_right_to_delete_unsubscribes(self):
+		lead = self._lead("flag-noright@example.com")
+		self._unsubscribe("flag-noright@example.com")
+		lead.reload()
+		lead.set(FIELDNAME, 0)
+		from unittest.mock import patch
+
+		with patch("frappe.has_permission", return_value=False):
+			with self.assertRaises(frappe.PermissionError):
+				lead.save(ignore_permissions=True)
+		self.assertTrue(frappe.db.exists("Email Unsubscribe", {"email": "flag-noright@example.com"}))
+
+	def test_other_edits_leave_the_flag_alone(self):
+		lead = self._lead("flag-other@example.com")
+		self._unsubscribe("flag-other@example.com")
+		lead.reload()
+		lead.last_name = "Changed"
+		lead.save(ignore_permissions=True)
+		self.assertEqual(self._flag(lead), 1)
+		self.assertTrue(frappe.db.exists("Email Unsubscribe", {"email": "flag-other@example.com"}))
