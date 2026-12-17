@@ -28,7 +28,8 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
 - **AWS Pipeline Engine Routing (`msuite_campaigns.aws_pipeline.dispatch`)**:
   - Bulk Email routing honours the provider-pushed `email_bulk_engine` in `plan_data`:
     - `Relay`: Bulk Email Messages route via Standard delivery (connected mailbox relay), overriding document-level `delivery_engine`.
-    - `SES`: Bulk Email Messages route via AWS SES pipeline if the sender `Email Account` uses `SMTP/IMAP`. If the sender `Email Account` uses OAuth (`Gmail OAuth` or `Outlook OAuth`), the engine automatically falls back to Relay with a warning logged (preventing domain verification failures in SES).
+    - `SES`: Bulk Email Messages route via the AWS pipeline. An `SMTP/IMAP` sender always goes to AWS. A `Gmail OAuth` or `Outlook OAuth` sender goes to AWS (sent through the mailbox) only when the provider's `email_ses_domain_verified` box is explicitly unchecked; when it is checked, or the key is absent (older provider), the sender stays on Relay and a warning is logged.
+  - The same guard, `email_routes_to_standard`, is applied by `broadcast.aws.should_use_aws` to `Email` channel rows, so the Broadcast path honours the pushed `Relay` engine and the OAuth rule too. SMS and WhatsApp rows, and sites with no pushed engine, are unchanged. A Broadcast channel row's own `delivery_engine` still decides first: a pushed `SES` engine does not promote a `Standard` row.
     - Unset / Legacy: Preserves document-level `delivery_engine` (`AWS` or `Standard`).
   - Recipient count threshold: `get_min_recipient_threshold()` delegates to `plan_enforcer.get_aws_min_recipient_threshold()`. When `count <= threshold` (where threshold > 0), the blast routes via Standard delivery and updates `delivery_engine` on the document to `Standard`. Blasts with `count > threshold` route via AWS when ready.
   - SMS and WhatsApp bulk message routing remains unaffected by email bulk engine settings.
