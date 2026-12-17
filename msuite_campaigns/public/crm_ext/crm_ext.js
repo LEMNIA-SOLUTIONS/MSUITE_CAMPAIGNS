@@ -30830,62 +30830,8 @@ function aI(e, t = 3e3) {
 	});
 }
 //#endregion
-//#region src/unsubscribeBadge.js
-var oI = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribe_status", sI = "data-msuite-unsubscribed", cI = {
-	Lead: ["CRM Lead", "leadId"],
-	Deal: ["CRM Deal", "dealId"]
-}, lI = (e, t) => window.__ ? window.__(e, t) : e.replace(/\{(\d+)\}/g, (e, n) => t?.[n]), uI = null;
-function dI(e) {
-	let t = () => {
-		let t = e.currentRoute.value, n = cI[t.name];
-		if (!n) {
-			uI = null, pI(e);
-			return;
-		}
-		let [r, i] = n, a = t.params[i], o = `${r}/${a}`;
-		uI = {
-			key: o,
-			data: null
-		}, pI(e), OE(oI, {
-			doctype: r,
-			name: a
-		}).then((t) => {
-			uI?.key === o && (uI.data = t, pI(e));
-		}).catch(() => {});
-	}, n = !1;
-	new MutationObserver(() => {
-		n || !uI?.data?.unsubscribed || (n = !0, requestAnimationFrame(() => {
-			n = !1, pI(e);
-		}));
-	}).observe(document.body, {
-		childList: !0,
-		subtree: !0
-	}), e.afterEach(t), t();
-}
-function fI() {
-	return document.querySelector("#app-header header > div");
-}
-function pI(e) {
-	let t = document.querySelector(`[${sI}]`), n = fI();
-	if (!uI?.data?.unsubscribed || !n) {
-		t?.remove();
-		return;
-	}
-	if (t && t.parentElement === n && t.dataset.key === uI.key) return;
-	t?.remove();
-	let { record: r, email: i } = uI.data, a = document.createElement(r ? "button" : "span");
-	a.setAttribute(sI, ""), a.dataset.key = uI.key, a.className = "inline-flex shrink-0 items-center", a.title = lI(r ? "{0} is unsubscribed from broadcast emails. Click to see when and where from." : "{0} opted out of email on their Contact.", [i]), r && (a.type = "button", a.style.cssText = "height:auto;padding:0;border:0;background:transparent;cursor:pointer", a.addEventListener("click", () => e.push({
-		name: "Unsubscribe",
-		params: { docname: r }
-	}))), Zl($(iD, {
-		theme: "red",
-		variant: "subtle",
-		label: lI("Unsubscribed")
-	}), a), n.appendChild(a);
-}
-//#endregion
 //#region src/main.js
-var mI = {
+var oI = {
 	Alert: rD,
 	Badge: iD,
 	Button: cy,
@@ -30893,12 +30839,12 @@ var mI = {
 	ErrorMessage: xT,
 	FormControl: hw,
 	TextInput: Py
-}, hI = {
+}, sI = {
 	name: "MsuiteCampaignsPage",
 	render: () => null
-}, gI = /* @__PURE__ */ Kt({ route: null }), _I = null;
-vI(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(yI);
-function vI(e, t = 6e4) {
+}, cI = /* @__PURE__ */ Kt({ route: null }), lI = null;
+uI(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(dI);
+function uI(e, t = 6e4) {
 	return new Promise((n) => {
 		let r = Date.now();
 		(function i() {
@@ -30908,12 +30854,12 @@ function vI(e, t = 6e4) {
 		})();
 	});
 }
-function yI(e) {
+function dI(e) {
 	Wv(e);
 	for (let t of UP) e.hasRoute(t.name) || (e.addRoute({
 		path: t.path,
 		name: t.name,
-		component: hI,
+		component: sI,
 		meta: { msuite: !0 }
 	}), t.kind === "list" && e.addRoute({
 		path: `${t.path}/view/:viewType?`,
@@ -30922,32 +30868,32 @@ function yI(e) {
 		meta: { msuite: !0 }
 	}));
 	e.afterEach((e, t, n) => {
-		n || bI(e);
+		n || fI(e);
 	});
 	let t = window.location.pathname.replace(/^\/crm/, "") || "/", n = e.resolve(t + window.location.search + window.location.hash);
-	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : bI(e.currentRoute.value), QP(e), qF(), dI(e);
+	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : fI(e.currentRoute.value), QP(e), qF();
 }
-function bI(e) {
+function fI(e) {
 	if (document.documentElement.toggleAttribute("data-msuite-page", !!e.meta?.msuite), !e.meta?.msuite) {
-		gI.route = null, _I && (_I.style.display = "none");
+		cI.route = null, lI && (lI.style.display = "none");
 		return;
 	}
-	gI.route = {
+	cI.route = {
 		name: e.name,
 		params: { ...e.params },
 		fullPath: e.fullPath
-	}, vI(xI, 1e4).then(SI);
+	}, uI(pI, 1e4).then(mI);
 }
-function xI() {
+function pI() {
 	return document.getElementById("app-header")?.parentElement?.parentElement;
 }
-function SI(e) {
-	_I || (_I = document.createElement("div"), _I.className = "flex min-h-0 flex-1 flex-col", _I.setAttribute("data-msuite-pages", ""), CI().mount(_I)), _I.parentElement !== e && e.appendChild(_I), _I.style.display = gI.route ? "" : "none";
+function mI(e) {
+	lI || (lI = document.createElement("div"), lI.className = "flex min-h-0 flex-1 flex-col", lI.setAttribute("data-msuite-pages", ""), hI().mount(lI)), lI.parentElement !== e && e.appendChild(lI), lI.style.display = cI.route ? "" : "none";
 }
-function CI() {
+function hI() {
 	Tu("resourceFetcher", DE);
-	let e = $l(GP, { state: gI });
-	for (let [t, n] of Object.entries(mI)) e.component(t, n);
+	let e = $l(GP, { state: cI });
+	for (let [t, n] of Object.entries(oI)) e.component(t, n);
 	return e.component("RouterLink", Jv), e.config.globalProperties.__ = (...e) => window.__ ? window.__(...e) : e[0], e;
 }
 //#endregion

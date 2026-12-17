@@ -9,7 +9,6 @@ import { ROUTES } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
 import { startTemplateTools } from './templateTools.js'
-import { startUnsubscribeBadge } from './unsubscribeBadge.js'
 import './style.css'
 import {
   Alert,
@@ -77,7 +76,6 @@ function start(router) {
   }
   startSidebar(router)
   startTemplateTools()
-  startUnsubscribeBadge(router)
 }
 
 function show(to) {

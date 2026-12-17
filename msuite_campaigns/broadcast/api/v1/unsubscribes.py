@@ -12,12 +12,6 @@ from __future__ import annotations
 import frappe
 from frappe.utils import cint
 
-from msuite_campaigns.broadcast.crm_unsubscribe_flag import (
-	CRM_RECORD_DOCTYPES,
-	contact_opted_out,
-	unsubscribe_record,
-)
-
 MAX_PAGE_LENGTH = 100
 
 
@@ -96,26 +90,3 @@ def get_unsubscribe(name: str) -> dict:
 		"can_edit": bool(frappe.has_permission("Email Unsubscribe", "write", doc=doc)),
 		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete", doc=doc)),
 	}
-
-
-@frappe.whitelist()
-def get_unsubscribe_status(doctype: str, name: str) -> dict:
-	"""Whether a CRM Lead's or Deal's email address is unsubscribed from email.
-
-	Matches what blocks sending: the global unsubscribe registry, or an
-	email opt-out on the address's Contact.
-
-	Returns:
-		dict: {"unsubscribed": bool, "record": Email Unsubscribe name or None,
-		"email": the address}
-	"""
-	if doctype not in CRM_RECORD_DOCTYPES:
-		frappe.throw(frappe._("Unsupported document type {0}").format(doctype))
-	frappe.has_permission(doctype, "read", doc=name, throw=True)
-
-	email = (frappe.db.get_value(doctype, name, "email") or "").strip().lower()
-	if not email:
-		return {"unsubscribed": False, "record": None, "email": ""}
-
-	record = unsubscribe_record(email)
-	return {"unsubscribed": bool(record) or contact_opted_out(email), "record": record, "email": email}
