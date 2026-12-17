@@ -64,14 +64,19 @@ def export_and_enqueue(bulk_doc, rows: list | None = None) -> dict:
 
 	_ensure_channel_secret_synced(channel, bulk_doc)
 
-	result = client.trigger_campaign(
-		key=slot["key"],
-		channel=channel,
-		bulk_doctype=bulk_doc.doctype,
-		bulk_doc_name=bulk_doc.name,
-		campaign_id=header.get("campaign_id") or bulk_doc.name,
-		recipient_count=count,
-	)
+	trigger_kwargs: dict = {
+		"key": slot["key"],
+		"channel": channel,
+		"bulk_doctype": bulk_doc.doctype,
+		"bulk_doc_name": bulk_doc.name,
+		"campaign_id": header.get("campaign_id") or bulk_doc.name,
+		"recipient_count": count,
+	}
+	if (channel or "").lower() == "email":
+		trigger_kwargs["mailbox"] = header.get("mailbox") or ""
+		trigger_kwargs["mailbox_provider"] = header.get("mailbox_provider") or ""
+
+	result = client.trigger_campaign(**trigger_kwargs)
 
 	flipped = 0
 	if rows:

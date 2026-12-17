@@ -316,14 +316,19 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 			)
 
 	# 4. Trigger
-	result = client.trigger_campaign(
-		key=slot["key"],
-		channel=channel,
-		bulk_doctype="Broadcast",
-		bulk_doc_name=broadcast,
-		campaign_id=campaign_id,
-		recipient_count=count,
-	)
+	trigger_kwargs: dict[str, Any] = {
+		"key": slot["key"],
+		"channel": channel,
+		"bulk_doctype": "Broadcast",
+		"bulk_doc_name": broadcast,
+		"campaign_id": campaign_id,
+		"recipient_count": count,
+	}
+	if (channel or "").lower() == "email":
+		trigger_kwargs["mailbox"] = header.get("mailbox") or ""
+		trigger_kwargs["mailbox_provider"] = header.get("mailbox_provider") or ""
+
+	result = client.trigger_campaign(**trigger_kwargs)
 
 	# Record trigger on channel row & cache to guard against re-trigger on retry
 	frappe.db.set_value(
