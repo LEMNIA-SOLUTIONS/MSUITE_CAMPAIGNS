@@ -1,7 +1,31 @@
+import base64
 import unittest
 import frappe
+from frappe.utils import add_days, nowdate
 from msuite_campaigns.campaign.api.agent_tools import create_campaign, update_campaign, get_campaign, publish_campaign
 from msuite_social.social_post.api.v1.agent_tools import create_social_post, delete_social_post, update_social_post
+
+# Dates are relative to today so the tests keep passing: a campaign cannot start in the past.
+START_DATE = add_days(nowdate(), 30)
+END_DATE = add_days(nowdate(), 60)
+# Campaigns the tests create; tearDown removes them so a second run does not hit "name already exists".
+CAMPAIGN_NAMES = (
+    "Facade Test Campaign 2", "Facade Test Campaign 3", "Empty Publish Campaign",
+    "Publish Child Fails Campaign", "Facade Test Campaign 5", "Facade Test Campaign 6", "Facade Test Campaign 7",
+)
+
+
+# A valid 1x1 PNG; a unique tail is added per upload because the Media Library returns an existing file with
+# identical bytes (under its old name) instead of creating a new one.
+_PNG_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+
+def unique_png_base64() -> str:
+    """Return a base64 PNG whose bytes differ on every call."""
+    return base64.b64encode(_PNG_1X1 + frappe.generate_hash(length=16).encode()).decode()
+
 
 class TestAgentFacadeErrors(unittest.TestCase):
     def setUp(self):
@@ -12,6 +36,18 @@ class TestAgentFacadeErrors(unittest.TestCase):
     def tearDown(self):
         if "http_status_code" in frappe.local.response:
             del frappe.local.response["http_status_code"]
+        self._remove_test_campaigns()
+
+    @staticmethod
+    def _remove_test_campaigns():
+        """Delete the campaigns this module created, with the posts and ads linked to them."""
+        for campaign in frappe.get_all("Marketing Campaign", filters={"campaign_name": ["in", CAMPAIGN_NAMES]}, pluck="name"):
+            for doctype in ("Social Post", "Ad Campaign"):
+                if frappe.db.exists("DocType", doctype):
+                    for child in frappe.get_all(doctype, filters={"campaign": campaign}, pluck="name"):
+                        frappe.delete_doc(doctype, child, force=True, ignore_permissions=True)
+            frappe.delete_doc("Marketing Campaign", campaign, force=True, ignore_permissions=True)
+        frappe.db.commit()
 
     def test_create_campaign_validation_error(self):
         # Missing start_date will trigger ValidationError
@@ -53,8 +89,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
         # 1. Create a campaign first
         campaign_res = create_campaign(
             campaign_name="Facade Test Campaign 2",
-            start_date="2026-07-01",
-            end_date="2026-07-31",
+            start_date=START_DATE,
+            end_date=END_DATE,
             objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
@@ -137,8 +173,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
         # 2. Create campaign
         campaign_res = create_campaign(
             campaign_name="Facade Test Campaign 3",
-            start_date="2026-07-01",
-            end_date="2026-07-31",
+            start_date=START_DATE,
+            end_date=END_DATE,
             objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
@@ -178,8 +214,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
         # 1. Create a campaign first
         campaign_res = create_campaign(
             campaign_name="Empty Publish Campaign",
-            start_date="2026-07-01",
-            end_date="2026-07-31",
+            start_date=START_DATE,
+            end_date=END_DATE,
             objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
@@ -223,8 +259,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
             # Create a mock campaign to target
             campaign_res = create_campaign(
                 campaign_name="Publish Child Fails Campaign",
-                start_date="2026-07-01",
-                end_date="2026-07-31",
+                start_date=START_DATE,
+                end_date=END_DATE,
                 objective="Awareness"
             )
             self.assertTrue(campaign_res["ok"])
@@ -272,8 +308,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
         # 1. Create campaign
         campaign_res = create_campaign(
             campaign_name="Facade Test Campaign 5",
-            start_date="2026-07-01",
-            end_date="2026-07-31",
+            start_date=START_DATE,
+            end_date=END_DATE,
             objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
@@ -334,8 +370,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
         # 3. Create parent campaign
         campaign_res = create_campaign(
             campaign_name="Facade Test Campaign 6",
-            start_date="2026-07-01",
-            end_date="2026-07-31",
+            start_date=START_DATE,
+            end_date=END_DATE,
             objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
@@ -347,7 +383,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             parent_campaign_id=campaign_name,
             name="End-to-End Ad",
             ad_account_id=ad_account_name,
-            objective="OUTCOME_TRAFFIC",
+            objective="OUTCOME_AWARENESS",
             # audience step fields
             age_min=25,
             age_max=45,
@@ -368,8 +404,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
             daily_budget=500,
             optimization_goal="LINK_CLICKS",
             billing_event="IMPRESSIONS",
-            start_date="2026-07-01T00:00:00",
-            end_date="2026-07-31T23:59:59",
+            start_date=f"{START_DATE}T00:00:00",
+            end_date=f"{END_DATE}T23:59:59",
             launch_on_run=1
         )
         self.assertTrue(ad_res["ok"])
@@ -378,7 +414,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
         # 5. Assert database state
         ac_doc = frappe.get_doc("Ad Campaign", ac_name)
         self.assertEqual(ac_doc.ad_account, ad_account_name)
-        self.assertEqual(ac_doc.objective, "OUTCOME_TRAFFIC")
+        self.assertEqual(ac_doc.objective, "OUTCOME_AWARENESS")
 
         # For a non-CBO campaign the budget lives on the Ad Set, not the
         # Campaign — ad_campaign.py's own validate() moves it there and
@@ -443,8 +479,8 @@ class TestAgentFacadeErrors(unittest.TestCase):
         # 3. Create parent campaign
         campaign_res = create_campaign(
             campaign_name="Facade Test Campaign 7",
-            start_date="2026-07-01",
-            end_date="2026-07-31",
+            start_date=START_DATE,
+            end_date=END_DATE,
             objective="Awareness"
         )
         self.assertTrue(campaign_res["ok"])
@@ -456,7 +492,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
             parent_campaign_id=campaign_name,
             name="Initial Name",
             ad_account_id=ad_account_name,
-            objective="OUTCOME_TRAFFIC",
+            objective="OUTCOME_AWARENESS",
             creative_mode="new",
             headline="Headline text",
             call_to_action="SHOP_NOW",
@@ -495,7 +531,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
     def test_upload_media_independent_of_campaign(self):
         from msuite_core.api.v1.agent.agent_facade import upload_media
         res = upload_media(
-            file_content="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            file_content=unique_png_base64(),
             file_name="test_independent.png",
             campaign_id="MC-NON-EXISTENT-XYZ"
         )
@@ -505,7 +541,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
     def test_upload_media_base64_success(self):
         from msuite_core.api.v1.agent.agent_facade import upload_media
         res = upload_media(
-            file_content="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            file_content=f"data:image/png;base64,{unique_png_base64()}",
             file_name="test_banner.png",
             source_module="social_post",
             tags="test,social"
@@ -530,7 +566,7 @@ class TestAgentFacadeErrors(unittest.TestCase):
     def test_get_media_and_list_media_success(self):
         from msuite_core.api.v1.agent.agent_facade import upload_media, get_media, list_media
         upload_res = upload_media(
-            file_content="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            file_content=f"data:image/png;base64,{unique_png_base64()}",
             file_name="get_media_test.png",
             source_module="agent_test"
         )
