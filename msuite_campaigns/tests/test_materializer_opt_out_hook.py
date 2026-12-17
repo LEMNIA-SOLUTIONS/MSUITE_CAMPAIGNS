@@ -27,6 +27,15 @@ class TestOptOutHook(unittest.TestCase):
 		lookup.assert_called_once_with(["+911", "+912"])
 		self.assertIn("+911", result)
 
+	def test_every_registered_lookup_is_used_not_just_the_last(self):
+		first, second = MagicMock(return_value={"+911"}), MagicMock(return_value={"+912"})
+		with patch.object(materializer.frappe, "get_hooks", return_value={"SMS": ["a.first", "b.second"]}), patch.object(
+			materializer.frappe, "get_attr", side_effect=[first, second]
+		), patch.object(materializer.frappe.db, "sql", return_value=[]):
+			result = materializer._get_opted_out_addresses("SMS", ["+911", "+912"])
+
+		self.assertEqual({"+911", "+912"} & result, {"+911", "+912"})
+
 	def test_a_channel_without_a_registered_lookup_calls_nothing(self):
 		with patch.object(materializer.frappe, "get_attr") as get_attr:
 			self._lookup("SMS", {})
