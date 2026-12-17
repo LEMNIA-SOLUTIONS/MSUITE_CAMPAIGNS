@@ -224,9 +224,9 @@ broadcast_channel_adapters = ["<app_module>.broadcast_channel.ADAPTER"]
 The adapter dictionary must contain the following keys:
 - `channel`: Channel name string (`WhatsApp`, `Email`, or `SMS`).
 - `send_one`: Function `(broadcast_doc, channel_row, recipient: dict) -> dict`. Sends one message. Returns `{"status": "Sent" | "Failed", "provider_message_id": str | None, "error_code": str | None, "failure_reason": str | None, "is_retryable": bool}`. Must not mutate database status directly.
-- `manifest_header`: Function `(broadcast_doc, channel_row) -> dict`. Returns AWS manifest header dictionary with `bulk_doctype: "Broadcast"` and `bulk_doc_name: broadcast_doc.name`.
+- `manifest_header`: Function `(broadcast_doc, channel_row) -> dict`. Returns AWS manifest header dictionary with `bulk_doctype: "Broadcast"` and `bulk_doc_name: broadcast_doc.name`. The Email adapter also adds `mailbox` and `mailbox_provider`, which `trigger_campaign` forwards to the provider for the mailbox daily-cap check.
 - `manifest_row`: Function `(broadcast_doc, channel_row, recipient: dict) -> dict`. Formats one recipient dictionary for AWS workers.
-- `sync_secret`: Optional function `(broadcast_doc, channel_row) -> None`. Synchronizes credentials to AWS Secrets Manager.
+- `sync_secret`: Optional function `(broadcast_doc, channel_row) -> None`. Synchronizes credentials to AWS Secrets Manager. The Email adapter uses it for SMTP/IMAP accounts only (OAuth tokens stay on the provider).
 - `record_outbound`: Optional function `(broadcast_doc, channel_row) -> None`. Creates outbound `Channel Message` rows using keyset pagination.
 - `validate_channel`: Optional function `(broadcast_doc, channel_row) -> None`. Validates account connections and template status. Raises `frappe.ValidationError` if invalid.
 
