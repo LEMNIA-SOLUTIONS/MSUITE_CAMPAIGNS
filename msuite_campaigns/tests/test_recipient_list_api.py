@@ -304,6 +304,27 @@ class TestRecipientListApi(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Recipient List", rl1.name))
 		self.assertFalse(frappe.db.exists("Recipient List", rl2.name))
 
+	def test_bulk_delete_keeps_a_list_a_broadcast_uses(self):
+		"""A list a broadcast uses is reported and kept; the others are still deleted."""
+		frappe.set_user("Administrator")
+		used = self._create_recipient_list("BulkDelUsed")
+		free = self._create_recipient_list("BulkDelFree")
+		frappe.get_doc(
+			{
+				"doctype": "Broadcast",
+				"title": "Uses BulkDelUsed",
+				"recipient_source": "Recipient List",
+				"recipient_list": used.name,
+			}
+		).insert(ignore_permissions=True, ignore_mandatory=True, ignore_links=True)
+
+		res = rl_api.bulk_delete_recipient_lists(json.dumps([used.name, free.name]))
+
+		self.assertEqual(res["deleted"], 1)
+		self.assertEqual([f["name"] for f in res["failed"]], [used.name])
+		self.assertTrue(frappe.db.exists("Recipient List", used.name))
+		self.assertFalse(frappe.db.exists("Recipient List", free.name))
+
 	def test_oversized_payloads_rejected(self):
 		"""bulk_delete and contacts addition must reject payloads exceeding max limits."""
 		frappe.set_user(self.user_mgr)

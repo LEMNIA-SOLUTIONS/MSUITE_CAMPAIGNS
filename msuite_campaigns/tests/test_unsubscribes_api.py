@@ -1,10 +1,17 @@
 # Copyright (c) 2026, MSuite and contributors
 # For license information, please see license.txt
 
+import json
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from msuite_campaigns.broadcast.api.v1.unsubscribes import get_unsubscribe, get_unsubscribes, save_unsubscribe
+from msuite_campaigns.broadcast.api.v1.unsubscribes import (
+	delete_unsubscribes,
+	get_unsubscribe,
+	get_unsubscribes,
+	save_unsubscribe,
+)
 
 EMAIL = "unsub-list-test@example.com"
 
@@ -91,3 +98,65 @@ class TestUnsubscribesApi(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			save_unsubscribe(doc.name, {"global_unsubscribe": 0})
 		self.assertTrue(frappe.db.get_value("Email Unsubscribe", doc.name, "global_unsubscribe"))
+
+	def test_broadcast_filter_matches_title_or_id(self):
+		broadcast = frappe.get_doc(
+			{"doctype": "Broadcast", "title": "Filter Target Title"}
+		).insert(ignore_permissions=True, ignore_mandatory=True, ignore_links=True)
+		doc = self._global("bfilter@example.com")
+		frappe.db.set_value("Email Unsubscribe", doc.name, "source_broadcast", broadcast.name)
+		for term in ("Target Title", broadcast.name):
+			names = [r["name"] for r in get_unsubscribes(broadcast=term)["rows"]]
+			self.assertIn(doc.name, names)
+		self.assertNotIn(doc.name, [r["name"] for r in get_unsubscribes(broadcast="no such broadcast")["rows"]])
+
+	def test_delete_resubscribes_and_clears_contact_opt_out(self):
+		email = "bulk-delete@example.com"
+		doc = self._global(email)
+		contact = frappe.get_doc(
+			{"doctype": "Contact", "first_name": "Bulk", "email_ids": [{"email_id": email, "is_primary": 1}]}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value("Contact", contact.name, "unsubscribed", 1)
+
+		res = delete_unsubscribes([doc.name])
+
+		self.assertEqual(res, {"deleted": [doc.name], "failed": []})
+		self.assertFalse(frappe.db.exists("Email Unsubscribe", {"email": email}))
+		self.assertEqual(frappe.db.get_value("Contact", contact.name, "unsubscribed"), 0)
+
+	def test_delete_reports_records_the_user_may_not_delete(self):
+		doc = self._global("bulk-denied@example.com")
+		from unittest.mock import patch
+
+		with patch("frappe.has_permission", return_value=False):
+			res = delete_unsubscribes([doc.name])
+		self.assertEqual([f["name"] for f in res["failed"]], [doc.name])
+		self.assertTrue(frappe.db.exists("Email Unsubscribe", doc.name))
+
+	def test_quick_filters_match_by_field(self):
+		doc = self._global("qf-match@example.com")
+		frappe.db.set_value("Email Unsubscribe", doc.name, "reference_name", "QF-REF-1")
+		names = lambda f: [r["name"] for r in get_unsubscribes(filters=json.dumps(f))["rows"]]
+		self.assertIn(doc.name, names({"email": "qf-match", "reference_name": "QF-REF"}))
+		self.assertNotIn(doc.name, names({"email": "qf-match", "reference_name": "OTHER"}))
+		# not a field of Email Unsubscribe: ignored, not an error
+		self.assertIn(doc.name, names({"email": "qf-match", "no_such_field": "x"}))
+
+	def test_export_writes_the_filtered_rows(self):
+		from msuite_campaigns.broadcast.api.v1.unsubscribes import export_unsubscribes
+
+		self._global("export-row@example.com")
+		export_unsubscribes(file_format="CSV", filters=json.dumps({"email": "export-row"}))
+		content = frappe.response["result"]
+		self.assertIn("export-row@example.com", content)
+		self.assertIn("Email", content.splitlines()[0])
+
+	def test_export_of_selected_rows_only(self):
+		from msuite_campaigns.broadcast.api.v1.unsubscribes import export_unsubscribes
+
+		picked = self._global("export-picked@example.com")
+		self._global("export-not-picked@example.com")
+		export_unsubscribes(file_format="CSV", names=json.dumps([picked.name]))
+		content = frappe.response["result"]
+		self.assertIn("export-picked@example.com", content)
+		self.assertNotIn("export-not-picked@example.com", content)
