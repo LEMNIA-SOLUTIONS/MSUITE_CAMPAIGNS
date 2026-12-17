@@ -11,10 +11,24 @@
   </LayoutHeader>
 
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="flex items-center gap-2 px-5 py-3">
-      <TextInput v-model="search" class="w-72" :placeholder="__('Search')">
-        <template #prefix><LucideSearch class="size-4 text-ink-gray-5" /></template>
-      </TextInput>
+    <!-- quick filters, as on CRM's own lists -->
+    <div class="flex flex-wrap items-center gap-2 px-5 py-3">
+      <template v-for="filter in quickFilters" :key="filter.key">
+        <div v-if="filter.type === 'select'" class="w-44 shrink-0 [&_button]:w-full">
+          <Select
+            v-model="quick[filter.key]"
+            :placeholder="__(filter.label)"
+            :options="[
+              { label: __('Any {0}', [__(filter.label).toLowerCase()]), value: ANY },
+              ...filter.options.map((o) => ({ label: __(o), value: o })),
+            ]"
+          />
+        </div>
+        <div v-else class="w-52 shrink-0">
+          <TextInput v-model="quick[filter.key]" :placeholder="__(filter.label)" />
+        </div>
+      </template>
+      <Button v-if="search" variant="ghost" :label="__('Clear')" @click="clearFilters" />
       <span class="ml-auto text-sm text-ink-gray-5">
         {{ total === null ? '' : __('{0} records', [total]) }}
       </span>
@@ -29,7 +43,7 @@
         class="flex flex-col items-center gap-3 py-20 text-center"
       >
         <span class="text-base font-medium text-ink-gray-8">
-          {{ search ? __('Nothing matches your search') : __('No {0} yet', [__(section.label).toLowerCase()]) }}
+          {{ search ? __('Nothing matches these filters') : __('No {0} yet', [__(section.label).toLowerCase()]) }}
         </span>
         <Button v-if="!search" :label="__('Create')" @click="open('new')">
           <template #prefix><LucidePlus class="size-4" /></template>
@@ -117,11 +131,10 @@
 // and a Create button. A row opens the record page.
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import LucidePlus from '~icons/lucide/plus'
-import LucideSearch from '~icons/lucide/search'
 import LucideX from '~icons/lucide/x'
 import { globalStore } from '@/stores/global'
-import { Badge, Breadcrumbs, LoadingIndicator, TextInput, call, dayjs, toast } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { Badge, Breadcrumbs, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const props = defineProps({ section: { type: Object, required: true } })
@@ -142,7 +155,30 @@ const STATUS_THEMES = {
 const router = useRouter()
 const rows = ref([])
 const total = ref(null)
-const search = ref('')
+// One box per filter; the first one is the record's title
+const quickFilters = computed(
+  () => props.section.filters || [{ key: props.section.searchField, label: 'Search', type: 'text' }],
+)
+const quick = reactive({})
+// What is filtered on, as one string: tells a stale response from the current one
+const search = computed(() =>
+  quickFilters.value
+    .map((f) => filterValue(f))
+    .filter(Boolean)
+    .join('|'),
+)
+
+// A dropdown's "Any …" choice: an empty value cannot be an option
+const ANY = '__any__'
+
+function filterValue(filter) {
+  const value = String(quick[filter.key] || '').trim()
+  return value === ANY ? '' : value
+}
+
+function clearFilters() {
+  for (const f of quickFilters.value) quick[f.key] = ''
+}
 const loading = ref(false)
 
 // Rows can be selected and deleted when the section has a delete method
@@ -218,10 +254,15 @@ async function deleteSelected() {
   }
 }
 
-// Search matches the record's title field.
+// A text box matches part of the value, a dropdown the whole of it.
 function filters() {
-  const text = search.value.trim()
-  return text ? [[props.section.searchField, 'like', `%${text}%`]] : []
+  const out = []
+  for (const f of quickFilters.value) {
+    const value = filterValue(f)
+    if (!value) continue
+    out.push(f.type === 'select' ? [f.key, '=', value] : [f.key, 'like', `%${value}%`])
+  }
+  return out
 }
 
 async function load(more = false) {
