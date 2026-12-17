@@ -89,20 +89,49 @@ def upload_manifest(url: str, body: str) -> None:
 
 
 def trigger_campaign(
-	key: str, channel: str, bulk_doctype: str, bulk_doc_name: str, campaign_id: str, recipient_count: int
+	key: str,
+	channel: str,
+	bulk_doctype: str,
+	bulk_doc_name: str,
+	campaign_id: str,
+	recipient_count: int,
+	mailbox: str = "",
+	mailbox_provider: str = "",
 ) -> dict:
-	"""Ask the provider to dispatch an uploaded manifest. `{message_id, ...}`."""
-	return _call_provider(
-		TRIGGER_ENDPOINT,
-		{
-			"key": key,
-			"channel": channel,
-			"bulk_doctype": bulk_doctype,
-			"bulk_doc_name": bulk_doc_name,
-			"campaign_id": campaign_id,
-			"recipient_count": recipient_count,
-		},
-	)
+	"""Ask the provider to dispatch an uploaded manifest.
+
+	Args:
+		key: S3 object key returned by `request_upload_url`.
+		channel: Channel name ('email', 'sms', 'whatsapp', or title-cased).
+		bulk_doctype: Source document type ('Broadcast' or legacy bulk doctype).
+		bulk_doc_name: Source document name.
+		campaign_id: Analytics/DynamoDB campaign identifier.
+		recipient_count: Number of recipients in the uploaded manifest.
+		mailbox: Sender mailbox email address (forwarded only for Email channel).
+		mailbox_provider: Email Account provider string (forwarded only for Email channel).
+
+	Returns:
+		dict: Provider trigger response containing `message_id` and status metadata.
+
+	Raises:
+		frappe.ValidationError: If the provider relay request fails.
+
+	Side effects:
+		Makes a signed POST request to the provider's trigger_campaign endpoint.
+	"""
+	payload: dict[str, object] = {
+		"key": key,
+		"channel": channel,
+		"bulk_doctype": bulk_doctype,
+		"bulk_doc_name": bulk_doc_name,
+		"campaign_id": campaign_id,
+		"recipient_count": recipient_count,
+	}
+	if (channel or "").lower() == "email":
+		payload["mailbox"] = mailbox
+		payload["mailbox_provider"] = mailbox_provider
+
+	return _call_provider(TRIGGER_ENDPOINT, payload)
 
 
 def _call_provider(endpoint: str, data: dict) -> dict:

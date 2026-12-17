@@ -71,6 +71,8 @@ class TestBroadcastAws(IntegrationTestCase):
 						"delivery_engine": delivery_engine,
 						"whatsapp_account": "WA-ACC-001" if channel == "WhatsApp" else None,
 						"whatsapp_template": "tpl_wa_001" if channel == "WhatsApp" else None,
+						"email_account": "owner@example.com" if channel == "Email" else None,
+						"email_template": "tpl_em_001" if channel == "Email" else None,
 					}
 				],
 			}
@@ -524,4 +526,124 @@ class TestBroadcastAws(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError) as ctx:
 				export_and_enqueue_channel(b.name, "WhatsApp")
 			self.assertIn("AWS delivery is not enabled", str(ctx.exception))
+
+	def test_trigger_campaign_forwards_mailbox_only_for_email(self):
+		"""client.trigger_campaign forwards mailbox and mailbox_provider only when channel is Email.
+
+		Returns:
+			None.
+
+		Raises:
+			AssertionError: If Email payload omits mailbox fields or SMS/WhatsApp payload includes them.
+
+		Side effects:
+			None.
+		"""
+		from msuite_campaigns.aws_pipeline import client
+
+		with patch.object(client, "_call_provider", return_value={"message_id": "m-email"}) as mock_call:
+			client.trigger_campaign(
+				key="k/email.ndjson",
+				channel="Email",
+				bulk_doctype="Broadcast",
+				bulk_doc_name="BC-1",
+				campaign_id="BC-1__Email",
+				recipient_count=5,
+				mailbox="sender@example.com",
+				mailbox_provider="Gmail OAuth",
+			)
+		email_payload = mock_call.call_args.args[1]
+		self.assertEqual(email_payload.get("mailbox"), "sender@example.com")
+		self.assertEqual(email_payload.get("mailbox_provider"), "Gmail OAuth")
+
+		for non_email in ("SMS", "WhatsApp", "sms", "whatsapp"):
+			with self.subTest(channel=non_email):
+				with patch.object(client, "_call_provider", return_value={"message_id": "m-other"}) as mock_call:
+					client.trigger_campaign(
+						key="k/other.ndjson",
+						channel=non_email,
+						bulk_doctype="Broadcast",
+						bulk_doc_name="BC-2",
+						campaign_id=f"BC-2__{non_email}",
+						recipient_count=5,
+						mailbox="sender@example.com",
+						mailbox_provider="Gmail OAuth",
+					)
+				other_payload = mock_call.call_args.args[1]
+				self.assertNotIn("mailbox", other_payload)
+				self.assertNotIn("mailbox_provider", other_payload)
+
+	def test_export_and_enqueue_channel_passes_mailbox_on_email_trigger(self):
+		"""export_and_enqueue_channel forwards mailbox and mailbox_provider to trigger_campaign for Email.
+
+		Returns:
+			None.
+
+		Raises:
+			AssertionError: If Email trigger call omits mailbox identity from manifest header.
+
+		Side effects:
+			Creates and cleans up a Broadcast and Broadcast Recipient in test transaction.
+		"""
+		from msuite_campaigns.broadcast.aws import export_and_enqueue_channel
+
+		b = self._make_broadcast(channel="Email", delivery_engine="AWS")
+		bulk_insert_recipients(b.name, "Email", [{"address": "to@example.com"}])
+
+		mock_adapter = {
+			"channel": "Email",
+			"manifest_header": lambda doc, row: {
+				"channel": "email",
+				"mailbox": "owner@example.com",
+				"mailbox_provider": "Outlook OAuth",
+			},
+			"manifest_row": lambda doc, row, r: {"to": r["address"]},
+		}
+		mock_trigger = MagicMock(return_value={"message_id": "sqs-em-1"})
+
+		with (
+			patch("msuite_campaigns.aws_pipeline.client.request_upload_url", return_value={"url": "http://put", "key": "k-em", "max_bytes": 100000}),
+			patch("msuite_campaigns.aws_pipeline.client.upload_manifest"),
+			patch("msuite_campaigns.aws_pipeline.client.trigger_campaign", mock_trigger),
+			patch("msuite_campaigns.broadcast.aws._require_feature"),
+			patch("msuite_campaigns.broadcast.aws._get_channel_adapter", return_value=mock_adapter),
+		):
+			export_and_enqueue_channel(b.name, "Email")
+
+		mock_trigger.assert_called_once()
+		self.assertEqual(mock_trigger.call_args.kwargs.get("mailbox"), "owner@example.com")
+		self.assertEqual(mock_trigger.call_args.kwargs.get("mailbox_provider"), "Outlook OAuth")
+
+	def test_legacy_dispatch_passes_mailbox_on_email_trigger(self):
+		"""aws_pipeline.dispatch.export_and_enqueue forwards mailbox and mailbox_provider for email only.
+
+		Returns:
+			None.
+
+		Raises:
+			AssertionError: If legacy email trigger omits mailbox identity or non-email includes it.
+
+		Side effects:
+			None.
+		"""
+		from msuite_campaigns.aws_pipeline import dispatch
+
+		bulk_doc = frappe._dict(doctype="Bulk Email Message", name="BEM-TRIG-1")
+		header = {"campaign_id": "BEM-TRIG-1__email", "mailbox": "smtp@example.com", "mailbox_provider": "SMTP/IMAP"}
+		lines = [json.dumps(header), json.dumps({"to": "r1@example.com"})]
+
+		with (
+			patch("msuite_campaigns.aws_pipeline.dispatch._require_feature"),
+			patch("msuite_campaigns.aws_pipeline.manifest.build", return_value=(header, iter(lines))),
+			patch("msuite_campaigns.aws_pipeline.client.request_upload_url", return_value={"url": "http://put", "key": "k-leg", "max_bytes": 100000}),
+			patch("msuite_campaigns.aws_pipeline.client.upload_manifest"),
+			patch("msuite_campaigns.aws_pipeline.dispatch._ensure_channel_secret_synced"),
+			patch("msuite_campaigns.aws_pipeline.client.trigger_campaign", return_value={"message_id": "sqs-leg"}) as mock_trigger,
+			patch("msuite_campaigns.aws_pipeline.dispatch.record_bulk_outbound_messages"),
+		):
+			dispatch.export_and_enqueue(bulk_doc)
+
+		self.assertEqual(mock_trigger.call_args.kwargs.get("mailbox"), "smtp@example.com")
+		self.assertEqual(mock_trigger.call_args.kwargs.get("mailbox_provider"), "SMTP/IMAP")
+
 
