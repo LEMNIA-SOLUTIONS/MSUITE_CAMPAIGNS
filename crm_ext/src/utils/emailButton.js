@@ -10,6 +10,11 @@ export const BUTTON_COLOURS = [
   { label: 'Black', value: '#111827' },
 ]
 
+export const TEXT_COLOURS = [
+  { label: 'White', value: '#ffffff' },
+  { label: 'Black', value: '#111827' },
+]
+
 export const BUTTON_POSITIONS = ['left', 'center', 'right']
 
 /** '#rrggbb' from '#rgb', '#rrggbb' or the same without '#'; null for anything else. */
@@ -54,8 +59,11 @@ export function buttonLink(value) {
   return `https://${raw}`
 }
 
-/** The button's HTML. `link` must already be checked with buttonLink(). */
-export function buttonHtml({ text, link, colour, position }) {
+/**
+ * The button's HTML. `link` must already be checked with buttonLink().
+ * `textColour` left empty picks white or black, whichever reads better.
+ */
+export function buttonHtml({ text, link, colour, textColour, position }) {
   const label = escapeHtml(String(text || '').trim() || 'Button text')
   // '&' stays as is in the link: the click tracker keeps the attribute's text
   // and would redirect to a broken "&amp;" address.
@@ -63,7 +71,7 @@ export function buttonHtml({ text, link, colour, position }) {
   const align = BUTTON_POSITIONS.includes(position) ? position : 'center'
   // Only a hex colour reaches the HTML: any colour can be picked, nothing else
   colour = normalizeColour(colour) || BUTTON_COLOURS[0].value
-  const textColour = textColourFor(colour)
+  textColour = normalizeColour(textColour) || textColourFor(colour)
   return (
     `<table role="presentation" align="${align}" cellspacing="0" cellpadding="0" border="0" style="margin:16px ${align === 'center' ? 'auto' : '0'};">` +
     `<tr><td align="center" bgcolor="${colour}" style="border-radius:6px;background:${colour};">` +

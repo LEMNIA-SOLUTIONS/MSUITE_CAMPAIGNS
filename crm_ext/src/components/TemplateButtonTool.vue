@@ -31,45 +31,15 @@
       <p class="-mt-1 text-sm text-ink-gray-5">{{ __(LINK_HELP) }}</p>
 
       <div class="flex flex-wrap items-end gap-6">
-        <div class="flex flex-col gap-1.5">
-          <span class="text-sm text-ink-gray-6">{{ __('Colour') }}</span>
-          <div class="flex items-center gap-2">
-            <button
-              v-for="c in BUTTON_COLOURS"
-              :key="c.value"
-              type="button"
-              class="size-6 rounded-full border-2"
-              :class="colour === c.value ? 'border-outline-gray-5' : 'border-transparent'"
-              :style="{ background: c.value }"
-              :aria-label="__(c.label)"
-              :aria-pressed="colour === c.value"
-              @click="pickColour(c.value)"
-            />
-            <!-- any other colour: the swatch opens the browser's colour picker -->
-            <label
-              class="relative size-6 cursor-pointer rounded-full border-2"
-              :class="isCustom ? 'border-outline-gray-5' : 'border-transparent'"
-              :style="{ background: isCustom ? colour : RAINBOW }"
-              :title="__('Pick any colour')"
-            >
-              <input
-                type="color"
-                class="absolute inset-0 size-full cursor-pointer opacity-0"
-                :value="colour"
-                :aria-label="__('Pick any colour')"
-                @input="pickColour($event.target.value)"
-              />
-            </label>
-            <TextInput
-              v-model="hex"
-              class="w-24"
-              size="sm"
-              placeholder="#2563eb"
-              :aria-label="__('Colour code')"
-              @update:model-value="typeHex"
-            />
-          </div>
-        </div>
+        <ColourField v-model="colour" :label="__('Colour')" :options="BUTTON_COLOURS" />
+        <ColourField
+          v-model="textColour"
+          :label="__('Text colour')"
+          :options="TEXT_COLOURS"
+          :auto-label="__('Auto')"
+          :auto-title="__('White or black, whichever reads better on the button colour')"
+          picker-start="#ffffff"
+        />
         <div class="flex flex-col gap-1.5">
           <span class="text-sm text-ink-gray-6">{{ __('Position') }}</span>
           <div class="flex gap-1">
@@ -108,14 +78,14 @@
 // "Insert Button" for CRM's email template editor (Settings > Templates): a
 // call-to-action button from a text and a link, without writing HTML.
 // templateTools.js mounts it inside CRM's editor and does the inserting.
+import ColourField from '@/components/ColourField.vue'
 import {
   BUTTON_COLOURS,
   BUTTON_POSITIONS,
+  TEXT_COLOURS,
   buttonHtml,
   buttonLink,
-  normalizeColour,
 } from '@/utils/emailButton.js'
-import { TextInput } from 'frappe-ui'
 import LucidePlus from '~icons/lucide/plus'
 import LucideX from '~icons/lucide/x'
 import { computed, nextTick, ref } from 'vue'
@@ -132,22 +102,9 @@ const POSITION_LABELS = { left: 'Left', center: 'Centre', right: 'Right' }
 const open = ref(false)
 const text = ref('')
 const link = ref('')
-const RAINBOW = 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)'
-
 const colour = ref(BUTTON_COLOURS[0].value)
-const hex = ref(colour.value)
-const isCustom = computed(() => !BUTTON_COLOURS.some((c) => c.value === colour.value))
-
-function pickColour(value) {
-  colour.value = value
-  hex.value = value
-}
-
-// Typing a code changes the colour once it is a whole colour code
-function typeHex(value) {
-  const parsed = normalizeColour(value)
-  if (parsed) colour.value = parsed
-}
+// '' is Auto: white or black, whichever reads better
+const textColour = ref('')
 const position = ref('center')
 const richText = ref(false)
 const error = ref('')
@@ -155,7 +112,7 @@ const busy = ref(false)
 const textField = ref(null)
 
 const previewHtml = computed(() =>
-  buttonHtml({ text: text.value, link: '#', colour: colour.value, position: position.value }),
+  buttonHtml({ text: text.value, link: '#', colour: colour.value, textColour: textColour.value, position: position.value }),
 )
 
 function show() {
@@ -180,7 +137,13 @@ async function insert() {
   }
   busy.value = true
   try {
-    await props.editor.insert(buttonHtml({ text: text.value, link: href, colour: colour.value, position: position.value }))
+    await props.editor.insert(buttonHtml({
+        text: text.value,
+        link: href,
+        colour: colour.value,
+        textColour: textColour.value,
+        position: position.value,
+      }))
     open.value = false
   } catch (err) {
     error.value = err?.message || __('Could not insert the button')
