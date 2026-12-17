@@ -90,3 +90,74 @@ def get_unsubscribe(name: str) -> dict:
 		"can_edit": bool(frappe.has_permission("Email Unsubscribe", "write", doc=doc)),
 		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete", doc=doc)),
 	}
+
+
+# The record's own fields that the CRM page edits
+_EDITABLE = ("email", "reference_doctype", "reference_name", "global_unsubscribe")
+
+
+@frappe.whitelist()
+def save_unsubscribe(name: str, values: str | dict) -> dict:
+	"""Save the CRM record page's edits to an Email Unsubscribe record.
+
+	Frappe does not let a global unsubscribe be unticked ("Delete this record
+	to allow sending to this email address"). Unticking here does what that
+	asks: the record is replaced by one covering only its reference document,
+	and the address's email opt-outs on Contacts and recipient lists are
+	cleared, so broadcast emails reach it again.
+
+	Returns:
+		dict: {"name": the record's name, new when it was replaced}
+	"""
+	frappe.has_permission("Email Unsubscribe", "write", doc=name, throw=True)
+	values = frappe.parse_json(values) if isinstance(values, str) else values
+	changes = {key: values[key] for key in _EDITABLE if key in values}
+	doc = frappe.get_doc("Email Unsubscribe", name)
+
+	if doc.global_unsubscribe and "global_unsubscribe" in changes and not cint(changes["global_unsubscribe"]):
+		return {"name": _replace_with_reference_only(doc, changes)}
+
+	doc.update(changes)
+	doc.save()
+	return {"name": doc.name}
+
+
+def _replace_with_reference_only(doc, changes: dict) -> str:
+	frappe.has_permission("Email Unsubscribe", "delete", doc=doc, throw=True)
+	frappe.has_permission("Email Unsubscribe", "create", throw=True)
+	reference_doctype = changes.get("reference_doctype", doc.reference_doctype)
+	reference_name = changes.get("reference_name", doc.reference_name)
+	if not (reference_doctype and reference_name):
+		frappe.throw(
+			frappe._("Choose a Reference Document to keep the unsubscribe for, or delete this record.")
+		)
+
+	new = frappe.copy_doc(doc)
+	new.update(changes)
+	new.global_unsubscribe = 0
+	new.reference_doctype, new.reference_name = reference_doctype, reference_name
+	frappe.delete_doc("Email Unsubscribe", doc.name)
+	new.insert()
+	_clear_email_opt_outs(doc.email)
+	if (new.email or "").lower() != (doc.email or "").lower():
+		_clear_email_opt_outs(new.email)
+	return new.name
+
+
+def _clear_email_opt_outs(email: str) -> None:
+	"""Let broadcast emails reach `email` again: Contacts and recipient lists."""
+	from msuite_campaigns.audience.services.contact_sync_service import record_channel_opt_in
+	from msuite_campaigns.broadcast.crm_unsubscribe_flag import sync_email
+
+	email = (email or "").strip().lower()
+	if not email:
+		return
+	record_channel_opt_in("Email", email, reason="Global unsubscribe removed in CRM")
+	if frappe.db.table_exists("Recipient Contact"):
+		frappe.db.sql(
+			"UPDATE `tabRecipient Contact` SET unsubscribed_email = 0"
+			" WHERE email_normalized = %(email)s OR LOWER(raw_email) = %(email)s",
+			{"email": email},
+		)
+	# The Contact change above is a direct write: refresh the leads' checkbox
+	sync_email(email)

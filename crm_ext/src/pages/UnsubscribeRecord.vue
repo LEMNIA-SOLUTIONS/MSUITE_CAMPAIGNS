@@ -56,13 +56,10 @@
             v-model="form.global_unsubscribe"
             type="checkbox"
             :label="__('Global Unsubscribe')"
-            :disabled="Boolean(record.global_unsubscribe)"
           />
           <p class="-mt-2 text-sm text-ink-gray-5">
             {{
-              record.global_unsubscribe
-                ? __('Ticked: no broadcast emails go to this address. It cannot be unticked: delete this record to send to the address again.')
-                : __('Ticked: no broadcast emails go to this address. Unticked: only the reference document is covered.')
+              __('Ticked: no broadcast emails go to this address. Unticked: only the reference document is covered, and broadcast emails reach the address again.')
             }}
           </p>
           <ErrorMessage v-if="error" :message="error" />
@@ -138,6 +135,7 @@ import { useRouter } from 'vue-router'
 const props = defineProps({ docname: { type: String, required: true } })
 
 const API = 'msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribe'
+const SAVE_API = 'msuite_campaigns.broadcast.api.v1.unsubscribes.save_unsubscribe'
 const EDITABLE = ['email', 'reference_doctype', 'reference_name', 'global_unsubscribe']
 
 const router = useRouter()
@@ -217,21 +215,48 @@ async function load() {
 }
 load()
 
-async function save() {
+function save() {
   error.value = ''
   const values = formValues()
   if (!values.email) {
     error.value = __('Email is required.')
     return
   }
+  if (record.value.global_unsubscribe && !values.global_unsubscribe) {
+    $dialog({
+      title: __('Resubscribe {0}?', [values.email]),
+      message: __(
+        'Broadcast emails will reach this address again. The unsubscribe stays only for {0} {1}, and the email opt-out on their CRM Contact is cleared.',
+        [values.reference_doctype || '—', values.reference_name || '—'],
+      ),
+      size: 'sm',
+      actions: [
+        { label: __('Keep unsubscribed'), onClick: ({ close }) => close() },
+        {
+          label: __('Resubscribe'),
+          variant: 'solid',
+          onClick: ({ close }) => {
+            close()
+            send(values)
+          },
+        },
+      ],
+    })
+    return
+  }
+  send(values)
+}
+
+async function send(values) {
   saving.value = true
   try {
-    await call('frappe.client.set_value', {
-      doctype: 'Email Unsubscribe',
-      name: props.docname,
-      fieldname: values,
-    })
+    const res = await call(SAVE_API, { name: props.docname, values })
     toast.success(__('Saved'))
+    // unticking replaces the record with a new one
+    if (res?.name && res.name !== props.docname) {
+      router.replace({ name: 'Unsubscribe', params: { docname: res.name } })
+      return
+    }
     await load()
   } catch (err) {
     error.value = err.messages?.[0] || __('Could not save')
