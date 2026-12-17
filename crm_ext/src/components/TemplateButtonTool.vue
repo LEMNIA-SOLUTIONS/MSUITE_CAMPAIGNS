@@ -33,7 +33,7 @@
       <div class="flex flex-wrap items-end gap-6">
         <div class="flex flex-col gap-1.5">
           <span class="text-sm text-ink-gray-6">{{ __('Colour') }}</span>
-          <div class="flex gap-2">
+          <div class="flex items-center gap-2">
             <button
               v-for="c in BUTTON_COLOURS"
               :key="c.value"
@@ -43,7 +43,30 @@
               :style="{ background: c.value }"
               :aria-label="__(c.label)"
               :aria-pressed="colour === c.value"
-              @click="colour = c.value"
+              @click="pickColour(c.value)"
+            />
+            <!-- any other colour: the swatch opens the browser's colour picker -->
+            <label
+              class="relative size-6 cursor-pointer rounded-full border-2"
+              :class="isCustom ? 'border-outline-gray-5' : 'border-transparent'"
+              :style="{ background: isCustom ? colour : RAINBOW }"
+              :title="__('Pick any colour')"
+            >
+              <input
+                type="color"
+                class="absolute inset-0 size-full cursor-pointer opacity-0"
+                :value="colour"
+                :aria-label="__('Pick any colour')"
+                @input="pickColour($event.target.value)"
+              />
+            </label>
+            <TextInput
+              v-model="hex"
+              class="w-24"
+              size="sm"
+              placeholder="#2563eb"
+              :aria-label="__('Colour code')"
+              @update:model-value="typeHex"
             />
           </div>
         </div>
@@ -85,7 +108,14 @@
 // "Insert Button" for CRM's email template editor (Settings > Templates): a
 // call-to-action button from a text and a link, without writing HTML.
 // templateTools.js mounts it inside CRM's editor and does the inserting.
-import { BUTTON_COLOURS, BUTTON_POSITIONS, buttonHtml, buttonLink } from '@/utils/emailButton.js'
+import {
+  BUTTON_COLOURS,
+  BUTTON_POSITIONS,
+  buttonHtml,
+  buttonLink,
+  normalizeColour,
+} from '@/utils/emailButton.js'
+import { TextInput } from 'frappe-ui'
 import LucidePlus from '~icons/lucide/plus'
 import LucideX from '~icons/lucide/x'
 import { computed, nextTick, ref } from 'vue'
@@ -102,7 +132,22 @@ const POSITION_LABELS = { left: 'Left', center: 'Centre', right: 'Right' }
 const open = ref(false)
 const text = ref('')
 const link = ref('')
+const RAINBOW = 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)'
+
 const colour = ref(BUTTON_COLOURS[0].value)
+const hex = ref(colour.value)
+const isCustom = computed(() => !BUTTON_COLOURS.some((c) => c.value === colour.value))
+
+function pickColour(value) {
+  colour.value = value
+  hex.value = value
+}
+
+// Typing a code changes the colour once it is a whole colour code
+function typeHex(value) {
+  const parsed = normalizeColour(value)
+  if (parsed) colour.value = parsed
+}
 const position = ref('center')
 const richText = ref(false)
 const error = ref('')
