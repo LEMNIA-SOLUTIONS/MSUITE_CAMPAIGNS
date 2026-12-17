@@ -30,6 +30,11 @@
             >
               {{ item.value }}
             </a>
+            <!-- read-only, like the rest of the record -->
+            <label v-else-if="'checkbox' in item" class="inline-flex items-center gap-2">
+              <span class="text-ink-gray-6">{{ item.value }}</span>
+              <input type="checkbox" class="size-4 rounded" :checked="item.checkbox" disabled />
+            </label>
             <template v-else>{{ item.value }}</template>
           </dd>
         </div>
@@ -66,7 +71,8 @@ const items = computed(() => {
   const list = [
     { label: __('Email'), value: r.email },
     {
-      label: __('Unsubscribed from'),
+      label: __('Global Unsubscribe'),
+      checkbox: Boolean(r.global_unsubscribe),
       value: r.global_unsubscribe ? __('All broadcast emails') : __('Only this document'),
     },
     { label: __('Unsubscribed at'), value: r.unsubscribed_at ? dayjs(r.unsubscribed_at).format('D MMM YYYY, h:mm a') : '—' },
