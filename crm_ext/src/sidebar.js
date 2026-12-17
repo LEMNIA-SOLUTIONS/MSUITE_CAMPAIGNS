@@ -1,14 +1,15 @@
-// Puts "Recipients" and "Broadcasts" in Frappe CRM's sidebar, right after
+// Puts "Recipients", "Broadcasts" and "Unsubscribes" in Frappe CRM's sidebar, right after
 // "Call Logs". CRM's sidebar list is fixed in its own code, so each item is a
 // copy of CRM's own Call Logs item (same markup and classes) with its label,
 // icon and link changed. CRM redraws its sidebar at times (collapse, route
 // change), so the items are checked again after every change to the page.
+import LucideMailX from '~icons/lucide/mail-x'
 import LucideSend from '~icons/lucide/send'
 import LucideUsers from '~icons/lucide/users'
 import { h, render } from 'vue'
 import { SECTIONS } from './pages.js'
 
-const ICONS = { users: LucideUsers, send: LucideSend }
+const ICONS = { users: LucideUsers, send: LucideSend, 'mail-x': LucideMailX }
 const ANCHOR_LABEL = 'Call Logs'
 const MARK = 'data-msuite-item'
 // frappe-ui SidebarItem's classes for its two states

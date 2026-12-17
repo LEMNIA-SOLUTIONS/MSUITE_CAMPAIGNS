@@ -2,6 +2,8 @@
 // Route names match what the pages navigate to.
 import BroadcastForm from '@/components/BroadcastForm.vue'
 import RecipientListForm from '@/components/RecipientListForm.vue'
+import UnsubscribeList from '@/pages/UnsubscribeList.vue'
+import UnsubscribeRecord from '@/pages/UnsubscribeRecord.vue'
 
 export const SECTIONS = [
   {
@@ -42,12 +44,25 @@ export const SECTIONS = [
     ],
     searchField: 'title',
   },
+  {
+    // Read-only: its own list page instead of RecordList
+    label: 'Unsubscribes',
+    icon: 'mail-x',
+    doctype: 'Email Unsubscribe',
+    listRoute: 'Unsubscribes',
+    recordRoute: 'Unsubscribe',
+    path: '/unsubscribes',
+    page: UnsubscribeList,
+    form: UnsubscribeRecord,
+  },
 ]
 
 /** Each CRM route added, with the section and the kind of page it shows. */
 export const ROUTES = SECTIONS.flatMap((section) => [
   { name: section.listRoute, path: section.path, section, kind: 'list' },
-  { name: section.recordRoute, path: `${section.path}/:docname`, section, kind: 'record' },
+  ...(section.recordRoute
+    ? [{ name: section.recordRoute, path: `${section.path}/:docname`, section, kind: 'record' }]
+    : []),
 ])
 
 export function routeFor(name) {

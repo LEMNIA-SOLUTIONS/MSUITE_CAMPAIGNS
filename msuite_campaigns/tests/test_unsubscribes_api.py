@@ -1,0 +1,93 @@
+# Copyright (c) 2026, MSuite and contributors
+# For license information, please see license.txt
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from msuite_campaigns.broadcast.api.v1.unsubscribes import get_unsubscribe, get_unsubscribes, save_unsubscribe
+
+EMAIL = "unsub-list-test@example.com"
+
+
+class TestUnsubscribesApi(IntegrationTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")
+		if not frappe.db.exists("Email Unsubscribe", {"email": EMAIL}):
+			frappe.get_doc({"doctype": "Email Unsubscribe", "email": EMAIL, "global_unsubscribe": 1}).insert(
+				ignore_permissions=True
+			)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def test_search_finds_the_address_and_counts_it(self):
+		res = get_unsubscribes(search="unsub-list-test")
+		self.assertEqual(res["total"], 1)
+		self.assertEqual(res["rows"][0]["email"], EMAIL)
+		self.assertTrue(res["rows"][0]["unsubscribed_at"])
+
+	def test_page_length_is_capped(self):
+		res = get_unsubscribes(length=100000)
+		self.assertLessEqual(len(res["rows"]), 100)
+
+	def test_needs_broadcast_read_permission(self):
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			get_unsubscribes()
+
+	def test_one_record_has_its_details(self):
+		name = frappe.db.get_value("Email Unsubscribe", {"email": EMAIL})
+		res = get_unsubscribe(name)
+		self.assertEqual(res["email"], EMAIL)
+		self.assertEqual(res["global_unsubscribe"], 1)
+		self.assertTrue(res["unsubscribed_at"])
+		self.assertIsNone(res["source_broadcast"])
+		# Administrator may change and delete Email Unsubscribe records
+		self.assertTrue(res["can_edit"])
+		self.assertTrue(res["can_delete"])
+
+	def test_one_record_needs_broadcast_read_permission(self):
+		name = frappe.db.get_value("Email Unsubscribe", {"email": EMAIL})
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			get_unsubscribe(name)
+
+	def _global(self, email, reference=("User", "Administrator")):
+		return frappe.get_doc(
+			{
+				"doctype": "Email Unsubscribe",
+				"email": email,
+				"global_unsubscribe": 1,
+				"reference_doctype": reference[0] if reference else None,
+				"reference_name": reference[1] if reference else None,
+			}
+		).insert(ignore_permissions=True)
+
+	def test_save_changes_fields(self):
+		doc = self._global("save-edit@example.com")
+		res = save_unsubscribe(doc.name, {"email": "save-edit2@example.com"})
+		self.assertEqual(res["name"], doc.name)
+		self.assertEqual(frappe.db.get_value("Email Unsubscribe", doc.name, "email"), "save-edit2@example.com")
+
+	def test_unticking_global_keeps_only_the_reference_and_clears_contact_opt_out(self):
+		email = "save-untick@example.com"
+		doc = self._global(email)
+		contact = frappe.get_doc(
+			{"doctype": "Contact", "first_name": "Untick", "email_ids": [{"email_id": email, "is_primary": 1}]}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value("Contact", contact.name, "unsubscribed", 1)
+
+		res = save_unsubscribe(doc.name, {"global_unsubscribe": 0})
+
+		self.assertNotEqual(res["name"], doc.name)
+		self.assertFalse(frappe.db.exists("Email Unsubscribe", doc.name))
+		new = frappe.get_doc("Email Unsubscribe", res["name"])
+		self.assertEqual((new.email, new.global_unsubscribe), (email, 0))
+		self.assertEqual((new.reference_doctype, new.reference_name), ("User", "Administrator"))
+		self.assertEqual(frappe.db.get_value("Contact", contact.name, "unsubscribed"), 0)
+
+	def test_unticking_without_a_reference_is_refused(self):
+		doc = self._global("save-noref@example.com", reference=None)
+		with self.assertRaises(frappe.ValidationError):
+			save_unsubscribe(doc.name, {"global_unsubscribe": 0})
+		self.assertTrue(frappe.db.get_value("Email Unsubscribe", doc.name, "global_unsubscribe"))

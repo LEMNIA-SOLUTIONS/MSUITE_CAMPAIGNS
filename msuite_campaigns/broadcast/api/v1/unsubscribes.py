@@ -1,0 +1,150 @@
+# Copyright (c) 2026, MSuite and contributors
+# For license information, please see license.txt
+
+"""The people who unsubscribed from email, for the CRM Unsubscribes page.
+
+Core `Email Unsubscribe` is readable by System Manager only. Anyone who can
+read Broadcasts may see who opted out of them, so this reads it for them.
+"""
+
+from __future__ import annotations
+
+import frappe
+from frappe.utils import cint
+
+MAX_PAGE_LENGTH = 100
+
+
+@frappe.whitelist()
+def get_unsubscribes(search: str = "", start: int = 0, length: int = 50) -> dict:
+	"""Email addresses that unsubscribed, newest first.
+
+	Args:
+		search: Part of an email address to match.
+		start: Offset for paging.
+		length: Page size, at most MAX_PAGE_LENGTH.
+
+	Returns:
+		dict: {"rows": [{name, email, unsubscribed_at, broadcast, broadcast_title,
+		reference_doctype, reference_name}], "total": int}
+	"""
+	frappe.has_permission("Broadcast", "read", throw=True)
+
+	conditions = ["u.global_unsubscribe = 1"]
+	values: dict = {}
+	term = (search or "").strip()
+	if term:
+		conditions.append("u.email LIKE %(term)s")
+		values["term"] = f"%{term}%"
+	where = " AND ".join(conditions)
+
+	meta = frappe.get_meta("Email Unsubscribe")
+	at = "COALESCE(u.unsubscribed_at, u.creation)" if meta.has_field("unsubscribed_at") else "u.creation"
+	broadcast = "u.source_broadcast" if meta.has_field("source_broadcast") else "NULL"
+
+	total = frappe.db.sql(f"SELECT COUNT(*) FROM `tabEmail Unsubscribe` u WHERE {where}", values)[0][0]
+	values.update(start=max(cint(start), 0), length=min(max(cint(length), 1), MAX_PAGE_LENGTH))
+	rows = frappe.db.sql(
+		f"""
+		SELECT u.name, u.email, {at} AS unsubscribed_at, {broadcast} AS broadcast,
+			b.title AS broadcast_title, u.reference_doctype, u.reference_name
+		FROM `tabEmail Unsubscribe` u
+		LEFT JOIN `tabBroadcast` b ON b.name = {broadcast}
+		WHERE {where}
+		ORDER BY {at} DESC
+		LIMIT %(length)s OFFSET %(start)s
+		""",
+		values,
+		as_dict=True,
+	)
+	return {"rows": rows, "total": total}
+
+
+@frappe.whitelist()
+def get_unsubscribe(name: str) -> dict:
+	"""One unsubscribe record, for its CRM page.
+
+	Returns:
+		dict: email, global_unsubscribe, unsubscribed_at, reference_doctype,
+		reference_name, source_broadcast, broadcast_title, source_campaign, can_edit, can_delete.
+	"""
+	frappe.has_permission("Broadcast", "read", throw=True)
+	if not frappe.db.exists("Email Unsubscribe", name):
+		frappe.throw(frappe._("Unsubscribe record {0} not found").format(name), frappe.DoesNotExistError)
+
+	doc = frappe.get_doc("Email Unsubscribe", name)
+	broadcast = doc.get("source_broadcast") or (
+		doc.reference_name if doc.reference_doctype == "Broadcast" else None
+	)
+	return {
+		"name": doc.name,
+		"email": doc.email,
+		"global_unsubscribe": cint(doc.global_unsubscribe),
+		"unsubscribed_at": doc.get("unsubscribed_at") or doc.creation,
+		"reference_doctype": doc.reference_doctype,
+		"reference_name": doc.reference_name,
+		"source_broadcast": broadcast,
+		"broadcast_title": frappe.db.get_value("Broadcast", broadcast, "title") if broadcast else None,
+		"source_campaign": doc.get("source_campaign"),
+		# Saving goes through frappe.client, so Email Unsubscribe's own write permission decides
+		"can_edit": bool(frappe.has_permission("Email Unsubscribe", "write", doc=doc)),
+		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete", doc=doc)),
+	}
+
+
+# The record's own fields that the CRM page edits
+_EDITABLE = ("email", "reference_doctype", "reference_name", "global_unsubscribe")
+
+
+@frappe.whitelist()
+def save_unsubscribe(name: str, values: str | dict) -> dict:
+	"""Save the CRM record page's edits to an Email Unsubscribe record.
+
+	Frappe does not let a global unsubscribe be unticked ("Delete this record
+	to allow sending to this email address"). Unticking here does what that
+	asks: the record is replaced by one covering only its reference document,
+	and the address's email opt-outs on Contacts and recipient lists are
+	cleared, so broadcast emails reach it again.
+
+	Returns:
+		dict: {"name": the record's name, new when it was replaced}
+	"""
+	frappe.has_permission("Email Unsubscribe", "write", doc=name, throw=True)
+	values = frappe.parse_json(values) if isinstance(values, str) else values
+	changes = {key: values[key] for key in _EDITABLE if key in values}
+	doc = frappe.get_doc("Email Unsubscribe", name)
+
+	if doc.global_unsubscribe and "global_unsubscribe" in changes and not cint(changes["global_unsubscribe"]):
+		return {"name": _replace_with_reference_only(doc, changes)}
+
+	doc.update(changes)
+	doc.save()
+	return {"name": doc.name}
+
+
+def _replace_with_reference_only(doc, changes: dict) -> str:
+	frappe.has_permission("Email Unsubscribe", "delete", doc=doc, throw=True)
+	frappe.has_permission("Email Unsubscribe", "create", throw=True)
+	reference_doctype = changes.get("reference_doctype", doc.reference_doctype)
+	reference_name = changes.get("reference_name", doc.reference_name)
+	if not (reference_doctype and reference_name):
+		frappe.throw(
+			frappe._("Choose a Reference Document to keep the unsubscribe for, or delete this record.")
+		)
+
+	new = frappe.copy_doc(doc)
+	new.update(changes)
+	new.global_unsubscribe = 0
+	new.reference_doctype, new.reference_name = reference_doctype, reference_name
+	frappe.delete_doc("Email Unsubscribe", doc.name)
+	new.insert()
+	_clear_email_opt_outs(doc.email)
+	if (new.email or "").lower() != (doc.email or "").lower():
+		_clear_email_opt_outs(new.email)
+	return new.name
+
+
+def _clear_email_opt_outs(email: str) -> None:
+	from msuite_campaigns.broadcast.crm_unsubscribe_flag import clear_email_opt_outs
+
+	clear_email_opt_outs(email)
