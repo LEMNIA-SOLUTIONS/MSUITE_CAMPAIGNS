@@ -100,3 +100,80 @@ class TestCrmUnsubscribeFlag(IntegrationTestCase):
 		lead.save(ignore_permissions=True)
 		self.assertEqual(self._flag(lead), 1)
 		self.assertTrue(frappe.db.exists("Email Unsubscribe", {"email": "flag-other@example.com"}))
+
+
+class TestBlockEmailToUnsubscribed(IntegrationTestCase):
+	"""CRM's New Email / Reply to an unsubscribed lead."""
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+
+	def _lead(self, email):
+		return frappe.get_doc({"doctype": "CRM Lead", "first_name": "Block", "email": email}).insert(
+			ignore_permissions=True
+		)
+
+	def _send(self, lead, to, **extra):
+		from frappe.core.doctype.communication.email import make
+
+		return make(
+			recipients=to,
+			subject="Great connecting with you",
+			content="<p>hi</p>",
+			doctype="CRM Lead",
+			name=lead.name,
+			send_email=0,
+			**extra,
+		)
+
+	def test_email_to_globally_unsubscribed_lead_is_refused(self):
+		lead = self._lead("block-global@example.com")
+		frappe.get_doc(
+			{"doctype": "Email Unsubscribe", "email": "block-global@example.com", "global_unsubscribe": 1}
+		).insert(ignore_permissions=True)
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			self._send(lead, "Block Global <BLOCK-GLOBAL@example.com>")
+		self.assertIn("block-global@example.com", str(ctx.exception))
+
+	def test_email_to_contact_opted_out_address_is_refused(self):
+		email = "block-contact@example.com"
+		lead = self._lead(email)
+		contact = frappe.get_doc(
+			{"doctype": "Contact", "first_name": "Block", "email_ids": [{"email_id": email, "is_primary": 1}]}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value("Contact", contact.name, "unsubscribed", 1)
+		with self.assertRaises(frappe.ValidationError):
+			self._send(lead, email)
+
+	def test_cc_to_unsubscribed_is_refused(self):
+		lead = self._lead("block-ok@example.com")
+		frappe.get_doc(
+			{"doctype": "Email Unsubscribe", "email": "block-cc@example.com", "global_unsubscribe": 1}
+		).insert(ignore_permissions=True)
+		with self.assertRaises(frappe.ValidationError):
+			self._send(lead, "block-ok@example.com", cc="block-cc@example.com")
+
+	def test_email_to_subscribed_lead_goes(self):
+		lead = self._lead("block-fine@example.com")
+		self.assertTrue(self._send(lead, "block-fine@example.com")["name"])
+
+	def test_received_email_from_unsubscribed_is_kept(self):
+		email = "block-received@example.com"
+		lead = self._lead(email)
+		frappe.get_doc({"doctype": "Email Unsubscribe", "email": email, "global_unsubscribe": 1}).insert(
+			ignore_permissions=True
+		)
+		comm = frappe.get_doc(
+			{
+				"doctype": "Communication",
+				"communication_type": "Communication",
+				"communication_medium": "Email",
+				"sent_or_received": "Received",
+				"sender": email,
+				"recipients": "sales@example.com",
+				"subject": "Re: hi",
+				"reference_doctype": "CRM Lead",
+				"reference_name": lead.name,
+			}
+		).insert(ignore_permissions=True)
+		self.assertTrue(comm.name)
