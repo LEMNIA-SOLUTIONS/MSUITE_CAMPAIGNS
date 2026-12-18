@@ -111,7 +111,7 @@ def should_use_aws(broadcast_doc: Any, channel_row: Any) -> bool:
 			if isinstance(channel_row, dict)
 			else getattr(channel_row, "email_account", None)
 		)
-		if email_routes_to_standard(email_account):
+		if email_routes_to_standard(email_account, broadcast_doc=broadcast_doc):
 			return False
 
 	count = int(
