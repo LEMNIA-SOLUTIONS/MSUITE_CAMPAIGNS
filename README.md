@@ -414,3 +414,7 @@ Pre-commit is configured to use the following tools for checking and formatting 
 ### License
 
 mit
+
+### Exception Handling
+- Exception handlers never swallow errors silently; every unexpected failure is logged at debug or warning level.
+- Any bare `except ...: pass` for an expected exception requires an inline reason comment (`# ...`), enforced by `msuite_campaigns/tests/test_no_silent_except.py`.

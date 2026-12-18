@@ -361,7 +361,12 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 			try:
 				doc.db_set("delivery_engine", "Standard", update_modified=False)
 			except Exception:
-				pass
+				frappe.logger("aws_pipeline").warning(
+					"Failed to downgrade delivery_engine to Standard for %s %s",
+					doctype,
+					doc_name,
+					exc_info=True,
+				)
 		return False
 
 	if is_ready(manifest.spec(doctype)["channel"]):

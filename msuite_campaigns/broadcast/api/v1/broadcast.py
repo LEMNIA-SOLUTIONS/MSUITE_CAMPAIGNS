@@ -110,13 +110,13 @@ def _build_date_filters(
 				valid_from = str(getdate(str(date_from).strip()))
 				date_filters.append(["modified", ">=", valid_from])
 			except Exception:
-				pass
+				frappe.logger("msuite_campaigns").debug("Invalid date_from filter ignored: %s", date_from, exc_info=True)
 		if date_to and str(date_to).strip():
 			try:
 				valid_to = str(getdate(str(date_to).strip()))
 				date_filters.append(["modified", "<=", f"{valid_to} 23:59:59"])
 			except Exception:
-				pass
+				frappe.logger("msuite_campaigns").debug("Invalid date_to filter ignored: %s", date_to, exc_info=True)
 
 	return date_filters
 
@@ -1223,7 +1223,7 @@ def _future_scheduled_time_or_none(scheduled_time: Any) -> Any:
 		if dt and dt > now_datetime():
 			return scheduled_time
 	except Exception:
-		pass
+		frappe.logger("msuite_campaigns").debug("Invalid scheduled_time ignored: %s", scheduled_time, exc_info=True)
 	return None
 
 
