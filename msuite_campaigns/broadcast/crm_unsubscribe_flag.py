@@ -246,3 +246,38 @@ def _insert_after(layout, after: str, fieldname: str) -> bool:
 			fields.insert(fields.index(after) + 1, fieldname)
 			return True
 	return False
+
+
+def block_email_to_unsubscribed(doc, method=None) -> None:
+	"""Communication before_insert: refuse an email from a CRM Lead or Deal to an unsubscribed address.
+
+	CRM's New Email and Reply save a Communication and queue it. Frappe's email
+	queue drops a globally unsubscribed recipient only at send time, and never
+	looks at a Contact's opt-out, so the lead showed the email as sent. Stopping
+	it here says so in the composer instead. Set doc.flags.ignore_unsubscribe to
+	send anyway.
+	"""
+	if (
+		doc.get("communication_medium") != "Email"
+		or doc.get("sent_or_received") != "Sent"
+		or doc.get("communication_type") != "Communication"
+		or doc.get("reference_doctype") not in CRM_RECORD_DOCTYPES
+		or doc.flags.get("ignore_unsubscribe")
+	):
+		return
+	from frappe.utils import split_emails
+
+	addresses = []
+	for field in ("recipients", "cc", "bcc"):
+		for entry in split_emails(doc.get(field) or ""):
+			address = (frappe.utils.parse_addr(entry)[1] or entry).strip().lower()
+			if address and address not in addresses:
+				addresses.append(address)
+	blocked = [address for address in addresses if is_email_unsubscribed(address)]
+	if blocked:
+		frappe.throw(
+			frappe._(
+				"{0} unsubscribed from emails. Remove them from To, CC and BCC, or resubscribe them first."
+			).format(", ".join(blocked)),
+			title=frappe._("Unsubscribed"),
+		)

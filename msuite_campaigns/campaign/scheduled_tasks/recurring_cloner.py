@@ -119,6 +119,7 @@ def _clone_one_cycle(original_row) -> str:
 	# to clone the children below; clear them on the umbrella.
 	if hasattr(clone, "whatsapp_blast"):
 		clone.whatsapp_blast = ""
+	clone.flags.keep_legacy_objective = True  # a cycle of a Traffic/Sales campaign keeps its objective
 	clone.insert(ignore_permissions=True)
 
 	# Clone every Social Post that pointed at the original.
