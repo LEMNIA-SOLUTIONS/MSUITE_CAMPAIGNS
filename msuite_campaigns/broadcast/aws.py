@@ -111,7 +111,7 @@ def should_use_aws(broadcast_doc: Any, channel_row: Any) -> bool:
 			if isinstance(channel_row, dict)
 			else getattr(channel_row, "email_account", None)
 		)
-		if email_routes_to_standard(email_account):
+		if email_routes_to_standard(email_account, broadcast_doc=broadcast_doc):
 			return False
 
 	count = int(
@@ -343,6 +343,7 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	if (channel or "").lower() == "email":
 		trigger_kwargs["mailbox"] = header.get("mailbox") or ""
 		trigger_kwargs["mailbox_provider"] = header.get("mailbox_provider") or ""
+		trigger_kwargs["mailbox_auth"] = header.get("mailbox_auth") or ""
 
 	result = client.trigger_campaign(**trigger_kwargs)
 
