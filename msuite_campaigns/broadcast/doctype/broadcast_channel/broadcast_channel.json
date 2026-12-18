@@ -77,6 +77,8 @@
    "search_index": 1
   },
   {
+   "depends_on": "eval:parent.schedule_mode=='Per channel'",
+   "description": "Only for Per channel schedule mode. In Same for all channels mode the broadcast's Scheduled Time is used.",
    "fieldname": "scheduled_time",
    "fieldtype": "Datetime",
    "in_list_view": 1,
@@ -103,8 +105,8 @@
   {
    "fieldname": "template_variables",
    "fieldtype": "Code",
-   "label": "Template Variables",
    "hidden": 1,
+   "label": "Template Variables",
    "options": "JSON"
   },
   {
@@ -387,7 +389,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-04 15:20:00.000000",
+ "modified": "2026-12-09 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Broadcast",
  "name": "Broadcast Channel",

@@ -598,3 +598,36 @@ class TestRecipientListApi(IntegrationTestCase):
 		self.assertIn("channels", summary)
 		self.assertIn("WhatsApp", summary["channels"])
 		self.assertEqual(summary["channels"]["WhatsApp"]["reachable"], 1)
+
+
+class TestValidEmailCount(IntegrationTestCase):
+	"""Valid emails counts the addresses MillionVerifier's verdict lets through."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_invalid_verdict_is_not_counted_or_sent(self):
+		"""ok, catch_all and error count; an invalid verdict does not, and is not sent."""
+		doc = frappe.get_doc({
+			"doctype": "Recipient List",
+			"list_name": f"{TEST_PREFIX}count-{frappe.generate_hash(length=6)}",
+			"source": "Manual",
+			"contacts": [
+				{"raw_email": "one@example.com", "email_normalized": "one@example.com", "email_status": "error"},
+				{"raw_email": "two@example.com", "email_normalized": "two@example.com", "email_status": "ok"},
+				{"raw_email": "three@example.com", "email_normalized": "three@example.com", "email_status": "catch_all"},
+				{"raw_email": "bad@example.com", "email_normalized": "bad@example.com", "email_status": "invalid"},
+			],
+		})
+		doc.flags.ignore_permissions = True
+		doc.insert()
+
+		self.assertEqual(doc.valid_email_count, 3)
+		sent_to = {m["email"] for m in doc.contacts_for("Email")}
+		self.assertNotIn("bad@example.com", sent_to)
+		self.assertEqual(doc.rejection_breakdown("Email").get("Email verdict: invalid"), 1)

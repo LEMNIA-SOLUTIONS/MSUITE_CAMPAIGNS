@@ -1,0 +1,22 @@
+{
+  "name": "msuite-campaigns-crm-ext",
+  "private": true,
+  "description": "Recipient List and Broadcast pages added to Frappe CRM at run time. The build goes to msuite_campaigns/public/crm_ext and is committed.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@headlessui/vue": "^1.7.23",
+    "@vueuse/core": "^14.2.1",
+    "frappe-ui": "1.0.0-rc.2",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.15",
+    "vite": "8.2.0"
+  }
+}

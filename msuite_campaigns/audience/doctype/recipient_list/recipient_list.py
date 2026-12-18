@@ -45,6 +45,23 @@ from msuite_core.services.validation import phone as phone_validator
 class RecipientList(Document):
 	"""Recipient List document managing contacts across messaging channels."""
 
+	@staticmethod
+	def default_list_data() -> dict:
+		"""Columns for the Recipient Lists page in the Frappe CRM sidebar."""
+		columns = [
+			{"label": "List Name", "type": "Data", "key": "list_name", "width": "16rem"},
+			{"label": "Source", "type": "Select", "key": "source", "width": "10rem"},
+			{"label": "Contacts", "type": "Int", "key": "total_contacts", "width": "8rem"},
+			{"label": "Valid Phones", "type": "Int", "key": "valid_phone_count", "width": "8rem"},
+			{"label": "Valid Emails", "type": "Int", "key": "valid_email_count", "width": "8rem"},
+			{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"},
+		]
+		rows = [
+			"name", "list_name", "source", "total_contacts",
+			"valid_phone_count", "valid_email_count", "modified",
+		]
+		return {"columns": columns, "rows": rows}
+
 	def validate(self) -> None:
 		"""Validate Recipient List: enforce plan gates, sync contacts to master, recompute rollups.
 
@@ -152,7 +169,10 @@ class RecipientList(Document):
 		contact.email_status = verdict["email_status"] or ("Pending" if not verdict["email_normalized"] else "")
 		if verdict["email_normalized"]:
 			contact.email_checked_at = now
-		contact.validation_error = verdict["phone_reason"] or verdict["email_reason"] or ""
+		# A contact without a phone gets the phone reason "Empty", which is not an
+		# error and would hide the email's reason.
+		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
+		contact.validation_error = phone_reason or verdict["email_reason"] or ""
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
