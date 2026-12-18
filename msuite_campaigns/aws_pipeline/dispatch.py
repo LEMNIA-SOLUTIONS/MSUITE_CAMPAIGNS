@@ -75,6 +75,7 @@ def export_and_enqueue(bulk_doc, rows: list | None = None) -> dict:
 	if (channel or "").lower() == "email":
 		trigger_kwargs["mailbox"] = header.get("mailbox") or ""
 		trigger_kwargs["mailbox_provider"] = header.get("mailbox_provider") or ""
+		trigger_kwargs["mailbox_auth"] = header.get("mailbox_auth") or ""
 
 	result = client.trigger_campaign(**trigger_kwargs)
 
