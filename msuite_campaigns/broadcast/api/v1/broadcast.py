@@ -926,11 +926,16 @@ def delete_broadcasts(names: str) -> dict:
 			})
 			continue
 
+		# on_trash removes the recipients first: a failed delete must not leave them gone
+		savepoint = f"delete_broadcast_{len(deleted) + len(failed)}"
+		frappe.db.savepoint(savepoint)
 		try:
 			frappe.delete_doc("Broadcast", b_name, ignore_permissions=True)
 			deleted.append(b_name)
 		except Exception as e:
-			failed.append({"name": b_name, "reason": str(e)})
+			frappe.db.rollback(save_point=savepoint)
+			frappe.clear_messages()
+			failed.append({"name": b_name, "reason": frappe.utils.strip_html(str(e))[:200]})
 
 	return {"deleted": deleted, "failed": failed}
 

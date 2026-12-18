@@ -1,7 +1,12 @@
 <template>
   <FrappeUIProvider>
     <template v-if="page">
-      <RecordList v-if="page.kind === 'list'" :key="page.name" :section="page.section" />
+      <component
+        :is="page.section.page || RecordList"
+        v-if="page.kind === 'list'"
+        :key="page.name"
+        :section="page.section"
+      />
       <component
         :is="page.section.form"
         v-else

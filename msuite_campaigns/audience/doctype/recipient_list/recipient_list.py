@@ -42,6 +42,29 @@ from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
 
 
+# Why an email is not sent to, for MillionVerifier results that carry no text.
+EMAIL_STATUS_REASONS = {
+	"invalid": "Not a valid email address",
+	"disposable": "Disposable email address",
+	"catch_all": "The domain accepts every address, so this mailbox cannot be confirmed",
+	"unknown": "The mail server did not confirm this mailbox",
+}
+
+
+def labelled_reasons(phone_reason: str | None, email_reason: str | None) -> str:
+	"""Join a contact's phone and email check reasons, each named by its check.
+
+	A contact has one `validation_error` for both checks, so an unlabelled phone
+	reason read as if it were about the email.
+	"""
+	parts = []
+	if phone_reason:
+		parts.append(_("Phone: {0}").format(phone_reason))
+	if email_reason:
+		parts.append(_("Email: {0}").format(_(email_reason)))
+	return "; ".join(parts)
+
+
 class RecipientList(Document):
 	"""Recipient List document managing contacts across messaging channels."""
 
@@ -164,7 +187,8 @@ class RecipientList(Document):
 		contact.phone_e164 = verdict["phone_e164"]
 		contact.phone_country = verdict["phone_country"]
 		contact.phone_type = verdict["phone_type"]
-		contact.phone_status = verdict["phone_status"]
+		# No phone is not a bad phone: leave the status empty, as for a missing email.
+		contact.phone_status = verdict["phone_status"] if verdict.get("phone") else ""
 		contact.email_normalized = verdict["email_normalized"]
 		contact.email_status = verdict["email_status"] or ("Pending" if not verdict["email_normalized"] else "")
 		if verdict["email_normalized"]:
@@ -172,7 +196,8 @@ class RecipientList(Document):
 		# A contact without a phone gets the phone reason "Empty", which is not an
 		# error and would hide the email's reason.
 		phone_reason = verdict["phone_reason"] if verdict.get("phone") else ""
-		contact.validation_error = phone_reason or verdict["email_reason"] or ""
+		email_reason = verdict["email_reason"] or EMAIL_STATUS_REASONS.get(contact.email_status, "")
+		contact.validation_error = labelled_reasons(phone_reason, email_reason)
 		contact.is_existing = bool(verdict.get("is_existing"))
 		contact.existing_reason = existing_reason_from_verdict(verdict)
 
@@ -310,11 +335,11 @@ class RecipientList(Document):
 					"phone_e164": verdict["e164"],
 					"phone_country": verdict["country"],
 					"phone_type": verdict["number_type"],
-					"phone_status": verdict["status"],
+					"phone_status": verdict["status"] if raw_phone else "",
 					"raw_email": raw_email,
 					"email_normalized": email,
 					"email_status": "Pending" if email else "",
-					"validation_error": verdict["reason"],
+					"validation_error": labelled_reasons(verdict["reason"] if raw_phone else "", ""),
 					"recipient_data": json.dumps(data) if isinstance(data, dict) else (data or "{}"),
 				},
 			)

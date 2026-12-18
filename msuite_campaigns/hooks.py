@@ -14,6 +14,7 @@ after_migrate = "msuite_campaigns.setup.install.after_migrate"
 after_request = ["msuite_campaigns.crm_ext.add_to_crm_page"]
 
 PE = "msuite_core.services.plans.plan_enforcer"
+_UNSUB = "msuite_campaigns.broadcast.crm_unsubscribe_flag"
 
 # ── Calendar Event sync helper ──
 # Keeps Campaign Calendar Event rows up to date whenever a source
@@ -49,6 +50,20 @@ permission_query_conditions = {
 }
 
 doc_events = {
+	# CRM's New Template form does not set use_html from its Content Type (see crm_ext.py).
+	"Email Template": {
+		"before_insert": "msuite_campaigns.crm_ext.set_template_html_flag",
+	},
+	# The "Email Unsubscribed" checkbox on CRM leads and deals (see crm_unsubscribe_flag.py).
+	"CRM Lead": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},
+	"CRM Deal": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},
+	# CRM's New Email and Reply must not email an unsubscribed lead or deal
+	"Communication": {"before_insert": f"{_UNSUB}.block_email_to_unsubscribed"},
+	"Email Unsubscribe": {
+		"after_insert": f"{_UNSUB}.on_unsubscribe_change",
+		"on_update": f"{_UNSUB}.on_unsubscribe_change",
+		"after_delete": f"{_UNSUB}.on_unsubscribe_change",
+	},
 	"Broadcast": {
 		"before_insert": f"{PE}.check_broadcast",
 		"before_save": f"{PE}.check_broadcast",

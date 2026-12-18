@@ -112,13 +112,14 @@ def preview(file_url: str, sample: int = 10) -> dict:
 			_("Could not find a phone or email column. Expected a header like 'mobile' or 'email'.")
 		)
 
-	used = {phone_col, email_col, name_col}
 	return {
 		"columns": columns,
 		"phone_column": phone_col or "",
 		"email_column": email_col or "",
 		"name_column": name_col or "",
-		"data_columns": [c for c in columns if c not in used],
+		# Every column, the mapped ones included: a template can use any header
+		# as a variable, such as {{ Name }}.
+		"data_columns": [c for c in columns if c],
 		"total_rows": len(rows),
 		"sample": rows[:sample],
 	}

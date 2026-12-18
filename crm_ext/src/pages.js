@@ -2,6 +2,8 @@
 // Route names match what the pages navigate to.
 import BroadcastForm from '@/components/BroadcastForm.vue'
 import RecipientListForm from '@/components/RecipientListForm.vue'
+import UnsubscribeList from '@/pages/UnsubscribeList.vue'
+import UnsubscribeRecord from '@/pages/UnsubscribeRecord.vue'
 
 export const SECTIONS = [
   {
@@ -22,6 +24,12 @@ export const SECTIONS = [
       { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
     ],
     searchField: 'list_name',
+    filters: [
+      { key: 'list_name', label: 'List name', type: 'text' },
+      { key: 'source', label: 'Source', type: 'select', options: ['Manual', 'CSV Upload', 'DocType Import'] },
+    ],
+    deleteMethod: 'msuite_campaigns.audience.api.v1.recipient_list.bulk_delete_recipient_lists',
+    deleteNote: 'The lists and their contacts are deleted. A list a broadcast uses is kept. This cannot be undone.',
   },
   {
     label: 'Broadcasts',
@@ -41,13 +49,38 @@ export const SECTIONS = [
       { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
     ],
     searchField: 'title',
+    filters: [
+      { key: 'title', label: 'Title', type: 'text' },
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'select',
+        options: ['Draft', 'Scheduled', 'Queued', 'In Progress', 'Paused', 'Completed', 'Partially Failed', 'Failed', 'Cancelled'],
+      },
+      { key: 'recipient_list', label: 'Recipient list', type: 'text' },
+    ],
+    deleteMethod: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
+    deleteNote: 'The broadcasts and their recipient reports are deleted. A broadcast that is sending is kept. This cannot be undone.',
+  },
+  {
+    // Read-only: its own list page instead of RecordList
+    label: 'Unsubscribes',
+    icon: 'mail-x',
+    doctype: 'Email Unsubscribe',
+    listRoute: 'Unsubscribes',
+    recordRoute: 'Unsubscribe',
+    path: '/unsubscribes',
+    page: UnsubscribeList,
+    form: UnsubscribeRecord,
   },
 ]
 
 /** Each CRM route added, with the section and the kind of page it shows. */
 export const ROUTES = SECTIONS.flatMap((section) => [
   { name: section.listRoute, path: section.path, section, kind: 'list' },
-  { name: section.recordRoute, path: `${section.path}/:docname`, section, kind: 'record' },
+  ...(section.recordRoute
+    ? [{ name: section.recordRoute, path: `${section.path}/:docname`, section, kind: 'record' }]
+    : []),
 ])
 
 export function routeFor(name) {

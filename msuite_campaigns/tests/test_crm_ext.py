@@ -61,3 +61,38 @@ class TestCRMExt(IntegrationTestCase):
 		version = asset_version()
 		self.assertEqual(len(version), 10)
 		self.assertEqual(version, asset_version())
+
+
+class TestTemplateHtmlFlag(IntegrationTestCase):
+	"""An Email Template saved from CRM's New Template form keeps its Content Type."""
+
+	def tearDown(self):
+		import frappe
+
+		frappe.db.rollback()
+		super().tearDown()
+
+	def _insert(self, **values):
+		import frappe
+
+		doc = frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": f"ZZTestHF {frappe.generate_hash(length=6)}",
+				"subject": "Hello",
+				"response": "<p>Rich</p>",
+				"response_html": "<p>Html</p>",
+				**values,
+			}
+		)
+		doc.insert(ignore_permissions=True)
+		return frappe.db.get_value("Email Template", doc.name, "use_html")
+
+	def test_html_content_type_sets_use_html(self):
+		self.assertEqual(self._insert(content_type="HTML"), 1)
+
+	def test_rich_text_content_type_clears_use_html(self):
+		self.assertEqual(self._insert(content_type="Rich Text", use_html=1), 0)
+
+	def test_without_content_type_use_html_is_kept(self):
+		self.assertEqual(self._insert(use_html=1), 1)

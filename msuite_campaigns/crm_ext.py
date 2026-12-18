@@ -79,3 +79,44 @@ def asset_version() -> str:
 		version = hashlib.sha1(f.read()).hexdigest()[:10]
 	_version_cache[path] = (mtime, version)
 	return version
+
+
+def set_template_html_flag(doc, method=None):
+	"""Set Email Template `use_html` from the Content Type CRM's template editor sends.
+
+	CRM's New Template form sends `content_type` ("Rich Text" or "HTML") but never
+	sets `use_html`, so a template made there with HTML content was stored as
+	rich text, and CRM's email composer then used the rich text instead of the
+	HTML (and dropped a button added with Insert Button). Its Edit form sets
+	`use_html` itself and sends no `content_type`, so this changes nothing there.
+	"""
+	content_type = doc.get("content_type")
+	if content_type == "HTML":
+		doc.use_html = 1
+	elif content_type == "Rich Text":
+		doc.use_html = 0
+
+
+# The added CRM lists whose quick filters can be customized
+QUICK_FILTER_DOCTYPES = ("Broadcast", "Recipient List", "Email Unsubscribe")
+
+
+@frappe.whitelist()
+def get_list_quick_filters(doctype: str) -> dict:
+	"""The quick filters of an added CRM list, and whether they were customized.
+
+	CRM's own get_quick_filters falls back to the fields marked as standard
+	filters when nobody has customized them; the added lists show their own
+	defaults then instead.
+
+	Returns:
+		dict: {"customized": bool, "filters": CRM's quick filter fields}
+	"""
+	if doctype not in QUICK_FILTER_DOCTYPES:
+		frappe.throw(frappe._("Unsupported document type {0}").format(doctype))
+	# The Unsubscribes list is open to Broadcast readers (Email Unsubscribe is System Manager only)
+	frappe.has_permission("Broadcast" if doctype == "Email Unsubscribe" else doctype, "read", throw=True)
+	from crm.api.doc import get_quick_filters
+
+	customized = bool(frappe.db.exists("CRM Global Settings", {"dt": doctype, "type": "Quick Filters"}))
+	return {"customized": customized, "filters": get_quick_filters(doctype, cached=False) if customized else []}

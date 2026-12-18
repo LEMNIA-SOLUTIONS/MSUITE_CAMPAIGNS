@@ -49,7 +49,7 @@
       </div>
 
       <div
-        v-if="broadcast.launch_error"
+        v-if="showLaunchError"
         class="rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
       >
         {{ broadcast.launch_error }}
@@ -66,7 +66,17 @@
             v-for="(step, idx) in metrics"
             :key="step.label"
             class="flex min-w-0 flex-col gap-1 border-outline-gray-2 px-4 py-3.5"
-            :class="idx > 0 && 'border-l'"
+            :class="[
+              idx > 0 && 'border-l',
+              step.filter && 'cursor-pointer',
+              step.filter && (statusFilter === step.filter ? 'bg-surface-gray-2' : 'hover:bg-surface-gray-1'),
+            ]"
+            :role="step.filter ? 'button' : undefined"
+            :tabindex="step.filter ? 0 : undefined"
+            :aria-pressed="step.filter ? statusFilter === step.filter : undefined"
+            :title="step.filter ? __('Show who: {0}', [step.label]) : undefined"
+            @click="step.filter && toggleStatusFilter(step.filter)"
+            @keydown.enter.prevent="step.filter && toggleStatusFilter(step.filter)"
           >
             <span class="truncate text-sm text-ink-gray-6">{{ step.label }}</span>
             <span class="text-2xl font-semibold text-ink-gray-9">{{ step.value }}</span>
@@ -98,6 +108,15 @@
               {{ __('Recipients') }}
               <span class="font-normal text-ink-gray-5">· {{ recipientTotal }}</span>
             </span>
+            <Button
+              v-if="statusFilter"
+              class="mr-auto"
+              :label="__('Showing: {0}', [__(statusFilter)])"
+              :title="__('Show everyone')"
+              @click="toggleStatusFilter(statusFilter)"
+            >
+              <template #suffix><LucideX class="size-3.5" /></template>
+            </Button>
             <TextInput
               v-model="search"
               class="w-full sm:w-60"
@@ -127,28 +146,26 @@
               >
                 {{ initial(person) }}
               </span>
-              <component
-                :is="person.channel === 'Email' ? 'button' : 'span'"
-                class="min-w-0 text-left"
-                :class="person.channel === 'Email' && 'group rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'"
-                :type="person.channel === 'Email' ? 'button' : undefined"
-                :title="person.channel === 'Email' ? __('View the email sent to {0}', [person.address]) : undefined"
-                @click="person.channel === 'Email' && openSentEmail(person)"
-              >
-                <span class="block truncate font-medium text-ink-gray-9 group-hover:underline">
+              <span class="flex min-w-0 flex-col items-start gap-0.5">
+                <span class="block w-full truncate font-medium leading-5 text-ink-gray-9">
                   {{ person.recipient_name || person.address }}
                 </span>
-                <span class="block truncate text-sm text-ink-gray-5">
+                <span class="block w-full truncate text-sm leading-5 text-ink-gray-5">
                   {{ person.address }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
                 </span>
-                <span
+                <!-- its own small control: CRM styles every button with a fixed
+                     height, so a button around all three lines overflowed -->
+                <button
                   v-if="person.channel === 'Email'"
-                  class="mt-0.5 inline-flex items-center gap-1 text-sm text-ink-blue-3 group-hover:underline"
+                  type="button"
+                  class="inline-flex !h-auto !min-h-0 items-center gap-1 rounded !border-0 !bg-transparent !p-0 text-sm leading-5 text-ink-blue-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
+                  :title="__('View the email sent to {0}', [person.address])"
+                  @click="openSentEmail(person)"
                 >
-                  <LucideMail class="size-3.5" />
+                  <LucideMail class="size-3.5 shrink-0" />
                   {{ __('View email and delivery') }}
-                </span>
-              </component>
+                </button>
+              </span>
             </span>
             <span class="min-w-0">
               <Badge variant="subtle" :theme="statusTheme(person.status)" :label="__(person.status)" />
@@ -172,7 +189,7 @@
             </span>
           </div>
           <p v-if="!recipients.length" class="px-5 py-6 text-base text-ink-gray-5">
-            {{ search ? __('No one matches your search.') : __('No recipients yet.') }}
+            {{ search || statusFilter ? __('No one matches.') : __('No recipients yet.') }}
           </p>
           <div v-if="recipients.length < recipientTotal" class="px-5 py-3">
             <Button :label="__('Show more')" :loading="busy === 'more'" @click="loadRecipients(true)" />
@@ -389,6 +406,15 @@ const { $dialog } = globalStore()
 const busy = ref('')
 
 const channels = computed(() => props.broadcast.channels || [])
+
+// An error left by an earlier failed launch stays on the record until a launch
+// clears it; once the broadcast went out with no failed channel it is not news.
+const WENT_OUT = ['Queued', 'In Progress', 'Paused', 'Completed']
+const showLaunchError = computed(
+  () =>
+    Boolean(props.broadcast.launch_error) &&
+    !(WENT_OUT.includes(props.broadcast.status) && !channels.value.some((c) => c.status === 'Failed')),
+)
 const name = computed(() => props.broadcast.name)
 
 const breadcrumbs = computed(() => [
@@ -503,9 +529,9 @@ const extras = computed(() => {
   const sent = sum('sent_count')
   const share = (n) => ({ pct: pct(n, sent), note: __('{0}% of sent', [pct(n, sent)]) })
   return [
-    { label: __('Failed'), value: sum('failed_count'), bad: true, ...share(sum('failed_count')) },
-    { label: __('Bounced'), value: sum('bounced_count'), bad: true, ...share(sum('bounced_count')) },
-    { label: __('Unsubscribed'), value: sum('unsubscribed_count'), bad: true, ...share(sum('unsubscribed_count')) },
+    { label: __('Failed'), value: sum('failed_count'), bad: true, filter: 'Failed', ...share(sum('failed_count')) },
+    { label: __('Bounced'), value: sum('bounced_count'), bad: true, filter: 'Bounced', ...share(sum('bounced_count')) },
+    { label: __('Unsubscribed'), value: sum('unsubscribed_count'), bad: true, filter: 'Unsubscribed', ...share(sum('unsubscribed_count')) },
     { label: __('Retries'), value: sum('retry_count'), pct: 0, note: __('extra attempts') },
   ]
 })
@@ -573,18 +599,27 @@ const setup = computed(() => {
 const recipients = ref([])
 const recipientTotal = ref(0)
 const search = ref('')
+// Clicking the Failed, Bounced or Unsubscribed number lists only those people
+const statusFilter = ref('')
+
+function toggleStatusFilter(status) {
+  statusFilter.value = statusFilter.value === status ? '' : status
+  loadRecipients()
+}
 
 async function loadRecipients(more = false) {
   if (more) busy.value = 'more'
   const term = search.value
+  const status = statusFilter.value
   try {
     const res = await call(`${API}.get_broadcast_recipients`, {
       name: name.value,
       search: term,
+      status,
       start: more ? recipients.value.length : 0,
       length: PAGE,
     })
-    if (term !== search.value) return
+    if (term !== search.value || status !== statusFilter.value) return
     recipients.value = more ? [...recipients.value, ...(res?.rows || [])] : res?.rows || []
     recipientTotal.value = res?.total || 0
   } catch (err) {

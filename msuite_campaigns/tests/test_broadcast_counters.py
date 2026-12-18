@@ -154,6 +154,27 @@ class TestBroadcastCounters(IntegrationTestCase):
 			if k in ch_row:
 				self.assertEqual(ch_row[k], v, f"Mismatch on field {k}")
 
+	def test_unsubscribed_after_sending_counts_as_sent_and_delivered(self):
+		"""Unsubscribing from the email proves it arrived; a pre-send skip does not."""
+		b = self._make_broadcast(channel_status="In Progress")
+		now = now_datetime()
+		self._insert_recipients(
+			b.name,
+			"WhatsApp",
+			[
+				{"address": "a@example.com", "status": "Unsubscribed", "sent_at": now},
+				{"address": "b@example.com", "status": "Unsubscribed"},
+				{"address": "c@example.com", "status": "Sent", "sent_at": now},
+			],
+		)
+
+		res = refresh_counters(b.name, "WhatsApp")
+
+		self.assertEqual(res["sent_count"], 2)
+		self.assertEqual(res["delivered_count"], 1)
+		self.assertEqual(res["unsubscribed_count"], 2)
+		self.assertEqual(res["opened_count"], 0)
+
 	def test_no_transition_while_queued_rows_remain(self):
 		"""When channel is In Progress but Queued/Retrying rows remain, no transition occurs."""
 		b = self._make_broadcast(channel_status="In Progress")
