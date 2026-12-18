@@ -143,7 +143,11 @@ def get_calendar_events(
 					rows.append(r)
 					seen.add(r["name"])
 		except Exception:
-			pass
+			frappe.logger("msuite_campaigns").warning(
+				"Failed to fetch overlapping calendar events for campaign %s",
+				campaign or "all",
+				exc_info=True,
+			)
 
 	# 2. Fetch Tasks if requested and not scoped to an unrelated campaign
 	# Same CRM Task list as the Task module; get_list applies the user's permissions.

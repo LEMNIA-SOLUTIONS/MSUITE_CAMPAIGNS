@@ -67,7 +67,11 @@ class TestEmailEngineRouting(IntegrationTestCase):
 				patch.object(
 					plan_enforcer,
 					"get_plan_data",
-					return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+					return_value={
+						"email_bulk_engine": "SES",
+						"email_ses_domain_verified": True,
+						"aws_min_recipient_threshold": 0,
+					},
 				),
 				patch.object(
 					dispatch,
@@ -97,7 +101,11 @@ class TestEmailEngineRouting(IntegrationTestCase):
 			patch.object(
 				plan_enforcer,
 				"get_plan_data",
-				return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+				return_value={
+					"email_bulk_engine": "SES",
+					"email_ses_domain_verified": True,
+					"aws_min_recipient_threshold": 0,
+				},
 			),
 			patch.object(
 				dispatch,
@@ -122,7 +130,11 @@ class TestEmailEngineRouting(IntegrationTestCase):
 			patch.object(
 				plan_enforcer,
 				"get_plan_data",
-				return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+				return_value={
+					"email_bulk_engine": "SES",
+					"email_ses_domain_verified": True,
+					"aws_min_recipient_threshold": 0,
+				},
 			),
 			patch.object(
 				dispatch,

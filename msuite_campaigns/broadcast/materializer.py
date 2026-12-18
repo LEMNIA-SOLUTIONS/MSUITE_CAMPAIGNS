@@ -184,12 +184,10 @@ def _get_opted_out_addresses(channel: str, addresses: list[str]) -> set[str]:
 	if not addresses:
 		return opted_out
 
-	if channel == "SMS" and "msuite_sms" in (frappe.get_installed_apps() or []):
-		# The SMS app owns the canonical consent check (every store a STOP is
-		# written to), so an AWS-routed blast honours the same opt-outs as a send.
-		from msuite_sms.sms.services.consent import opted_out_sms_numbers
-
-		opted_out.update(opted_out_sms_numbers(addresses))
+	# The channel's app owns the canonical consent check (for SMS, every store a STOP is written to), so an
+	# AWS-routed blast honours the same opt-outs as a send. It registers it in the msuite_opt_out_lookups hook.
+	for path in frappe.get_hooks("msuite_opt_out_lookups", default={}).get(channel) or []:
+		opted_out.update(frappe.get_attr(path)(addresses))
 
 	chunk_size = 1000
 	if channel in ("WhatsApp", "SMS"):

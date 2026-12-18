@@ -66,4 +66,4 @@ def log_campaign_event(event: str, campaign: str | None, payload: dict) -> None:
 			logger.debug(message)
 	except Exception:
 		# Logging must never break a lifecycle action.
-		pass
+		logger.debug("Failed to log campaign event %s", event, exc_info=True)
