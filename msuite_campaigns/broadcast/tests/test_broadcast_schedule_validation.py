@@ -323,20 +323,25 @@ class TestBroadcastScheduleValidation(IntegrationTestCase):
 		self.assertIn("Cannot remove channel WhatsApp", err_msg)
 		self.assertIn(STATUS_QUEUED, err_msg)
 
-	def test_last_row_cannot_be_removed(self) -> None:
-		"""Ensure removing the last channel row from a Broadcast is rejected.
+	def test_draft_may_drop_last_row_but_launch_needs_a_channel(self) -> None:
+		"""A draft saves with no channel row, and the launch check then refuses it.
+
+		A draft can be kept with only a title; the channel is required at launch
+		(`check_ready_to_launch`), not when saving a draft.
 
 		Params: None.
 		Returns: None.
-		Raises: AssertionError if clearing channels does not throw ValidationError.
+		Raises: AssertionError if the draft is refused on save, or the launch is not refused.
 		Side effects: Creates Broadcast doc.
 		"""
 		doc = self._make_broadcast()
 		doc.channels = []
-		with self.assertRaises(frappe.ValidationError) as ctx:
-			doc.save(ignore_permissions=True)
+		doc.save(ignore_permissions=True)
 
-		self.assertIn("At least one channel is required", str(ctx.exception))
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			doc.check_ready_to_launch()
+
+		self.assertIn("Turn on at least one channel before launching", str(ctx.exception))
 
 	def test_mode_switch_clears_or_seeds_row_times(self) -> None:
 		"""Ensure switching schedule_mode clears row times (to Same) or seeds them (to Per channel).
