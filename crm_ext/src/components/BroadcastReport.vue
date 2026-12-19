@@ -61,7 +61,7 @@
           <span class="text-base font-semibold text-ink-gray-9">{{ __('Performance') }}</span>
         </div>
         <!-- every number in one row -->
-        <div class="grid" :class="SHOW_CLICKS ? 'grid-cols-8' : 'grid-cols-7'">
+        <div class="grid" :class="GRID_COLS[metrics.length] || 'grid-cols-5'">
           <div
             v-for="(step, idx) in metrics"
             :key="step.label"
@@ -446,7 +446,8 @@ const deliverySteps = computed(() => {
   const e = sentEmail.value.email
   if (!e) return []
   const step = (label, at) => ({ label, at, text: at ? formatTime(at) : '—' })
-  const steps = [step(__('Sent'), e.sent_at), step(__('Delivered'), e.delivered_at), step(__('Opened'), e.opened_at)]
+  // No Delivered step: email gets no delivery receipt
+  const steps = [step(__('Sent'), e.sent_at), step(__('Opened'), e.opened_at)]
   if (SHOW_CLICKS) steps.push(step(__('Clicked'), e.clicked_at))
   if (['Failed', 'Bounced'].includes(e.status)) {
     steps.push({ label: __(e.status), failed: true, at: true, text: e.failure_label || e.failure_reason || __(e.status) })
@@ -491,30 +492,37 @@ const openedLabel = computed(() => (hasEmail.value ? __('Opened') : __('Read')))
 const funnel = computed(() => {
   const recipientsN = sum('recipient_count')
   const sent = sum('sent_count')
-  const delivered = sum('delivered_count')
+  // Delivered is a provider's receipt: WhatsApp and SMS send one, email does
+  // not (SMTP, Gmail and Outlook never confirm delivery), so email leaves it out.
+  const receipted = channels.value.filter((ch) => ch.channel !== 'Email')
+  const delivered = receipted.reduce((total, ch) => total + (ch.delivered_count || 0), 0)
+  const receiptedSent = receipted.reduce((total, ch) => total + (ch.sent_count || 0), 0)
   const opened = channels.value.reduce(
     (total, ch) => total + (ch.channel === 'Email' ? ch.opened_count || 0 : ch.read_count || 0),
     0,
   )
-  const openBase = delivered || sent
+  const openBase = hasEmail.value ? sent : delivered || sent
   const clicked = sum('clicked_count')
   return [
-    { label: __('Sent'), value: sent, pct: pct(sent, recipientsN), note: __('{0}% of recipients', [pct(sent, recipientsN)]) },
-    {
+    { label: __('Sent'), value: sent, filter: 'Sent', pct: pct(sent, recipientsN), note: __('{0}% of recipients', [pct(sent, recipientsN)]) },
+    ...(receipted.length ? [{
       label: __('Delivered'),
       value: delivered,
-      pct: pct(delivered, sent),
-      warn: sent > 0 && delivered === 0,
+      filter: 'Delivered',
+      pct: pct(delivered, receiptedSent),
+      warn: receiptedSent > 0 && delivered === 0,
       note:
-        sent > 0 && delivered === 0
+        receiptedSent > 0 && delivered === 0
           ? __('No delivery receipts yet')
-          : __('{0}% of sent', [pct(delivered, sent)]),
-    },
+          : __('{0}% of sent', [pct(delivered, receiptedSent)]),
+    }] : []),
     {
       label: openedLabel.value,
       value: opened,
+      // Email counts opens, WhatsApp and SMS count reads
+      filter: hasEmail.value ? 'Opened' : 'Read',
       pct: pct(opened, openBase),
-      note: delivered
+      note: openBase !== sent
         ? __('{0}% of delivered', [pct(opened, openBase)])
         : __('{0}% of sent', [pct(opened, openBase)]),
     },
@@ -532,11 +540,11 @@ const extras = computed(() => {
     { label: __('Failed'), value: sum('failed_count'), bad: true, filter: 'Failed', ...share(sum('failed_count')) },
     { label: __('Bounced'), value: sum('bounced_count'), bad: true, filter: 'Bounced', ...share(sum('bounced_count')) },
     { label: __('Unsubscribed'), value: sum('unsubscribed_count'), bad: true, filter: 'Unsubscribed', ...share(sum('unsubscribed_count')) },
-    { label: __('Retries'), value: sum('retry_count'), pct: 0, note: __('extra attempts') },
   ]
 })
 
 const metrics = computed(() => [...funnel.value, ...extras.value])
+const GRID_COLS = { 4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-6', 7: 'grid-cols-7' }
 
 // --- setup ---
 function deskLink(doctype, value) {
@@ -563,19 +571,12 @@ function channelItems(ch) {
   ]
 }
 
-function deliveryLine(ch) {
-  const parts = []
-  if (ch.delivery_engine && ch.delivery_engine !== 'Standard') parts.push(ch.delivery_engine)
-  if (ch.use_batched_enqueue) parts.push(__('in batches'))
-  return parts.length ? parts.join(', ') : __('Default settings')
-}
-
 const setup = computed(() => {
   const b = props.broadcast
   const variables = (b.template_variable_map || []).length
   const groups = channels.value.map((ch) => ({
     title: __(ch.channel),
-    items: [...channelItems(ch), { label: __('Delivery'), value: deliveryLine(ch) }],
+    items: channelItems(ch),
   }))
   groups.push({
     title: __('Broadcast'),
@@ -599,7 +600,7 @@ const setup = computed(() => {
 const recipients = ref([])
 const recipientTotal = ref(0)
 const search = ref('')
-// Clicking the Failed, Bounced or Unsubscribed number lists only those people
+// Clicking a number (Sent, Opened, Failed, ...) lists only those people
 const statusFilter = ref('')
 
 function toggleStatusFilter(status) {
