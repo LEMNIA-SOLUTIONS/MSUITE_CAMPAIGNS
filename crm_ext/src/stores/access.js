@@ -1,0 +1,26 @@
+// Whether the subscription includes Campaigns. Without it, the Recipients,
+// Broadcasts and Unsubscribes rows show a lock and their pages show "Locked".
+// Display only: the server checks each write against the plan.
+import { call } from 'frappe-ui'
+import { reactive } from 'vue'
+
+export const campaignsAccess = reactive({ loaded: false, allowed: true })
+
+let loading = null
+
+export function loadCampaignsAccess() {
+  if (!loading) {
+    loading = call('msuite_campaigns.crm_ext.get_campaigns_access')
+      .then((res) => {
+        campaignsAccess.allowed = Boolean(res?.allowed)
+      })
+      .catch(() => {
+        // Could not tell: leave the pages open rather than lock a paying client out
+        campaignsAccess.allowed = true
+      })
+      .finally(() => {
+        campaignsAccess.loaded = true
+      })
+  }
+  return loading
+}
