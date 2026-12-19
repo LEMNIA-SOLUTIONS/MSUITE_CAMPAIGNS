@@ -61,11 +61,16 @@ def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 		May update `total_recipients` on `tabBroadcast`.
 		May transition channel and broadcast statuses via `transition_channel`.
 	"""
+	# Someone who unsubscribed through the email got it: they still count as
+	# sent and delivered. An address skipped before sending (already opted
+	# out) is also Unsubscribed, but has no sent_at.
 	sql = """
 		SELECT
 			COUNT(*) AS recipient_count,
-			SUM(CASE WHEN status IN ('Sent', 'Delivered', 'Read', 'Bounced') THEN 1 ELSE 0 END) AS sent_count,
-			SUM(CASE WHEN status IN ('Delivered', 'Read') THEN 1 ELSE 0 END) AS delivered_count,
+			SUM(CASE WHEN status IN ('Sent', 'Delivered', 'Read', 'Bounced')
+				OR (status = 'Unsubscribed' AND sent_at IS NOT NULL) THEN 1 ELSE 0 END) AS sent_count,
+			SUM(CASE WHEN status IN ('Delivered', 'Read')
+				OR (status = 'Unsubscribed' AND sent_at IS NOT NULL) THEN 1 ELSE 0 END) AS delivered_count,
 			SUM(CASE WHEN status = 'Read' THEN 1 ELSE 0 END) AS read_count,
 			SUM(CASE WHEN status = 'Failed' THEN 1 ELSE 0 END) AS failed_count,
 			SUM(CASE WHEN status = 'Bounced' THEN 1 ELSE 0 END) AS bounced_count,

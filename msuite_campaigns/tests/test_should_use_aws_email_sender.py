@@ -70,6 +70,13 @@ class TestShouldUseAwsEmailSender(IntegrationTestCase):
 		self.patch_is_ready = patch.object(dispatch, "is_ready", return_value=True)
 		self.mock_is_ready = self.patch_is_ready.start()
 		self.addCleanup(self.patch_is_ready.stop)
+		self.patch_classifier = patch.object(
+			dispatch,
+			"_classify_email_account",
+			return_value=frappe._dict(mode="smtp_password", reason=""),
+		)
+		self.patch_classifier.start()
+		self.addCleanup(self.patch_classifier.stop)
 
 	def test_get_email_ses_domain_verified_getter(self):
 		"""get_email_ses_domain_verified returns bool and defaults to False on absent or invalid values.

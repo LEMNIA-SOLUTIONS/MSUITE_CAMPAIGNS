@@ -1,0 +1,188 @@
+# Copyright (c) 2026, MSuite and contributors
+# For license information, please see license.txt
+
+"""Unfilled email template variables block a launch and show in the preview."""
+
+from __future__ import annotations
+
+import json
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from msuite_campaigns.broadcast import template_check
+
+TEMPLATE_BODY = "<p>Dear {{ Name }}, your demo for {{ company }} is ready. Write to {{ email_address }}.</p>"
+
+
+def _template(body: str = TEMPLATE_BODY, subject: str = "Demo for {{ company }}") -> str:
+	doc = frappe.get_doc(
+		{
+			"doctype": "Email Template",
+			"name": f"ZZTestTC {frappe.generate_hash(length=6)}",
+			"subject": subject,
+			"use_html": 1,
+			"response_html": body,
+			"enabled": 1,
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	return doc.name
+
+
+def _recipient_list(rows: list[dict]) -> str:
+	doc = frappe.get_doc(
+		{
+			"doctype": "Recipient List",
+			"list_name": f"ZZTestTC list {frappe.generate_hash(length=6)}",
+			"source": "Manual",
+			"contacts": [
+				{
+					"full_name": r.get("name", ""),
+					"raw_email": r["email"],
+					"email_normalized": r["email"],
+					"email_status": "ok",
+					"recipient_data": json.dumps(r.get("data", {})),
+				}
+				for r in rows
+			],
+		}
+	)
+	doc.flags.ignore_permissions = True
+	doc.insert()
+	return doc.name
+
+
+def _broadcast(template: str, recipient_list: str, variables: list[dict] | None = None):
+	doc = frappe.get_doc(
+		{
+			"doctype": "Broadcast",
+			"title": f"ZZTestTC {frappe.generate_hash(length=6)}",
+			"recipient_source": "Recipient List",
+			"recipient_list": recipient_list,
+			"status": "Draft",
+			"template_variable_map": variables or [],
+			"channels": [{"channel": "Email", "status": "Draft", "email_account": "X", "email_template": template}],
+		}
+	)
+	doc._compile_template_variables()
+	return doc
+
+
+class TestTemplateVariables(IntegrationTestCase):
+	"""Finding the variables a template uses and which recipients lack them."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_variables_come_from_subject_and_body_without_jinja_globals(self):
+		name = _template(body="<p>{{ Name }} {{ frappe.utils.nowdate() }} {{ _('Hi') }}</p>")
+		self.assertEqual(template_check.template_variables(name), {"Name", "company"})
+
+	def test_subject_override_replaces_the_template_subject(self):
+		name = _template()
+		self.assertEqual(template_check.template_variables(name, "Hello {{ city }}"), {"Name", "company", "email_address", "city"})
+
+	def test_unfilled_counts_recipients_without_the_column(self):
+		missing = template_check.unfilled_variables(
+			{"Name", "company", "email_address"},
+			{"company"},
+			[{"Name": "Aditya"}, json.dumps({"Other": "x"})],
+		)
+		self.assertEqual(missing, {"Name": 1})
+
+
+class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
+	"""A launch is refused while a template variable would go out as written."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_variable_without_column_or_mapping_blocks_launch(self):
+		doc = _broadcast(_template(), _recipient_list([{"email": "a@example.com", "name": "Aditya"}]))
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			doc.check_email_variables_filled()
+		message = str(ctx.exception)
+		self.assertIn("{{ Name }}", message)
+		self.assertIn("{{ company }}", message)
+		self.assertNotIn("email_address", message)
+
+	def test_upload_columns_and_fixed_text_fill_every_variable(self):
+		rec_list = _recipient_list([{"email": "a@example.com", "data": {"Name": "Aditya", "Email": "a@example.com"}}])
+		doc = _broadcast(
+			_template(),
+			rec_list,
+			[{"variable": "company", "fill_type": "Fixed text", "value": "Walue"}],
+		)
+		doc.check_email_variables_filled()
+
+	def test_column_missing_for_some_recipients_is_counted(self):
+		rec_list = _recipient_list(
+			[
+				{"email": "a@example.com", "data": {"Name": "Aditya"}},
+				{"email": "b@example.com", "data": {}},
+			]
+		)
+		doc = _broadcast(_template(), rec_list, [{"variable": "company", "fill_type": "Fixed text", "value": "Walue"}])
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			doc.check_email_variables_filled()
+		self.assertIn("empty for 1 of 2 recipients", str(ctx.exception))
+
+
+class TestUploadKeepsEveryColumn(IntegrationTestCase):
+	"""A file upload keeps the mapped columns too, so {{ Name }} has a value."""
+
+	def test_name_email_and_phone_columns_are_kept(self):
+		from msuite_campaigns.audience import validation_import_adapter as adapter
+
+		rows = [{"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"}]
+		with patch.object(adapter, "_read", return_value=(rows, ["Name", "Email", "Company"])):
+			out = adapter.rows_from_file("/files/x.csv", email_column="Email", name_column="Name")
+		self.assertEqual(out[0]["full_name"], "Aditya")
+		self.assertEqual(out[0]["recipient_data"], {"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"})
+
+
+class TestUploadDefaultsKeepEveryColumn(IntegrationTestCase):
+	"""Without explicit columns, the upload preview and import keep every column."""
+
+	def test_preview_suggests_every_column(self):
+		from msuite_campaigns.audience import validation_import_adapter as adapter
+
+		rows = [{"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"}]
+		with patch.object(adapter, "_read", return_value=(rows, ["Name", "Email", "Company"])):
+			out = adapter.preview("/files/x.csv")
+		self.assertEqual(out["data_columns"], ["Name", "Email", "Company"])
+
+	def test_import_without_data_columns_keeps_every_column(self):
+		from msuite_campaigns.audience import validation_import_adapter as adapter
+		from msuite_campaigns.audience.api.v1 import recipient_list as rl_api
+
+		frappe.set_user("Administrator")
+		rows = [{"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"}]
+		with (
+			patch.object(adapter, "_read", return_value=(rows, ["Name", "Email", "Company"])),
+			patch("msuite_core.utils.files.require_file_read"),
+		):
+			out = rl_api.parse_file_rows(file_url="/files/x.csv", email_column="Email", name_column="Name")
+		self.assertEqual(out[0]["recipient_data"], {"Name": "Aditya", "Email": "a@example.com", "Company": "Walue"})
+
+
+class TestPreviewReportsUnfilled(IntegrationTestCase):
+	"""The preview lists the variables left as written for the recipient shown."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def test_preview_lists_unfilled_variables(self):
+		from msuite_campaigns.broadcast.api.v1 import broadcast as bc_api
+
+		frappe.set_user("Administrator")
+		rec_list = _recipient_list([{"email": "a@example.com", "name": "Aditya", "data": {"Name": "Aditya"}}])
+		doc = _broadcast(_template(), rec_list)
+		res = bc_api.preview_email(json.dumps(doc.as_dict(), default=str))
+		self.assertEqual(res["unfilled"], ["company"])
+		self.assertIn("Dear Aditya", res["html"])

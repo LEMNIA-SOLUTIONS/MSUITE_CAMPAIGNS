@@ -144,17 +144,15 @@
    "fieldname": "channels",
    "fieldtype": "Table",
    "label": "Channels",
-   "options": "Broadcast Channel",
-   "reqd": 1
+   "options": "Broadcast Channel"
   },
   {
-   "depends_on": "reference_doctype",
    "fieldname": "section_template_variables",
    "fieldtype": "Section Break",
    "label": "Template Variables"
   },
   {
-   "description": "Map each template placeholder to a field of the Reference Doctype. Saved into every channel's template variables.",
+   "description": "Fill each template placeholder from a field of the Reference Doctype, or with fixed text. Saved into every channel's template variables.",
    "fieldname": "template_variable_map",
    "fieldtype": "Table",
    "label": "Template Variables",
@@ -196,7 +194,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-04 16:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Broadcast",
  "name": "Broadcast",
