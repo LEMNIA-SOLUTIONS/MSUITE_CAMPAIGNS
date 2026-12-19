@@ -97,6 +97,7 @@ def trigger_campaign(
 	recipient_count: int,
 	mailbox: str = "",
 	mailbox_provider: str = "",
+	mailbox_auth: str = "",
 ) -> dict:
 	"""Ask the provider to dispatch an uploaded manifest.
 
@@ -109,6 +110,7 @@ def trigger_campaign(
 		recipient_count: Number of recipients in the uploaded manifest.
 		mailbox: Sender mailbox email address (forwarded only for Email channel).
 		mailbox_provider: Email Account provider string (forwarded only for Email channel).
+		mailbox_auth: Mailbox auth mode from classifier (forwarded only for Email channel).
 
 	Returns:
 		dict: Provider trigger response containing `message_id` and status metadata.
@@ -130,6 +132,7 @@ def trigger_campaign(
 	if (channel or "").lower() == "email":
 		payload["mailbox"] = mailbox
 		payload["mailbox_provider"] = mailbox_provider
+		payload["mailbox_auth"] = mailbox_auth
 
 	return _call_provider(TRIGGER_ENDPOINT, payload)
 

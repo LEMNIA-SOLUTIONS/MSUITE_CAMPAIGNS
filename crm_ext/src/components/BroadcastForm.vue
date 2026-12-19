@@ -1,0 +1,1554 @@
+<template>
+  <!-- once launched, a read-only report takes the editor's place -->
+  <BroadcastReport
+    v-if="showReport"
+    :broadcast="reportDoc"
+    @reload="load({ silent: true })"
+  />
+  <template v-else>
+  <LayoutHeader>
+    <template #left-header>
+      <div class="flex items-center gap-2">
+        <Breadcrumbs :items="breadcrumbs" />
+        <Badge
+          v-if="isNew || dirty"
+          variant="subtle"
+          :label="__('Not saved')"
+        />
+        <Badge
+          v-else
+          variant="subtle"
+          :theme="statusTheme(doc.status)"
+          :label="__(doc.status)"
+        />
+      </div>
+    </template>
+    <template #right-header>
+      <template v-if="editable">
+        <Button
+          :label="__('Save Draft')"
+          :loading="busy === 'save'"
+          :disabled="Boolean(busy)"
+          @click="save()"
+        />
+        <Button
+          variant="solid"
+          :label="launchLabel"
+          :loading="busy === 'launch'"
+          :disabled="Boolean(busy)"
+          @click="confirmLaunch"
+        />
+      </template>
+    </template>
+  </LayoutHeader>
+
+  <div class="flex-1 overflow-y-auto">
+    <div v-if="loading" class="flex justify-center py-16 text-ink-gray-5">
+      <LoadingIndicator class="size-5" />
+    </div>
+
+    <div v-else class="flex flex-col gap-4 px-6 py-5">
+      <!-- main column -->
+      <div class="flex flex-col gap-4">
+        <div
+          v-if="doc.launch_error"
+          class="rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
+        >
+          {{ doc.launch_error }}
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <label class="text-sm text-ink-gray-6">
+            {{ __('Broadcast title') }} <span class="text-ink-red-3">*</span>
+          </label>
+          <TextInput
+            v-model="doc.title"
+            size="xl"
+            class="text-xl"
+            :placeholder="__('e.g. Diwali offer')"
+            :disabled="!editable"
+          />
+        </div>
+
+        <!-- Recipients -->
+        <Panel
+          :step="1"
+          :title="__('Recipients')"
+        >
+          <template #aside>
+            <span class="shrink-0 text-base text-ink-gray-6">{{ recipientSummary }}</span>
+          </template>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormControl
+              v-model="doc.recipient_source"
+              type="select"
+              :label="__('Recipients from')"
+              :options="RECIPIENT_SOURCES"
+              :disabled="!editable"
+            />
+            <Link
+              v-if="doc.recipient_source === 'Recipient List'"
+              v-model="doc.recipient_list"
+              doctype="Recipient List"
+              :label="__('Recipient List')"
+              :placeholder="__('Select a list')"
+              :disabled="!editable"
+              required
+            />
+          </div>
+
+          <!-- the people in the chosen list -->
+          <div v-if="doc.recipient_source === 'Recipient List' && audienceRows.length" class="flex flex-col gap-2">
+            <div class="overflow-hidden rounded-lg border border-outline-gray-2">
+              <div
+                class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2fr)] gap-3 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-6"
+              >
+                <span>{{ __('Name') }}</span>
+                <span>{{ __('Phone') }}</span>
+                <span>{{ __('Email') }}</span>
+              </div>
+              <div class="max-h-64 overflow-y-auto">
+                <div
+                  v-for="(person, idx) in audienceRows"
+                  :key="idx"
+                  class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2fr)] items-center gap-3 border-t border-outline-gray-1 px-3 py-2 text-base text-ink-gray-8"
+                >
+                  <span class="truncate">{{ person.name || '—' }}</span>
+                  <span class="truncate">{{ person.phone || '—' }}</span>
+                  <span class="truncate">{{ person.email || '—' }}</span>
+                </div>
+              </div>
+            </div>
+            <p v-if="audienceTotal > audienceRows.length" class="text-sm text-ink-gray-6">
+              {{ __('Showing the first {0} of {1}.', [audienceRows.length, audienceTotal]) }}
+            </p>
+          </div>
+
+          <!-- people added by hand, sent with the launch -->
+          <div v-if="doc.recipient_source === 'Individual'" class="flex flex-col gap-3">
+            <div
+              v-if="editable"
+              class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]"
+            >
+              <FormControl
+                v-model="newPerson.name"
+                :placeholder="__('Name (optional)')"
+                @keydown.enter.prevent="addPerson"
+              />
+              <FormControl
+                v-model="newPerson.address"
+                :placeholder="addressHint"
+                @keydown.enter.prevent="addPerson"
+              />
+              <Button :label="__('Add')" @click="addPerson" />
+            </div>
+            <div
+              v-if="individualRows.length"
+              class="divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2"
+            >
+              <div
+                v-for="(person, idx) in individualRows"
+                :key="person.address"
+                class="flex items-center gap-3 px-3 py-2 text-base"
+              >
+                <span class="flex-1 truncate text-ink-gray-8">
+                  {{ person.recipient_name || person.address }}
+                  <span v-if="person.recipient_name" class="text-ink-gray-5">
+                    · {{ person.address }}
+                  </span>
+                </span>
+                <Button
+                  v-if="editable"
+                  variant="ghost"
+                  icon="x"
+                  @click="individualRows.splice(idx, 1)"
+                />
+              </div>
+            </div>
+            <p class="text-sm text-ink-gray-6">
+              {{ __('They are sent with the launch and are not saved with the draft.') }}
+            </p>
+          </div>
+        </Panel>
+
+        <!-- Channels -->
+        <Panel :step="2" :title="__('Channels')">
+          <template #aside>
+            <Dropdown v-if="editable && addableChannels.length" :options="addChannelOptions">
+              <Button :label="__('Add channel')">
+                <template #prefix><LucidePlus class="size-4" /></template>
+              </Button>
+            </Dropdown>
+          </template>
+
+          <p
+            v-if="availableChannels && !visibleChannelOptions.length"
+            class="rounded-lg border border-dashed border-outline-gray-2 px-4 py-3 text-base text-ink-gray-5"
+          >
+            {{ __('No broadcast channel is included in your plan.') }}
+          </p>
+          <p
+            v-else-if="!enabledOptions().length"
+            class="rounded-lg border border-dashed border-outline-gray-2 px-4 py-3 text-base text-ink-gray-5"
+          >
+            {{ __('Add a channel to choose what people get.') }}
+          </p>
+
+          <div
+            v-for="(option, optionIdx) in enabledOptions()"
+            :key="option.channel"
+            class="rounded-lg border border-outline-gray-2"
+          >
+            <div class="flex items-center gap-3 border-b border-outline-gray-2 px-4 py-3">
+              <span class="flex size-9 items-center justify-center rounded-lg bg-surface-gray-3">
+                <component :is="option.icon" class="size-4 text-ink-gray-8" />
+              </span>
+              <span class="flex-1 text-base font-medium text-ink-gray-9">
+                {{ __(option.channel) }}
+              </span>
+              <Button
+                v-if="option.channel === 'Email'"
+                :label="__('Preview')"
+                :disabled="!rows.Email.email_template"
+                :tooltip="rows.Email.email_template ? '' : __('Pick a template first')"
+                @click="openPreview"
+              >
+                <template #prefix><LucideEye class="size-4" /></template>
+              </Button>
+              <Button
+                v-if="!onlyOneChannel && !hasLockedRow(option.channel) && editable"
+                variant="ghost"
+                :aria-label="__('Remove {0}', [__(option.channel)])"
+                @click="rows[option.channel].enabled = false"
+              >
+                <LucideTrash2 class="size-4" />
+              </Button>
+            </div>
+
+            <div class="flex flex-col gap-4 px-4 py-4">
+              <FieldGrid
+                :fields="option.fields"
+                :row="rows[option.channel]"
+                :disabled="!channelEditable(option.channel)"
+              />
+              <FieldGrid
+                :fields="perChannelTimeFields"
+                :row="rows[option.channel]"
+                :disabled="!channelEditable(option.channel)"
+              />
+
+              <!-- template variables, shared by every channel: shown once -->
+              <div
+                v-if="optionIdx === 0"
+                class="flex flex-col gap-3 rounded-lg border border-dashed border-outline-gray-3 px-4 py-3"
+              >
+                <Link
+                  :modelValue="doc.reference_doctype"
+                  doctype="DocType"
+                  :filters="{ name: ['in', VARIABLE_SOURCES] }"
+                  :label="__('Fill template variables from records · optional')"
+                  :placeholder="__('e.g. CRM Lead')"
+                  :disabled="!editable"
+                  @update:modelValue="setReferenceDoctype"
+                />
+                <div
+                  v-for="(row, idx) in doc.template_variable_map"
+                  :key="idx"
+                  class="flex items-start gap-2"
+                >
+                  <FormControl
+                    v-model="row.variable"
+                    class="flex-1"
+                    :label="idx === 0 ? __('Variable') : ''"
+                    :placeholder="__('e.g. 1')"
+                    :disabled="!editable"
+                    :error="checkVariables && variableRowProblem(row) === 'variable' ? __('Name the variable') : undefined"
+                  />
+                  <FormControl
+                    :modelValue="row.fill_type === FIXED_TEXT ? FIXED_CHOICE : row.field"
+                    class="flex-1"
+                    type="select"
+                    :label="idx === 0 ? __('Fill with') : ''"
+                    :options="fillOptions"
+                    :disabled="!editable"
+                    :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick a field or Fixed text') : undefined"
+                    @update:modelValue="(v) => setFill(row, v)"
+                  />
+                  <FormControl
+                    v-if="row.fill_type === FIXED_TEXT"
+                    v-model="row.value"
+                    class="flex-1"
+                    :label="idx === 0 ? __('Text') : ''"
+                    :placeholder="__('Same for everyone')"
+                    :disabled="!editable"
+                    :error="checkVariables && variableRowProblem(row) === 'value' ? __('Enter the text') : undefined"
+                  />
+                  <Button
+                    v-if="editable"
+                    variant="ghost"
+                    :class="idx === 0 && 'mt-[22px]'"
+                    :aria-label="__('Remove')"
+                    @click="doc.template_variable_map.splice(idx, 1)"
+                  >
+                    <LucideX class="size-4" />
+                  </Button>
+                </div>
+                <Button
+                  v-if="editable"
+                  class="self-start"
+                  :label="__('Add variable')"
+                  @click="doc.template_variable_map.push({ variable: '', fill_type: FILL_FIELD, field: '', value: '' })"
+                >
+                  <template #prefix><LucidePlus class="size-4" /></template>
+                </Button>
+              </div>
+
+              <!-- less used settings, opened on demand -->
+              <div v-if="option.more" class="flex flex-wrap gap-2">
+                <Button
+                  :label="__('More options')"
+                  @click="toggleOpen(option.channel, 'more')"
+                >
+                  <template #prefix>
+                    <LucideChevronRight
+                      class="size-4 transition-transform"
+                      :class="isOpen(option.channel, 'more') && 'rotate-90'"
+                    />
+                  </template>
+                </Button>
+              </div>
+
+              <div
+                v-if="option.more && isOpen(option.channel, 'more')"
+                class="flex flex-col gap-4 rounded-lg bg-surface-gray-1 px-4 py-3"
+              >
+                <FieldGrid
+                  :fields="option.more"
+                  :row="rows[option.channel]"
+                  :disabled="!channelEditable(option.channel)"
+                />
+                <!-- catalog products, for WhatsApp product messages -->
+                <div v-if="option.channel === 'WhatsApp'" class="flex flex-col gap-2">
+                  <span class="text-sm text-ink-gray-6">{{ __('Products · optional') }}</span>
+                  <div class="flex flex-wrap gap-2">
+                    <span
+                      v-for="(product, idx) in doc.products"
+                      :key="idx"
+                      class="flex items-center gap-1 rounded-full bg-surface-gray-3 py-1 pl-3 pr-1 text-sm text-ink-gray-8"
+                    >
+                      {{ product.item_code }}
+                      <Button
+                        v-if="editable"
+                        variant="ghost"
+                        size="sm"
+                        :aria-label="__('Remove')"
+                        @click="doc.products.splice(idx, 1)"
+                      >
+                        <LucideX class="size-3" />
+                      </Button>
+                    </span>
+                  </div>
+                  <div v-if="editable" class="flex gap-2">
+                    <FormControl
+                      v-model="newProduct"
+                      class="flex-1"
+                      :placeholder="__('Product Retailer ID')"
+                      @keydown.enter.prevent="addProduct"
+                    />
+                    <Button :label="__('Add')" @click="addProduct" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        <!-- Schedule -->
+        <Panel :step="3" :title="__('Schedule')">
+          <div v-if="doc.schedule_mode === SAME_FOR_ALL" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              v-for="choice in TIMING_CHOICES"
+              :key="choice.later"
+              type="button"
+              class="flex items-start gap-3 rounded-lg border px-4 py-3 text-left"
+              :class="
+                sendLater === choice.later
+                  ? 'border-outline-gray-5 bg-surface-gray-1'
+                  : 'border-outline-gray-2 hover:bg-surface-gray-1'
+              "
+              :disabled="!editable"
+              @click="setSendLater(choice.later)"
+            >
+              <span
+                class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border"
+                :class="sendLater === choice.later ? 'border-outline-gray-5' : 'border-outline-gray-4'"
+              >
+                <span v-if="sendLater === choice.later" class="size-2 rounded-full bg-surface-gray-7" />
+              </span>
+              <span>
+                <span class="block text-base font-medium text-ink-gray-9">{{ __(choice.label) }}</span>
+                <span class="block text-sm text-ink-gray-6">{{ __(choice.hint) }}</span>
+              </span>
+            </button>
+          </div>
+          <DateTimePicker
+            v-if="doc.schedule_mode === SAME_FOR_ALL && sendLater"
+            v-model="doc.scheduled_time"
+            :placeholder="__('Pick date and time')"
+            :disabled="!editable"
+            :min="siteNow"
+            :error="editable && isPast(doc.scheduled_time) ? __('Pick a time in the future') : undefined"
+          />
+          <p v-if="doc.schedule_mode === PER_CHANNEL" class="text-sm text-ink-gray-6">
+            {{ __('Each channel above has its own send time. Leave one empty to send it right away.') }}
+          </p>
+          <Checkbox
+            :modelValue="doc.schedule_mode === PER_CHANNEL"
+            :label="__('Set a different time for each channel')"
+            :disabled="!editable"
+            @update:modelValue="setPerChannel"
+          />
+        </Panel>
+
+        <div
+          v-if="doc.legacy_doctype || doc.legacy_name"
+          class="text-sm text-ink-gray-6"
+        >
+          {{ __('Migrated from {0} {1}', [doc.legacy_doctype, doc.legacy_name]) }}
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- a new marketing campaign, made without leaving the broadcast -->
+  <Dialog v-model:open="newCampaign.open" :title="__('New campaign')" size="2xl">
+    <template #default>
+      <div class="-mx-1 flex max-h-[65vh] flex-col gap-5 overflow-y-auto px-1">
+        <div
+          v-for="section in CAMPAIGN_SECTIONS"
+          :key="section.title"
+          class="flex flex-col gap-3"
+        >
+          <div v-if="section.title" class="border-b border-outline-gray-2 pb-1.5">
+            <div class="text-base font-semibold text-ink-gray-9">{{ __(section.title) }}</div>
+            <div v-if="section.hint" class="text-sm text-ink-gray-5">{{ __(section.hint) }}</div>
+          </div>
+          <FieldGrid :fields="section.fields" :row="newCampaign.values" />
+        </div>
+        <p v-if="newCampaign.error" class="text-sm text-ink-red-4">{{ newCampaign.error }}</p>
+      </div>
+    </template>
+    <template #actions>
+      <Button
+        class="w-full"
+        variant="solid"
+        :label="__('Create')"
+        :loading="newCampaign.saving"
+        @click="createCampaign"
+      />
+    </template>
+  </Dialog>
+
+  <!-- the email as a sample recipient will get it -->
+  <EmailPreviewDialog
+    v-model:open="preview.open"
+    :title="__('Email preview')"
+    :email="preview.email"
+    :loading="preview.loading"
+    :error="preview.error"
+    :note="
+      preview.email && !preview.total
+        ? doc.recipient_source === 'Individual'
+          ? __('Add people under Recipients to preview the email as one of them would get it.')
+          : __('Pick a recipient list under Recipients to preview the email as one of them would get it.')
+        : ''
+    "
+  >
+    <template #before>
+      <div
+        v-if="preview.email?.unfilled?.length"
+        class="rounded-lg border border-outline-amber-1 bg-surface-amber-1 px-4 py-3 text-base text-ink-gray-8"
+      >
+        {{ unfilledNote(preview.email.unfilled) }}
+      </div>
+    </template>
+    <template #header-extra>
+      <div v-if="preview.total > 1" class="flex items-center justify-end gap-2 text-sm text-ink-gray-6">
+        <span>{{ __('Recipient {0} of {1}', [preview.sample + 1, preview.total]) }}</span>
+        <Button variant="ghost" :aria-label="__('Previous recipient')" @click="loadPreview(preview.sample - 1 + preview.total)">
+          <LucideChevronLeft class="size-4" />
+        </Button>
+        <Button variant="ghost" :aria-label="__('Next recipient')" @click="loadPreview(preview.sample + 1)">
+          <LucideChevronRight class="size-4" />
+        </Button>
+      </div>
+    </template>
+  </EmailPreviewDialog>
+  </template>
+</template>
+
+<script setup>
+// A step-by-step Broadcast form for CRM, in place of the doctype's tables.
+// Every Broadcast and channel field is here: the common ones in the steps,
+// the rest under "More options" of each channel.
+// It loads and saves through Frappe's document API and launches through
+// msuite_campaigns' launch_broadcast.
+import LayoutHeader from '@/components/LayoutHeader.vue'
+import BroadcastReport from '@/components/BroadcastReport.vue'
+import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
+import { siteTimeNow } from '@/utils'
+import LucideChevronLeft from '~icons/lucide/chevron-left'
+import LucideEye from '~icons/lucide/eye'
+import Link from '@/components/Controls/Link.vue'
+import { Panel } from '@/components/FormBlocks.js'
+import LucideCheck from '~icons/lucide/check'
+import LucideChevronRight from '~icons/lucide/chevron-right'
+import LucideMail from '~icons/lucide/mail'
+import LucideMessageCircle from '~icons/lucide/message-circle'
+import LucidePlus from '~icons/lucide/plus'
+import LucideSmartphone from '~icons/lucide/smartphone'
+import LucideTrash2 from '~icons/lucide/trash-2'
+import LucideX from '~icons/lucide/x'
+import {
+  Badge,
+  Breadcrumbs,
+  Checkbox,
+  DateTimePicker,
+  Dialog,
+  Dropdown,
+  FormControl,
+  LoadingIndicator,
+  TextInput,
+  call,
+  dayjs,
+  toast,
+} from 'frappe-ui'
+import { globalStore } from '@/stores/global'
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
+
+const props = defineProps({
+  docname: { type: String, required: true },
+})
+
+const DOCTYPE = 'Broadcast'
+const LAUNCH_METHOD =
+  'msuite_campaigns.broadcast.api.v1.broadcast.launch_broadcast'
+// CRM's own record types: the ones template variables are filled from here.
+const VARIABLE_SOURCES = ['CRM Lead', 'CRM Deal', 'Contact', 'CRM Organization']
+// How a template variable is filled: from a field of each recipient's record,
+// or with the same text for everyone. FIXED_CHOICE stands for Fixed text in
+// the "Fill with" picker, beside the field names.
+const FILL_FIELD = 'Field'
+const FIXED_TEXT = 'Fixed text'
+const FIXED_CHOICE = '__fixed_text__'
+const SAME_FOR_ALL = 'Same for all channels'
+const PER_CHANNEL = 'Per channel'
+const SCHEDULE_MODES = [SAME_FOR_ALL, PER_CHANNEL]
+const RECIPIENT_SOURCES = ['Recipient List', 'Individual']
+// A scheduled broadcast is already launched (its recipients are fixed), so it
+// opens read-only, with Cancel broadcast, like any other launched one.
+const EDITABLE_STATUSES = ['Draft']
+// The Marketing campaign picker is hidden in CRM for now; a campaign already
+// on a broadcast is kept when it is saved. Set to true to bring it back.
+const SHOW_CAMPAIGN = false
+const CAMPAIGN_OBJECTIVES = ['', 'Awareness', 'Traffic', 'Engagement', 'Re-engagement', 'Leads', 'Sales', 'App Promotion', 'Custom']
+const CAMPAIGN_STATUSES = ['Draft', 'Scheduled', 'In Progress', 'Active', 'Paused', 'Completed', 'Partially Failed', 'Failed', 'Cancelled', 'Archived']
+const hasRecurrence = (r) => Boolean(r.recurrence_pattern)
+// Every field of Marketing Campaign a person fills in, grouped as on its
+// desk form. Spent, Next Run At and Cloned From are set by the system.
+const CAMPAIGN_SECTIONS = [
+  {
+    title: '',
+    fields: [
+      { fieldname: 'campaign_name', label: 'Campaign name', type: 'data', required: true, placeholder: 'e.g. Diwali 2026' },
+      { fieldname: 'status', label: 'Status', type: 'select', options: CAMPAIGN_STATUSES },
+      { fieldname: 'objective', label: 'Objective', type: 'select', options: CAMPAIGN_OBJECTIVES, description: 'Inherited by every Social Post and Ad Campaign under this campaign.' },
+      { fieldname: 'start_date', label: 'Start date', type: 'datetime', required: true },
+      { fieldname: 'goal', label: 'Goal', type: 'textarea', wide: true, placeholder: 'What this campaign is for' },
+      { fieldname: 'end_date', label: 'End date', type: 'datetime', required: true },
+    ],
+  },
+  {
+    title: 'Budget',
+    fields: [
+      { fieldname: 'budget', label: 'Budget', type: 'number' },
+      { fieldname: 'lead_goal', label: 'Lead goal', type: 'number', description: 'Target number of leads for this campaign.' },
+    ],
+  },
+  {
+    title: 'UTM tracking',
+    hint: 'Added to every link in this campaign’s social posts. Leave any of them empty to skip it.',
+    fields: [
+      { fieldname: 'utm_source', label: 'UTM source', type: 'data', placeholder: 'Platform name per post' },
+      { fieldname: 'utm_medium', label: 'UTM medium', type: 'data' },
+      { fieldname: 'utm_campaign', label: 'UTM campaign', type: 'data', placeholder: 'Campaign name, URL-safe' },
+      { fieldname: 'utm_term', label: 'UTM term', type: 'data' },
+    ],
+  },
+  {
+    title: 'First comment',
+    fields: [
+      { fieldname: 'first_comment_template', label: 'First-comment template', type: 'textarea', wide: true, description: 'Posted as the first comment on each social post (Meta only). Variables: {hashtags}, {campaign_name}, {link}.' },
+    ],
+  },
+  {
+    title: 'Recurrence',
+    fields: [
+      { fieldname: 'recurrence_pattern', label: 'Repeat every', type: 'select', options: ['', 'Daily', 'Weekly', 'Monthly'] },
+      { fieldname: 'recurrence_interval', label: 'Interval', type: 'number', showIf: hasRecurrence, description: 'e.g. 2 with Weekly is every other week.' },
+      { fieldname: 'recurrence_end_at', label: 'Repeat until', type: 'datetime', showIf: hasRecurrence },
+    ],
+  },
+]
+const CAMPAIGN_DAYS = 30
+const DATETIME_FORMAT = 'YYYY-MM-DD HH:mm:ss'
+const TIMING_CHOICES = [
+  { later: false, label: 'Send now', hint: 'Starts as soon as you launch' },
+  { later: true, label: 'Schedule for later', hint: 'Pick a date and time' },
+]
+
+const STATS = [
+  { fieldname: 'recipient_count', label: 'Recipients' },
+  { fieldname: 'sent_count', label: 'Sent' },
+  { fieldname: 'delivered_count', label: 'Delivered' },
+  { fieldname: 'failed_count', label: 'Failed' },
+  { fieldname: 'retry_count', label: 'Retries' },
+]
+
+const RECIPIENTS_METHOD =
+  'msuite_campaigns.broadcast.api.v1.broadcast.get_broadcast_recipients'
+const AVAILABLE_CHANNELS_METHOD =
+  'msuite_campaigns.broadcast.api.v1.broadcast.get_available_channels'
+
+const CHANNEL_OPTIONS = [
+  {
+    channel: 'WhatsApp',
+    hint: 'Approved WhatsApp template message',
+    icon: LucideMessageCircle,
+    fields: [
+      { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', required: true },
+      { fieldname: 'whatsapp_template', label: 'Template', type: 'link', doctype: 'WhatsApp Templates', required: true },
+      { fieldname: 'variable_type', label: 'Variables', type: 'select', options: ['', 'Common', 'Unique'] },
+      { fieldname: 'from_number', label: 'From number · optional', type: 'data' },
+    ],
+    more: [
+      { fieldname: 'attach', label: 'Attachment URL', type: 'data' },
+      { fieldname: 'offer_expires_at', label: 'Offer expires at', type: 'datetime' },
+      { fieldname: 'coupon_code', label: 'Coupon code', type: 'data' },
+      { fieldname: 'tap_target_url', label: 'Tap link URL', type: 'data' },
+      { fieldname: 'tap_target_title', label: 'Tap link title', type: 'data' },
+      { fieldname: 'is_mpm', label: 'Multi-product message', type: 'check' },
+      { fieldname: 'mpm_header', label: 'Product message header', type: 'data', showIf: (r) => r.is_mpm },
+      { fieldname: 'thumbnail_product_retailer_id', label: 'Thumbnail product ID', type: 'data', showIf: (r) => r.is_mpm },
+      { fieldname: 'is_carousel_template', label: 'Carousel template', type: 'check' },
+      { fieldname: 'carousel_catalog', label: 'Carousel catalog', type: 'link', doctype: 'Meta Product Catalog', showIf: (r) => r.is_carousel_template },
+      { fieldname: 'is_lead_automation_broadcast', label: 'Lead automation broadcast', type: 'check' },
+      { fieldname: 'lead_automation_rule', label: 'Lead automation rule', type: 'link', doctype: 'Messaging Automation', showIf: (r) => r.is_lead_automation_broadcast },
+    ],
+    stats: [...STATS, { fieldname: 'read_count', label: 'Read' }],
+  },
+  {
+    channel: 'Email',
+    hint: 'Email from one of your mail accounts',
+    icon: LucideMail,
+    fields: [
+      { fieldname: 'email_account', label: 'Send from', type: 'link', doctype: 'Email Account', query: 'msuite_campaigns.broadcast.api.v1.broadcast.sending_email_accounts', required: true },
+      { fieldname: 'email_template', label: 'Template', type: 'link', doctype: 'Email Template', filters: { enabled: 1 }, required: true },
+      { fieldname: 'subject_override', label: 'Subject · optional', type: 'data', placeholder: 'Uses the template subject' },
+      { fieldname: 'from_name', label: 'Sender name · optional', type: 'data', placeholder: 'Account default' },
+    ],
+    stats: [
+      ...STATS,
+      { fieldname: 'opened_count', label: 'Opened' },
+      { fieldname: 'clicked_count', label: 'Clicked' },
+      { fieldname: 'bounced_count', label: 'Bounced' },
+      { fieldname: 'unsubscribed_count', label: 'Unsubscribed' },
+    ],
+  },
+  {
+    channel: 'SMS',
+    hint: 'Text message',
+    icon: LucideSmartphone,
+    fields: [
+      { fieldname: 'sms_account', label: 'Send from', type: 'link', doctype: 'SMS Account', required: true },
+      { fieldname: 'sms_template', label: 'Template', type: 'link', doctype: 'SMS Template', required: true },
+    ],
+    stats: [
+      ...STATS,
+      { fieldname: 'estimated_credits', label: 'Estimated credits' },
+      { fieldname: 'actual_credits', label: 'Credits used' },
+    ],
+  },
+]
+
+const STATUS_THEMES = {
+  Draft: 'gray',
+  Scheduled: 'blue',
+  Queued: 'blue',
+  'In Progress': 'orange',
+  Paused: 'orange',
+  Completed: 'green',
+  'Partially Failed': 'orange',
+  Failed: 'red',
+  Cancelled: 'gray',
+}
+
+// Inputs for a list of field specs bound to one channel row.
+const FieldGrid = defineComponent({
+  props: { fields: Array, row: Object, disabled: Boolean },
+  setup(p) {
+    function input(field) {
+      const common = {
+        label: __(field.label),
+        disabled: p.disabled,
+        placeholder: field.placeholder ? __(field.placeholder) : undefined,
+        required: field.required,
+        description: field.description ? __(field.description) : undefined,
+      }
+      const set = (v) => (p.row[field.fieldname] = v)
+      const value = p.row[field.fieldname]
+      switch (field.type) {
+        case 'link':
+          return h(Link, {
+            ...common,
+            doctype: field.doctype,
+            query: field.query,
+            filters: field.filters,
+            modelValue: value || '',
+            placeholder: __('Select {0}', [__(field.doctype)]),
+            'onUpdate:modelValue': set,
+          })
+        case 'select':
+          return h(FormControl, {
+            ...common,
+            type: 'select',
+            options: field.options,
+            modelValue: value || '',
+            'onUpdate:modelValue': set,
+          })
+        case 'check':
+          return h('div', { class: 'flex h-full items-end pb-1.5' }, [
+            h(Checkbox, {
+              label: common.label,
+              disabled: p.disabled,
+              modelValue: Boolean(value),
+              'onUpdate:modelValue': (v) => set(v ? 1 : 0),
+            }),
+          ])
+        case 'datetime':
+          return h('div', { class: 'flex flex-col gap-1.5' }, [
+            h('label', { class: 'text-xs text-ink-gray-5' }, [
+              common.label,
+              field.required && h('span', { class: 'text-ink-red-3' }, ' *'),
+            ]),
+            h(DateTimePicker, {
+              modelValue: value || '',
+              disabled: p.disabled,
+              placeholder: __('Pick date and time'),
+              min: siteNow.value,
+              error: !p.disabled && isPast(value) ? __('Pick a time in the future') : undefined,
+              'onUpdate:modelValue': set,
+            }),
+            common.description && h('p', { class: 'text-xs text-ink-gray-5' }, common.description),
+          ])
+        case 'textarea':
+          return h(FormControl, {
+            ...common,
+            type: 'textarea',
+            rows: field.rows || 3,
+            modelValue: value || '',
+            'onUpdate:modelValue': set,
+          })
+        case 'number':
+          return h(FormControl, {
+            ...common,
+            type: 'number',
+            modelValue: value ?? '',
+            'onUpdate:modelValue': (v) => set(v === '' || v === null ? null : Number(v)),
+          })
+        default:
+          return h(FormControl, {
+            ...common,
+            modelValue: value || '',
+            'onUpdate:modelValue': set,
+          })
+      }
+    }
+    return () =>
+      h(
+        'div',
+        { class: 'grid grid-cols-1 gap-4 sm:grid-cols-2' },
+        p.fields
+          .filter((f) => !f.showIf || f.showIf(p.row))
+          .map((f) => (f.wide ? h('div', { class: 'sm:col-span-2' }, [input(f)]) : input(f))),
+      )
+  },
+})
+
+const router = useRouter()
+const { $dialog } = globalStore()
+
+const isNew = computed(() => props.docname === 'new')
+const loading = ref(true)
+const busy = ref('')
+const sendLater = ref(false)
+const listSize = ref(null)
+const fieldOptions = ref([])
+const newProduct = ref('')
+
+// The Broadcast as loaded, so saving keeps every field this form does not show.
+let savedDoc = null
+// The loaded broadcast, for the read-only report.
+const reportDoc = ref(null)
+
+const doc = reactive({
+  title: '',
+  campaign: '',
+  description: '',
+  status: 'Draft',
+  recipient_source: 'Recipient List',
+  recipient_list: '',
+  reference_doctype: '',
+  schedule_mode: SAME_FOR_ALL,
+  scheduled_time: '',
+  launched_at: '',
+  total_recipients: 0,
+  launch_error: '',
+  template_variable_map: [],
+  products: [],
+  legacy_doctype: '',
+  legacy_name: '',
+})
+
+// The channel rows by channel; `enabled` is the switch, the rest is the row.
+const rows = reactive(
+  Object.fromEntries(
+    CHANNEL_OPTIONS.map((o) => [
+      o.channel,
+      { enabled: false, channel: o.channel, status: 'Draft', delivery_engine: 'Standard' },
+    ]),
+  ),
+)
+
+// Channels the subscription and the user's roles allow. A channel already on
+// a saved broadcast stays visible so its row is not hidden.
+const availableChannels = ref(null)
+const visibleChannelOptions = computed(() =>
+  CHANNEL_OPTIONS.filter(
+    (o) =>
+      rows[o.channel].enabled ||
+      availableChannels.value?.includes(o.channel.toLowerCase()),
+  ),
+)
+
+// With a single channel on offer there is nothing to choose: it stays open.
+const onlyOneChannel = computed(() => visibleChannelOptions.value.length === 1)
+
+watch(
+  () => [onlyOneChannel.value, loading.value],
+  () => {
+    if (!onlyOneChannel.value || loading.value) return
+    const row = rows[visibleChannelOptions.value[0].channel]
+    if (!row.enabled && editable.value) row.enabled = true
+  },
+)
+
+// People added by hand for an Individual broadcast. The server takes them
+// only at launch, so they live here until then.
+const individualRows = ref([])
+const newPerson = reactive({ name: '', address: '' })
+
+const addressHint = computed(() => {
+  const channels = enabledOptions().map((o) => o.channel)
+  if (channels.length === 1 && channels[0] === 'Email') return __('Email address')
+  if (channels.length && !channels.includes('Email')) return __('Phone number')
+  return __('Email or phone number')
+})
+
+function addPerson() {
+  const address = newPerson.address.trim()
+  if (!address) return
+  if (individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())) {
+    toast.error(__('{0} is already added.', [address]))
+    return
+  }
+  individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
+  newPerson.name = ''
+  newPerson.address = ''
+}
+
+// The people shown under Recipients: once launched, the rows it was sent to;
+// before that, the contacts of the chosen list.
+const AUDIENCE_PAGE = 100
+const audienceRows = ref([])
+const audienceTotal = ref(0)
+const audienceSent = ref(false)
+const channelCount = computed(() => enabledOptions().length)
+const audienceGrid = computed(() =>
+  audienceSent.value
+    ? 'grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)]'
+    : 'grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2fr)]',
+)
+
+async function loadAudience() {
+  const launched =
+    !isNew.value && enabledOptions().some((o) => rows[o.channel].status !== 'Draft')
+  audienceSent.value = launched
+  audienceRows.value = []
+  audienceTotal.value = 0
+  try {
+    if (launched) {
+      const res = await call(RECIPIENTS_METHOD, { name: props.docname, length: AUDIENCE_PAGE })
+      audienceRows.value = (res?.rows || []).map((r) => ({
+        name: r.recipient_name,
+        address: r.address,
+        channel: r.channel,
+        status: r.status,
+        failure_reason: r.failure_reason,
+        opened_at: r.opened_at || r.read_at,
+      }))
+      audienceTotal.value = res?.total || audienceRows.value.length
+      return
+    }
+    if (doc.recipient_source !== 'Recipient List' || !doc.recipient_list) return
+    const list = doc.recipient_list
+    const contacts = await call('frappe.client.get_list', {
+      doctype: 'Recipient Contact',
+      parent: 'Recipient List',
+      filters: { parent: list, parenttype: 'Recipient List' },
+      fields: ['full_name', 'phone_e164', 'raw_phone', 'email_normalized', 'raw_email'],
+      order_by: 'idx asc',
+      limit_page_length: AUDIENCE_PAGE,
+    })
+    if (list !== doc.recipient_list) return
+    audienceRows.value = (contacts || []).map((c) => ({
+      name: c.full_name,
+      phone: c.phone_e164 || c.raw_phone,
+      email: c.email_normalized || c.raw_email,
+    }))
+    audienceTotal.value = listSize.value ?? audienceRows.value.length
+  } catch {
+    audienceRows.value = []
+  }
+}
+
+// --- channels: added and removed with the buttons on the Channels panel ---
+const addableChannels = computed(() =>
+  visibleChannelOptions.value.filter((o) => !rows[o.channel].enabled),
+)
+const addChannelOptions = computed(() =>
+  addableChannels.value.map((o) => ({
+    label: __(o.channel),
+    onClick: () => (rows[o.channel].enabled = true),
+  })),
+)
+
+// Which "More options" areas are open, per channel.
+const openAreas = reactive({})
+function isOpen(channel, area) {
+  return Boolean(openAreas[`${channel}:${area}`])
+}
+function toggleOpen(channel, area) {
+  openAreas[`${channel}:${area}`] = !isOpen(channel, area)
+}
+
+function setPerChannel(on) {
+  doc.schedule_mode = on ? PER_CHANNEL : SAME_FOR_ALL
+}
+
+// --- a new marketing campaign from the campaign picker ---
+const newCampaign = reactive({ open: false, saving: false, error: '', values: {} })
+
+function openNewCampaign(searchText, close) {
+  close?.()
+  const start = dayjs()
+  Object.assign(newCampaign, {
+    open: true,
+    saving: false,
+    error: '',
+    values: {
+      campaign_name: searchText || doc.title || '',
+      status: 'Draft',
+      objective: '',
+      goal: '',
+      start_date: start.format(DATETIME_FORMAT),
+      end_date: start.add(CAMPAIGN_DAYS, 'day').format(DATETIME_FORMAT),
+      budget: null,
+      lead_goal: null,
+      utm_source: '',
+      utm_medium: 'social',
+      utm_campaign: '',
+      utm_term: '',
+      first_comment_template: '',
+      recurrence_pattern: '',
+      recurrence_interval: 1,
+      recurrence_end_at: '',
+    },
+  })
+}
+
+async function createCampaign() {
+  const values = newCampaign.values
+  if (!values.campaign_name?.trim()) {
+    newCampaign.error = __('Give the campaign a name.')
+    return
+  }
+  newCampaign.saving = true
+  newCampaign.error = ''
+  try {
+    const created = await call('frappe.client.insert', {
+      doc: {
+        doctype: 'Marketing Campaign',
+        ...Object.fromEntries(
+          Object.entries(values).map(([key, value]) => [key, value === '' ? null : value]),
+        ),
+        campaign_name: values.campaign_name.trim(),
+      },
+    })
+    doc.campaign = created.name
+    newCampaign.open = false
+    toast.success(__('Campaign {0} created', [created.campaign_name]))
+  } catch (err) {
+    newCampaign.error = err.messages?.[0] || __('Could not create the campaign')
+  } finally {
+    newCampaign.saving = false
+  }
+}
+
+// --- checklist: what is still needed before launch ---
+const recipientSummary = computed(() => {
+  if (doc.recipient_source === 'Individual') {
+    const n = individualRows.value.length
+    return n ? (n === 1 ? __('1 person') : __('{0} people', [n])) : __('No one yet')
+  }
+  if (!doc.recipient_list) return __('No one yet')
+  if (listSize.value === null) return doc.recipient_list
+  return listSize.value === 1 ? __('1 contact') : __('{0} contacts', [listSize.value])
+})
+
+function channelReady(option) {
+  return option.fields.filter((f) => f.required).every((f) => rows[option.channel][f.fieldname])
+}
+
+const checklist = computed(() => {
+  const items = [
+    { label: __('Title'), ok: Boolean(doc.title?.trim()), value: doc.title?.trim() || __('Missing') },
+  ]
+  const individual = doc.recipient_source === 'Individual'
+  const hasRecipients = individual ? individualRows.value.length > 0 : Boolean(doc.recipient_list)
+  items.push({
+    label: __('Recipients'),
+    ok: hasRecipients,
+    value: hasRecipients ? recipientSummary.value : individual ? __('Add people') : __('Pick a list'),
+  })
+  const enabled = enabledOptions()
+  if (!enabled.length) items.push({ label: __('Channel'), ok: false, value: __('Add a channel') })
+  for (const option of enabled) {
+    const ready = channelReady(option)
+    items.push({ label: __(option.channel), ok: ready, value: ready ? __('Ready') : __('Account & template') })
+  }
+  if (doc.schedule_mode === PER_CHANNEL) {
+    items.push({ label: __('Timing'), ok: true, value: __('Per channel') })
+  } else if (sendLater.value) {
+    items.push({
+      label: __('Timing'),
+      ok: Boolean(doc.scheduled_time),
+      value: doc.scheduled_time ? formatTime(doc.scheduled_time) : __('Pick a time'),
+    })
+  } else {
+    items.push({ label: __('Timing'), ok: true, value: __('Send now') })
+  }
+  return items
+})
+
+const openItems = computed(() => checklist.value.filter((i) => !i.ok).length)
+
+// "Not saved" once anything changes after load or save.
+const dirty = ref(false)
+useLeaveGuard(() => dirty.value && editable.value)
+let tracking = false
+watch(
+  [doc, rows, individualRows, sendLater],
+  () => {
+    if (tracking) dirty.value = true
+  },
+  { deep: true },
+)
+function resetDirty() {
+  tracking = false
+  dirty.value = false
+  nextTick(() => (tracking = true))
+}
+
+async function loadAvailableChannels() {
+  try {
+    const res = await call(AVAILABLE_CHANNELS_METHOD)
+    availableChannels.value = res?.channels || []
+  } catch {
+    availableChannels.value = []
+  }
+}
+
+loadAvailableChannels()
+
+const showReport = computed(
+  () => !isNew.value && !loading.value && reportDoc.value && !editable.value,
+)
+
+const editable = computed(
+  () => isNew.value || EDITABLE_STATUSES.includes(doc.status),
+)
+
+const perChannelTimeFields = computed(() =>
+  doc.schedule_mode === PER_CHANNEL
+    ? [{ fieldname: 'scheduled_time', label: 'Send at (empty: right away)', type: 'datetime' }]
+    : [],
+)
+
+// The current time on the site's clock (see siteTimeNow), refreshed each
+// minute so the picker's earliest time keeps up.
+const siteNow = ref(siteTimeNow())
+const clock = setInterval(() => (siteNow.value = siteTimeNow()), 60 * 1000)
+onBeforeUnmount(() => clearInterval(clock))
+
+function isPast(value) {
+  if (!value) return false
+  const at = String(value).replace('T', ' ').slice(0, 19).padEnd(19, ':00')
+  return at <= siteTimeNow()
+}
+
+const isScheduled = computed(() =>
+  doc.schedule_mode === PER_CHANNEL
+    ? enabledOptions().some((o) => rows[o.channel].scheduled_time)
+    : sendLater.value,
+)
+
+const launchLabel = computed(() => __('Launch Broadcast'))
+
+const breadcrumbs = computed(() => [
+  { label: __('Broadcasts'), route: { name: 'Broadcasts' } },
+  { label: isNew.value ? __('New Broadcast') : doc.title || props.docname },
+])
+
+function statusTheme(status) {
+  return STATUS_THEMES[status] || 'gray'
+}
+
+function formatTime(value) {
+  return value ? dayjs(value).format('D MMM YYYY, h:mm a') : ''
+}
+
+function enabledOptions() {
+  return CHANNEL_OPTIONS.filter((o) => rows[o.channel].enabled)
+}
+
+function channelEditable(channel) {
+  const status = rows[channel].status
+  return editable.value && (!status || EDITABLE_STATUSES.includes(status))
+}
+
+// A launched channel row stays on the broadcast; it cannot be switched off.
+function hasLockedRow(channel) {
+  return Boolean(rows[channel].name) && !channelEditable(channel)
+}
+
+function setSendLater(later) {
+  sendLater.value = later
+  if (!later) doc.scheduled_time = ''
+}
+
+function setReferenceDoctype(doctype) {
+  doc.reference_doctype = doctype || ''
+  // Field rows belonged to the old record type; fixed text still applies.
+  doc.template_variable_map = doc.template_variable_map.filter((row) => row.fill_type === FIXED_TEXT)
+}
+
+// "Fill with" offers Fixed text, then the record type's fields when one is picked.
+const fillOptions = computed(() => [
+  { label: '', value: '' },
+  { label: __('Fixed text'), value: FIXED_CHOICE },
+  ...fieldOptions.value.filter((o) => o.value),
+])
+
+function setFill(row, value) {
+  if (value === FIXED_CHOICE) {
+    row.fill_type = FIXED_TEXT
+    row.field = ''
+  } else {
+    row.fill_type = FILL_FIELD
+    row.field = value
+    row.value = ''
+  }
+}
+
+function isFilled(row) {
+  return row.fill_type === FIXED_TEXT ? Boolean((row.value || '').trim()) : Boolean(row.field)
+}
+
+function addProduct() {
+  const code = newProduct.value.trim()
+  if (!code) return
+  if (!doc.products.some((p) => p.item_code === code)) {
+    doc.products.push({ item_code: code })
+  }
+  newProduct.value = ''
+}
+
+function emptyRow(channel) {
+  return { enabled: false, channel, status: 'Draft', delivery_engine: 'Standard' }
+}
+
+function applyDoc(loaded) {
+  savedDoc = loaded
+  reportDoc.value = loaded
+  for (const key of Object.keys(doc)) {
+    if (loaded[key] !== undefined && loaded[key] !== null) doc[key] = loaded[key]
+  }
+  doc.template_variable_map = (loaded.template_variable_map || []).map(
+    ({ variable, fill_type, field, value }) => ({
+      variable,
+      fill_type: fill_type || FILL_FIELD,
+      field: field || '',
+      value: value || '',
+    }),
+  )
+  doc.products = (loaded.products || []).map(({ item_code }) => ({ item_code }))
+  for (const option of CHANNEL_OPTIONS) {
+    const row = (loaded.channels || []).find((r) => r.channel === option.channel)
+    rows[option.channel] = row ? { ...row, enabled: true } : emptyRow(option.channel)
+  }
+  sendLater.value = Boolean(doc.scheduled_time)
+  resetDirty()
+}
+
+async function load({ silent = false } = {}) {
+  if (isNew.value) {
+    loading.value = false
+    return
+  }
+  if (!silent) loading.value = true
+  try {
+    applyDoc(await call('frappe.client.get', { doctype: DOCTYPE, name: props.docname }))
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not load the broadcast'))
+  } finally {
+    loading.value = false
+  }
+}
+
+load().then(() => isNew.value && resetDirty())
+
+watch(
+  () => [doc.recipient_source, doc.recipient_list],
+  async ([source, list]) => {
+    listSize.value = null
+    if (source !== 'Recipient List' || !list) return
+    const value = await call('frappe.client.get_value', {
+      doctype: 'Recipient List',
+      filters: { name: list },
+      fieldname: 'total_contacts',
+    })
+    listSize.value = value?.total_contacts ?? null
+    if (!audienceSent.value && list === doc.recipient_list)
+      audienceTotal.value = listSize.value ?? audienceTotal.value
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [loading.value, doc.recipient_source, doc.recipient_list, doc.status],
+  () => {
+    if (!loading.value) loadAudience()
+  },
+  { immediate: true },
+)
+
+watch(
+  () => doc.reference_doctype,
+  async (doctype) => {
+    fieldOptions.value = []
+    if (!doctype) return
+    const fields = await call('crm.api.doc.get_fields', { doctype })
+    fieldOptions.value = [
+      { label: '', value: '' },
+      { label: __('ID (name)'), value: 'name' },
+      ...fields.map((f) => ({
+        label: `${__(f.label || f.fieldname)} (${f.fieldname})`,
+        value: f.fieldname,
+      })),
+    ]
+  },
+  { immediate: true },
+)
+
+// Picking an email template fills Subject with the template's subject. A
+// subject typed by hand is kept: it is replaced only while it is empty or
+// still the subject the previous template filled in.
+let templateSubject = ''
+watch(
+  () => [loading.value, rows.Email.email_template],
+  async ([isLoading, template], old) => {
+    if (isLoading) return
+    const subject = template
+      ? (await call('frappe.client.get_value', {
+          doctype: 'Email Template',
+          filters: { name: template },
+          fieldname: 'subject',
+        }))?.subject || ''
+      : ''
+    if (template !== rows.Email.email_template) return
+    const justLoaded = !old || old[0]
+    const current = rows.Email.subject_override || ''
+    if (!justLoaded && editable.value && (!current || current === templateSubject))
+      rows.Email.subject_override = subject
+    templateSubject = subject
+  },
+  { immediate: true },
+)
+
+// Shows the variable rows' inline errors once Save or Launch has been tried.
+const checkVariables = ref(false)
+
+// A half-filled variable row: 'field' when the variable has no field or fixed
+// text chosen, 'value' when Fixed text has no text, 'variable' when the fill is
+// set but the variable is not named. An empty row is not a problem; it is left
+// out when saving.
+function variableRowProblem(row) {
+  const variable = (row.variable || '').trim()
+  const fixed = row.fill_type === FIXED_TEXT
+  if (variable && fixed && !(row.value || '').trim()) return 'value'
+  if (variable && !fixed && !row.field) return 'field'
+  if (!variable && (fixed || row.field)) return 'variable'
+  return ''
+}
+
+function variableProblem() {
+  for (const row of doc.template_variable_map) {
+    const problem = variableRowProblem(row)
+    if (problem === 'field') return __('Pick a field for {0}.', [row.variable.trim()])
+    if (problem === 'value') return __('Enter the text for {0}.', [row.variable.trim()])
+    if (problem === 'variable') return __('Name the variable in each Template variables row.')
+  }
+  return ''
+}
+
+// --- email preview ---
+const preview = reactive({ open: false, loading: false, error: '', email: null, sample: 0, total: 0 })
+
+function openPreview() {
+  preview.open = true
+  loadPreview(0)
+}
+
+// Variables written as {{ name }}: built in code, since the template parser reads
+// "{{" inside an interpolation as its own delimiter.
+const OPEN = '{' + '{'
+const CLOSE = '}' + '}'
+
+function unfilledNote(names) {
+  const list = names.map((name) => `${OPEN} ${name} ${CLOSE}`).join(', ')
+  return __(
+    'Not filled for this recipient, so it shows as written: {0}. Fill it under Template variables, or add a column with this name to the recipient list.',
+    [list],
+  )
+}
+
+async function loadPreview(sample) {
+  preview.loading = true
+  preview.error = ''
+  try {
+    const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.preview_email', {
+      doc: JSON.stringify(buildDoc()),
+      individual_rows: JSON.stringify(doc.recipient_source === 'Individual' ? individualRows.value : []),
+      sample,
+    })
+    preview.email = res
+    preview.sample = res.sample
+    preview.total = res.total
+  } catch (err) {
+    preview.error = err.messages?.[0] || __('Could not build the preview')
+  } finally {
+    preview.loading = false
+  }
+}
+
+function missingInput() {
+  if (!doc.title?.trim()) return __('Give the broadcast a title.')
+  if (doc.recipient_source === 'Recipient List' && !doc.recipient_list)
+    return __('Pick a recipient list.')
+  const enabled = enabledOptions()
+  if (!enabled.length) return __('Turn on at least one channel.')
+  for (const option of enabled) {
+    for (const field of option.fields.filter((f) => f.required)) {
+      if (!rows[option.channel][field.fieldname])
+        return __('{0}: fill in {1}.', [__(option.channel), __(field.label)])
+    }
+  }
+  const variables = variableProblem()
+  if (variables) {
+    checkVariables.value = true
+    return variables
+  }
+  if (doc.schedule_mode === SAME_FOR_ALL && sendLater.value && !doc.scheduled_time)
+    return __('Pick when to send it, or choose Send now.')
+  if (doc.schedule_mode === SAME_FOR_ALL && sendLater.value && isPast(doc.scheduled_time))
+    return __('Pick a time in the future')
+  if (doc.schedule_mode === PER_CHANNEL) {
+    const late = enabled.find((o) => channelEditable(o.channel) && isPast(rows[o.channel].scheduled_time))
+    if (late) return __('{0}: pick a time in the future.', [__(late.channel)])
+  }
+  return ''
+}
+
+function buildDoc() {
+  const sameTime = doc.schedule_mode === SAME_FOR_ALL
+  const channels = enabledOptions().map((option, idx) => {
+    const { enabled, ...row } = rows[option.channel]
+    return {
+      ...row,
+      doctype: 'Broadcast Channel',
+      idx: idx + 1,
+      // one send time for all channels lives on the broadcast itself
+      scheduled_time: sameTime ? null : row.scheduled_time || null,
+    }
+  })
+  return {
+    ...(savedDoc || {}),
+    doctype: DOCTYPE,
+    title: doc.title,
+    campaign: doc.campaign || null,
+    description: doc.description,
+    recipient_source: doc.recipient_source,
+    recipient_list: doc.recipient_source === 'Recipient List' ? doc.recipient_list : null,
+    reference_doctype: doc.reference_doctype || null,
+    schedule_mode: doc.schedule_mode,
+    scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
+    template_variable_map: doc.template_variable_map
+      .filter((r) => r.variable?.trim() && isFilled(r))
+      .map((r) => ({ ...r, doctype: 'Broadcast Template Variable' })),
+    products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
+    channels,
+    ...(isNew.value && { status: 'Draft' }),
+  }
+}
+
+// Saves the form; returns the saved name, or '' when it could not be saved.
+// Save Draft needs only a title (and no half-filled variable row, which would
+// otherwise be lost); everything else is checked when launching.
+function draftProblem() {
+  if (!doc.title?.trim()) return __('Give the broadcast a title.')
+  const variables = variableProblem()
+  if (variables) checkVariables.value = true
+  return variables
+}
+
+async function persist(check = missingInput) {
+  const problem = check()
+  if (problem) {
+    toast.error(problem)
+    return ''
+  }
+  const method = isNew.value ? 'frappe.client.insert' : 'frappe.client.save'
+  const saved = await call(method, { doc: buildDoc() })
+  applyDoc(saved)
+  return saved.name
+}
+
+function openSaved(name) {
+  if (isNew.value) router.replace({ name: 'Broadcast', params: { docname: name } })
+}
+
+async function save() {
+  busy.value = 'save'
+  try {
+    const name = await persist(draftProblem)
+    if (!name) return
+    toast.success(__('Draft saved'))
+    openSaved(name)
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not save the broadcast'))
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function launch() {
+  busy.value = 'launch'
+  try {
+    const name = await persist()
+    if (!name) return
+    try {
+      await call(LAUNCH_METHOD, {
+        name,
+        individual_rows:
+          doc.recipient_source === 'Individual'
+            ? JSON.stringify(individualRows.value)
+            : '[]',
+      })
+    } catch (err) {
+      toast.error(err.messages?.[0] || __('Saved, but could not launch the broadcast'))
+      openSaved(name)
+      return
+    }
+    const launched = await call('frappe.client.get', { doctype: DOCTYPE, name })
+    applyDoc(launched)
+    if (launched.launch_error) {
+      toast.error(launched.launch_error)
+    } else if ((launched.channels || []).some((r) => r.status === 'Draft')) {
+      toast.warning(
+        __('No reachable recipients were found for one or more channels, so they stay in Draft.'),
+      )
+    } else {
+      toast.success(__('Broadcast launched to {0} recipients', [launched.total_recipients || 0]))
+    }
+    openSaved(name)
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not save the broadcast'))
+  } finally {
+    busy.value = ''
+  }
+}
+
+function confirmLaunch() {
+  const problem =
+    missingInput() ||
+    (doc.recipient_source === 'Individual' && !individualRows.value.length
+      ? __('Add at least one person to send to.')
+      : '')
+  if (problem) {
+    toast.error(problem)
+    return
+  }
+  const audience =
+    doc.recipient_source === 'Recipient List'
+      ? listSize.value
+        ? listSize.value === 1
+          ? __('It goes to the 1 contact in {0}.', [doc.recipient_list])
+          : __('It goes to the {0} contacts in {1}.', [listSize.value, doc.recipient_list])
+        : __('It goes to everyone in {0}.', [doc.recipient_list])
+      : individualRows.value.length === 1
+        ? __('It goes to the 1 person you added.')
+        : __('It goes to the {0} people you added.', [individualRows.value.length])
+  $dialog({
+    title: __('Launch this broadcast?'),
+    message: isScheduled.value
+      ? `${audience} ${__('It goes out at the scheduled time.')}`
+      : `${audience} ${__('It goes out right away.')}`,
+    size: 'sm',
+    actions: [
+      { label: __('Cancel'), onClick: ({ close }) => close() },
+      {
+        label: __('Launch'),
+        variant: 'solid',
+        onClick: ({ close }) => {
+          close()
+          launch()
+        },
+      },
+    ],
+  })
+}
+</script>

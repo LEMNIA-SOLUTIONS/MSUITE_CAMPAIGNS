@@ -117,7 +117,11 @@ def _from_social_post(doc) -> dict:
 	try:
 		accounts = [r.social_account for r in (doc.posts or [])]
 	except Exception:
-		pass
+		frappe.logger("msuite_campaigns").debug(
+			"Failed to read social_account links for Social Post %s",
+			getattr(doc, "name", None),
+			exc_info=True,
+		)
 	return {
 		"event_type": "Social Post",
 		"source_name": doc.name,

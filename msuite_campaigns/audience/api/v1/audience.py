@@ -933,7 +933,7 @@ def get_broadcast_detail(
 		try:
 			data["template_variables"] = json.loads(tv)
 		except (json.JSONDecodeError, TypeError):
-			pass
+			frappe.logger("msuite_campaigns").debug("Invalid template_variables JSON on broadcast %s", name, exc_info=True)
 
 	campaign_name = data.get("campaign")
 	data["campaign_name"] = ""
@@ -988,7 +988,7 @@ def get_broadcast_detail(
 			if not aws_metrics:
 				aws_metrics = aws_rollup.fetch(data["name"])
 		except Exception:
-			pass
+			frappe.logger("msuite_campaigns").warning("Failed to fetch AWS rollup metrics for broadcast %s", name, exc_info=True)
 
 	if aws_metrics:
 		sent = max(int(aws_metrics.get("sent_count") or 0), st_sent, data.get("sent_count") or 0)
@@ -1172,7 +1172,7 @@ def _get_template_details(channel_key: str, template_name: str, blast_doc=None) 
 			elif blast_doc:
 				details["content"] = blast_doc.get("message") or ""
 	except Exception:
-		pass
+		frappe.logger("msuite_campaigns").debug("Failed to load template details for %s (%s)", template_name, channel_key, exc_info=True)
 	return details
 
 
@@ -1256,7 +1256,7 @@ def _get_marketing_campaign_detail(
 				try:
 					tv = json.loads(tv)
 				except Exception:
-					pass
+					frappe.logger("msuite_campaigns").debug("Invalid template_variables JSON on blast %s", blast_name, exc_info=True)
 			if isinstance(tv, dict):
 				template_vars.update(tv)
 
@@ -1299,7 +1299,7 @@ def _get_marketing_campaign_detail(
 				if not aws_metrics:
 					aws_metrics = aws_rollup.fetch(blast_name)
 			except Exception:
-				pass
+				frappe.logger("msuite_campaigns").warning("Failed to fetch AWS rollup metrics for blast %s (campaign %s)", blast_name, mc.name, exc_info=True)
 
 		if aws_metrics:
 			ch_sent = max(int(aws_metrics.get("sent_count") or 0), st_sent, blast_doc.get("sent_count") or 0)

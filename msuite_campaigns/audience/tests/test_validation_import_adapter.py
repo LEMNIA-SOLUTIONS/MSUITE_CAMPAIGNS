@@ -61,7 +61,11 @@ class TestValidationImportAdapterDatePreservation(unittest.TestCase):
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(rows[0]["full_name"], "Alice")
 		self.assertEqual(rows[0]["raw_phone"], "+919876543210")
-		self.assertEqual(rows[0]["recipient_data"], {"Due Date": "13-Nov-26"})
+		# Every column is kept (a template can use any header), the date in its display format.
+		self.assertEqual(
+			rows[0]["recipient_data"],
+			{"Mobile": "+919876543210", "Full Name": "Alice", "Due Date": "13-Nov-26"},
+		)
 
 	def test_rows_from_file_csv_midnight_normalized_in_recipient_data(self):
 		"""Verify rows_from_file normalizes CSV midnight datetime to date-only string in recipient_data."""
@@ -73,4 +77,8 @@ class TestValidationImportAdapterDatePreservation(unittest.TestCase):
 			rows = validation_import_adapter.rows_from_file("/files/audience.csv")
 
 		self.assertEqual(len(rows), 1)
-		self.assertEqual(rows[0]["recipient_data"], {"Due Date": "2026-11-13"})
+		# Every column is kept (a template can use any header), midnight dropped from the date.
+		self.assertEqual(
+			rows[0]["recipient_data"],
+			{"Mobile": "+919876543210", "Full Name": "Alice", "Due Date": "2026-11-13"},
+		)

@@ -120,7 +120,11 @@ def check_audience_size_gate(doc, method: str = "") -> None:
 							alert=True,
 						)
 				except Exception:
-					pass
+					frappe.logger("plan_enforcer").debug(
+						"Failed to display audience size usage warning for %s",
+						getattr(doc, "name", None) or "new",
+						exc_info=True,
+					)
 			return
 
 		# Over cap: check if existing rows were already over the cap and no new rows were added.
@@ -205,7 +209,11 @@ def check_recipient_list_size_gate(doc, method: str = "") -> None:
 							alert=True,
 						)
 				except Exception:
-					pass
+					frappe.logger("plan_enforcer").debug(
+						"Failed to display recipient list size usage warning for %s",
+						getattr(doc, "name", None) or "new",
+						exc_info=True,
+					)
 			return
 
 		# Over cap: check if existing rows were already over the cap and no new rows were added.

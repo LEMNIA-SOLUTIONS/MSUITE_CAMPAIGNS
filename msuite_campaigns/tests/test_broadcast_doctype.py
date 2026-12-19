@@ -52,8 +52,13 @@ class TestBroadcastDocType(IntegrationTestCase):
 		return doc
 
 	def test_empty_channels_rejected(self):
-		"""Broadcast with no channels must be rejected."""
+		"""A draft with no channels saves, but cannot launch; a launched one is rejected."""
 		doc = self._make_broadcast(channels=[])
+		doc.validate()
+		with self.assertRaises(frappe.ValidationError):
+			doc.check_ready_to_launch()
+
+		doc = self._make_broadcast(channels=[], status="Queued")
 		with self.assertRaises(frappe.ValidationError):
 			doc.validate()
 
@@ -91,7 +96,13 @@ class TestBroadcastDocType(IntegrationTestCase):
 			with self.subTest(channel=channel, missing=missing_field):
 				channel_row = {"channel": channel}
 				channel_row.update(fields)
-				doc = self._make_broadcast(channels=[channel_row])
+				# A draft row may be half set up, but cannot launch.
+				doc = self._make_broadcast(channels=[dict(channel_row)])
+				doc.validate()
+				with self.assertRaises(frappe.ValidationError):
+					doc.check_ready_to_launch()
+				# A launched row must be complete.
+				doc = self._make_broadcast(channels=[{**channel_row, "status": "Queued"}], status="Queued")
 				with self.assertRaises(frappe.ValidationError):
 					doc.validate()
 
@@ -172,8 +183,14 @@ class TestBroadcastDocType(IntegrationTestCase):
 
 	def test_recipient_list_source_rules(self):
 		"""recipient_list is required when source is Recipient List, empty when Individual."""
-		# Missing recipient_list when source is Recipient List
+		# Missing recipient_list when source is Recipient List: a draft saves, cannot launch
 		doc = self._make_broadcast(recipient_source="Recipient List", recipient_list="")
+		doc.validate()
+		with self.assertRaises(frappe.ValidationError):
+			doc.check_ready_to_launch()
+
+		# ...and a launched broadcast is rejected
+		doc = self._make_broadcast(recipient_source="Recipient List", recipient_list="", status="Queued")
 		with self.assertRaises(frappe.ValidationError):
 			doc.validate()
 
@@ -185,6 +202,13 @@ class TestBroadcastDocType(IntegrationTestCase):
 		# Valid recipient_list when source is Recipient List
 		doc = self._make_broadcast(recipient_source="Recipient List", recipient_list="Valid List")
 		doc.validate()
+
+	def test_draft_saves_with_title_only(self):
+		"""A draft needs only a title; everything else is checked at launch."""
+		doc = self._make_broadcast(recipient_source="Recipient List", recipient_list="", channels=[{"channel": "Email"}])
+		doc.validate()
+		with self.assertRaises(frappe.ValidationError):
+			doc.check_ready_to_launch()
 
 	def test_products_rules(self):
 		"""products child rows only allowed when a WhatsApp channel is present."""
