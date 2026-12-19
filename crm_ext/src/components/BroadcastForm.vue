@@ -304,9 +304,8 @@
               </div>
 
               <!-- less used settings, opened on demand -->
-              <div class="flex flex-wrap gap-2">
+              <div v-if="option.more" class="flex flex-wrap gap-2">
                 <Button
-                  v-if="option.more"
                   :label="__('More options')"
                   @click="toggleOpen(option.channel, 'more')"
                 >
@@ -314,14 +313,6 @@
                     <LucideChevronRight
                       class="size-4 transition-transform"
                       :class="isOpen(option.channel, 'more') && 'rotate-90'"
-                    />
-                  </template>
-                </Button>
-                <Button :label="__('Delivery settings')" @click="toggleOpen(option.channel, 'delivery')">
-                  <template #prefix>
-                    <LucideChevronRight
-                      class="size-4 transition-transform"
-                      :class="isOpen(option.channel, 'delivery') && 'rotate-90'"
                     />
                   </template>
                 </Button>
@@ -367,17 +358,6 @@
                     <Button :label="__('Add')" @click="addProduct" />
                   </div>
                 </div>
-              </div>
-
-              <div
-                v-if="isOpen(option.channel, 'delivery')"
-                class="rounded-lg bg-surface-gray-1 px-4 py-3"
-              >
-                <FieldGrid
-                  :fields="DELIVERY_FIELDS"
-                  :row="rows[option.channel]"
-                  :disabled="!channelEditable(option.channel)"
-                />
               </div>
             </div>
           </div>
@@ -511,7 +491,7 @@
 <script setup>
 // A step-by-step Broadcast form for CRM, in place of the doctype's tables.
 // Every Broadcast and channel field is here: the common ones in the steps,
-// the rest under "More options" and "Delivery settings" of each channel.
+// the rest under "More options" of each channel.
 // It loads and saves through Frappe's document API and launches through
 // msuite_campaigns' launch_broadcast.
 import LayoutHeader from '@/components/LayoutHeader.vue'
@@ -636,16 +616,6 @@ const STATS = [
   { fieldname: 'delivered_count', label: 'Delivered' },
   { fieldname: 'failed_count', label: 'Failed' },
   { fieldname: 'retry_count', label: 'Retries' },
-]
-
-const DELIVERY_FIELDS = [
-  {
-    fieldname: 'delivery_engine',
-    label: 'Delivery engine',
-    type: 'select',
-    options: ['Standard', 'AWS'],
-  },
-  { fieldname: 'use_batched_enqueue', label: 'Send in batches', type: 'check' },
 ]
 
 const RECIPIENTS_METHOD =
@@ -976,7 +946,7 @@ const addChannelOptions = computed(() =>
   })),
 )
 
-// Which "More options" / "Delivery settings" areas are open, per channel.
+// Which "More options" areas are open, per channel.
 const openAreas = reactive({})
 function isOpen(channel, area) {
   return Boolean(openAreas[`${channel}:${area}`])
@@ -1310,6 +1280,31 @@ watch(
         value: f.fieldname,
       })),
     ]
+  },
+  { immediate: true },
+)
+
+// Picking an email template fills Subject with the template's subject. A
+// subject typed by hand is kept: it is replaced only while it is empty or
+// still the subject the previous template filled in.
+let templateSubject = ''
+watch(
+  () => [loading.value, rows.Email.email_template],
+  async ([isLoading, template], old) => {
+    if (isLoading) return
+    const subject = template
+      ? (await call('frappe.client.get_value', {
+          doctype: 'Email Template',
+          filters: { name: template },
+          fieldname: 'subject',
+        }))?.subject || ''
+      : ''
+    if (template !== rows.Email.email_template) return
+    const justLoaded = !old || old[0]
+    const current = rows.Email.subject_override || ''
+    if (!justLoaded && editable.value && (!current || current === templateSubject))
+      rows.Email.subject_override = subject
+    templateSubject = subject
   },
   { immediate: true },
 )
