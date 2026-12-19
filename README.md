@@ -4,6 +4,11 @@ MSuite Campaigns for the MSuite platform.
 
 The Campaign module provides multi-channel marketing campaign orchestration and aggregated analytics across Ads, Social Posts, and WhatsApp channels.
 
+#### Desk Workspace (Backend-only installs)
+- Ships the `MSuite Campaigns` Desk Workspace (`campaign/workspace/msuite_campaigns/msuite_campaigns.json`) so backend-only installs without `msuite_frontend` can navigate directly in Frappe Desk.
+- Links `Marketing Campaign`, `Campaign Calendar Event`, `Marketing Campaign Insight`, `Broadcast`, `Broadcast Recipient`, `Recipient List`, and `Performance Labels`.
+- Visible to `System Manager`, `MSuite Admin`, `Campaign Manager`, and `Campaign User` (matching `msuite_core.services.permissions.roles`). No custom reports are shipped.
+
 #### Features & Architecture
 - **Marketing Campaign Insight Compaction Model**: Prevents unbounded table growth with multi-tier storage:
   - `LIFETIME`: Single row per campaign using deterministic `insight_key` upserts.
@@ -23,7 +28,9 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
 - **AWS Pipeline Engine Routing (`msuite_campaigns.aws_pipeline.dispatch`)**:
   - Bulk Email routing honours the provider-pushed `email_bulk_engine` in `plan_data`:
     - `Relay`: Bulk Email Messages route via Standard delivery (connected mailbox relay), overriding document-level `delivery_engine`.
-    - `SES`: Bulk Email Messages route via AWS SES pipeline if the sender `Email Account` uses `SMTP/IMAP`. If the sender `Email Account` uses OAuth (`Gmail OAuth` or `Outlook OAuth`), the engine automatically falls back to Relay with a warning logged (preventing domain verification failures in SES).
+    - `SES`: Bulk Email Messages route via the AWS pipeline. An `SMTP/IMAP` sender (either basic-auth `smtp_password` or Frappe Connected App `client_oauth`) goes to AWS. A `Gmail OAuth` or `Outlook OAuth` (`msuite_oauth`) sender goes to AWS (sent through the mailbox) only when the provider's `email_ses_domain_verified` box is explicitly unchecked; when it is checked, or the key is absent (older provider), the sender stays on Relay and a warning is logged.
+    - **Unsupported mailbox fallback**: When the registered `msuite_mailbox_auth_classifiers` hook classifies an `Email Account` as `unsupported` (for example, empty SMTP password, missing `connected_app`/`connected_user`, `needs_reauth = 1`, or missing/unknown provider), `email_routes_to_standard` returns `True` (so `should_use_aws` returns `False`), logs the reason to `frappe.logger("aws_pipeline")`, and adds an `Info` Comment on the `Broadcast` when one is in scope (no-op on the legacy `Bulk Email Message` path).
+  - The same guard, `email_routes_to_standard`, is applied by `broadcast.aws.should_use_aws` to `Email` channel rows, so the Broadcast path honours the pushed `Relay` engine, the `msuite_oauth` rule, and the `unsupported` fallback too. SMS and WhatsApp rows, and sites with no pushed engine, are unchanged (aside from `unsupported` Email Accounts routing Standard). A Broadcast channel row's own `delivery_engine` still decides first: a pushed `SES` engine does not promote a `Standard` row.
     - Unset / Legacy: Preserves document-level `delivery_engine` (`AWS` or `Standard`).
   - Recipient count threshold: `get_min_recipient_threshold()` delegates to `plan_enforcer.get_aws_min_recipient_threshold()`. When `count <= threshold` (where threshold > 0), the blast routes via Standard delivery and updates `delivery_engine` on the document to `Standard`. Blasts with `count > threshold` route via AWS when ready.
   - SMS and WhatsApp bulk message routing remains unaffected by email bulk engine settings.
@@ -49,6 +56,9 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - Campaign rollups in `analytics.py` (`sync_marketing_campaign_insights`, `_sync_campaign_day`, `_sync_campaign_lifetime`): aggregate `Channel Message` rows where `reference_doctype IN ('Broadcast', 'Bulk WhatsApp Message')` and sum recipient counts without double-counting migrated blasts.
 
 #### Campaign Validation & Activity (UAT fixes)
+- **End date means the whole day** (ADM3-010, ADM3-011): `marketing_campaign.py` saves an end date picked as a day (midnight) as 23:59:59 of that day (`msuite_core.utils.dates.normalize_end_of_day`). The patch `normalize_campaign_end_dates` fixes stored campaigns once (idempotent, logs the count). Child ads may end at or before the campaign end; a legacy midnight campaign end counts as the end of that day.
+- **Campaigns complete on their own** (ADM3-016): `complete_due_marketing_campaigns` (`campaign/services/lifecycle.py`) runs in the 5-minute scheduler and completes every Active or Paused campaign whose end date has passed through the normal `complete_campaign` path. A failure on one campaign is logged and does not stop the others; a second run finds nothing to do.
+- **Retired objectives** (ADM3-023): a new Marketing Campaign cannot use `Traffic` or `Sales` (`NEW_CAMPAIGN_HIDDEN_OBJECTIVES`, same as the ad composer). Campaigns that already hold one keep it and can be edited; `duplicate_campaign` keeps the objective of its source (`flags.keep_legacy_objective`). This app does not import `msuite_ads`, so the list is repeated here.
 - **Unique names**: a campaign name must be unique (case-insensitive). `make_unique_campaign_name` adds a numeric suffix on automatic paths (duplicate, recurring clone, dispatch hub, agent tools); a manual duplicate name is rejected with `CampaignNameExistsError` (HTTP 409; clients match the status because the site's response sanitizer removes `exc_type`).
 - **Limits**: budget is `0` to `MAX_CAMPAIGN_BUDGET` (500,000), validated in `marketing_campaign.py` and mirrored in `frontend/src/shared/constants/limits.js`. Name and UTM lengths are capped; UTM values are slugged with `slugify_utm` (lowercase, underscores).
 - **`get_campaign_activity(campaign)`** (`campaign/api/v1/composer.py`): latest `CAMPAIGN_ACTIVITY_LIMIT` (8) activity rows, including legacy `Campaign` references; returns `[]` for a campaign with no history.
@@ -61,6 +71,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
   - `import_csv_to_campaign` (`campaign/api/bulk_import.py`) requires `Social Post` create permission before creating the Social Post.
   - `dispatch.hub._authorize` (`dispatch/hub.py`) requires `Marketing Campaign` create permission when `marketing_campaign` is omitted.
   - `list_audiences` (`audience/api/v1/audience.py`) checks read permission (`Audience`, or `Recipient List` when `Audience` DocType is absent) before returning `[]`, and clamps `limit` (default `100`, max `api_list_max_page_length`, default `200`).
+  - `list_marketing_campaigns` and `count_marketing_campaigns` (`campaign/api/v1/composer.py`) query via `frappe.get_list` so User Permissions are enforced, clamp `limit` via `clamp_page_length` (default `100`, max `api_list_max_page_length`), and refuse caller-chosen `fields` or `filters` that reference fields the caller cannot read (`frappe.PermissionError`). `save_campaign` and `bulk_update_campaign_status` check per-record permissions and save without `ignore_permissions=True`.
 - **POST-only mutating endpoints**: All 65 mutating/action whitelisted endpoints require `POST` (`methods=["POST"]`), guarded by `msuite_campaigns/tests/test_post_only_msuite_campaigns.py`.
 
 ### Recipient Lists and Broadcasts
@@ -215,9 +226,9 @@ broadcast_channel_adapters = ["<app_module>.broadcast_channel.ADAPTER"]
 The adapter dictionary must contain the following keys:
 - `channel`: Channel name string (`WhatsApp`, `Email`, or `SMS`).
 - `send_one`: Function `(broadcast_doc, channel_row, recipient: dict) -> dict`. Sends one message. Returns `{"status": "Sent" | "Failed", "provider_message_id": str | None, "error_code": str | None, "failure_reason": str | None, "is_retryable": bool}`. Must not mutate database status directly.
-- `manifest_header`: Function `(broadcast_doc, channel_row) -> dict`. Returns AWS manifest header dictionary with `bulk_doctype: "Broadcast"` and `bulk_doc_name: broadcast_doc.name`.
+- `manifest_header`: Function `(broadcast_doc, channel_row) -> dict`. Returns AWS manifest header dictionary with `bulk_doctype: "Broadcast"` and `bulk_doc_name: broadcast_doc.name`. The Email adapter also adds `mailbox`, `mailbox_provider`, and `mailbox_auth`, which `trigger_campaign` forwards to the provider for the mailbox daily-cap check and token routing.
 - `manifest_row`: Function `(broadcast_doc, channel_row, recipient: dict) -> dict`. Formats one recipient dictionary for AWS workers.
-- `sync_secret`: Optional function `(broadcast_doc, channel_row) -> None`. Synchronizes credentials to AWS Secrets Manager.
+- `sync_secret`: Optional function `(broadcast_doc, channel_row) -> None`. Synchronizes credentials to AWS Secrets Manager. For Email, `smtp_password` accounts push `{host, port, security, username, password}`, `client_oauth` accounts push `{host, port, security, username, "auth": "oauth"}` (no password), and `msuite_oauth` accounts push nothing (provider holds their tokens).
 - `record_outbound`: Optional function `(broadcast_doc, channel_row) -> None`. Creates outbound `Channel Message` rows using keyset pagination.
 - `validate_channel`: Optional function `(broadcast_doc, channel_row) -> None`. Validates account connections and template status. Raises `frappe.ValidationError` if invalid.
 
@@ -404,3 +415,7 @@ Pre-commit is configured to use the following tools for checking and formatting 
 ### License
 
 mit
+
+### Exception Handling
+- Exception handlers never swallow errors silently; every unexpected failure is logged at debug or warning level.
+- Any bare `except ...: pass` for an expected exception requires an inline reason comment (`# ...`), enforced by `msuite_campaigns/tests/test_no_silent_except.py`.

@@ -50,8 +50,6 @@ CHANNEL_SPECIFIC_FIELDS: dict[str, tuple[str, ...]] = {
 		"coupon_code",
 		"tap_target_url",
 		"tap_target_title",
-		"is_lead_automation_broadcast",
-		"lead_automation_rule",
 	),
 	CHANNEL_EMAIL: (
 		"email_account",

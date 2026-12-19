@@ -36,6 +36,13 @@ class TestEmailEngineRouting(IntegrationTestCase):
 		self.patch_is_ready = patch.object(dispatch, "is_ready", return_value=True)
 		self.mock_is_ready = self.patch_is_ready.start()
 		self.addCleanup(self.patch_is_ready.stop)
+		self.patch_classifier = patch.object(
+			dispatch,
+			"_classify_email_account",
+			return_value=frappe._dict(mode="smtp_password", reason=""),
+		)
+		self.patch_classifier.start()
+		self.addCleanup(self.patch_classifier.stop)
 
 	def test_pushed_relay_overrides_doc_aws_engine(self):
 		"""Pushed Relay engine must force Bulk Email Message to Standard (return False)."""
@@ -67,7 +74,11 @@ class TestEmailEngineRouting(IntegrationTestCase):
 				patch.object(
 					plan_enforcer,
 					"get_plan_data",
-					return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+					return_value={
+						"email_bulk_engine": "SES",
+						"email_ses_domain_verified": True,
+						"aws_min_recipient_threshold": 0,
+					},
 				),
 				patch.object(
 					dispatch,
@@ -97,7 +108,11 @@ class TestEmailEngineRouting(IntegrationTestCase):
 			patch.object(
 				plan_enforcer,
 				"get_plan_data",
-				return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+				return_value={
+					"email_bulk_engine": "SES",
+					"email_ses_domain_verified": True,
+					"aws_min_recipient_threshold": 0,
+				},
 			),
 			patch.object(
 				dispatch,
@@ -122,7 +137,11 @@ class TestEmailEngineRouting(IntegrationTestCase):
 			patch.object(
 				plan_enforcer,
 				"get_plan_data",
-				return_value={"email_bulk_engine": "SES", "aws_min_recipient_threshold": 0},
+				return_value={
+					"email_bulk_engine": "SES",
+					"email_ses_domain_verified": True,
+					"aws_min_recipient_threshold": 0,
+				},
 			),
 			patch.object(
 				dispatch,

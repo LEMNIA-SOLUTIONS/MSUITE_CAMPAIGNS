@@ -31,6 +31,10 @@ _FLIP_CHUNK = 1000
 # Legacy minimum recipient threshold constant (default 50).
 AWS_MIN_RECIPIENT_THRESHOLD = 50
 
+AWS_PIPELINE_LOGGER = "aws_pipeline"
+MAILBOX_AUTH_UNSUPPORTED = "unsupported"
+MAILBOX_AUTH_HOOK = "msuite_mailbox_auth_classifiers"
+
 
 def export_and_enqueue(bulk_doc, rows: list | None = None) -> dict:
 	"""Hand a whole blast to the execution plane.
@@ -64,14 +68,20 @@ def export_and_enqueue(bulk_doc, rows: list | None = None) -> dict:
 
 	_ensure_channel_secret_synced(channel, bulk_doc)
 
-	result = client.trigger_campaign(
-		key=slot["key"],
-		channel=channel,
-		bulk_doctype=bulk_doc.doctype,
-		bulk_doc_name=bulk_doc.name,
-		campaign_id=header.get("campaign_id") or bulk_doc.name,
-		recipient_count=count,
-	)
+	trigger_kwargs: dict = {
+		"key": slot["key"],
+		"channel": channel,
+		"bulk_doctype": bulk_doc.doctype,
+		"bulk_doc_name": bulk_doc.name,
+		"campaign_id": header.get("campaign_id") or bulk_doc.name,
+		"recipient_count": count,
+	}
+	if (channel or "").lower() == "email":
+		trigger_kwargs["mailbox"] = header.get("mailbox") or ""
+		trigger_kwargs["mailbox_provider"] = header.get("mailbox_provider") or ""
+		trigger_kwargs["mailbox_auth"] = header.get("mailbox_auth") or ""
+
+	result = client.trigger_campaign(**trigger_kwargs)
 
 	flipped = 0
 	if rows:
@@ -265,6 +275,154 @@ def resolve_recipient_count(doc, rows: list | None = None) -> int:
 	return 0
 
 
+def _get_pushed_email_engine() -> str | None:
+	"""Return the provider-pushed email engine, or None when none was pushed.
+
+	:return: ``"Relay"``, ``"SES"`` or None.
+	:raises: None.
+	:side effects: None.
+	"""
+	from msuite_core.services.plans import plan_enforcer
+
+	return plan_enforcer.get_email_bulk_engine()
+
+
+def _classify_email_account(email_account: object):
+	"""Invoke the registered mailbox auth classifier hook, if available.
+
+	Args:
+		email_account: Email Account name, Document, or dict.
+
+	Returns:
+		Any: ``MailboxAuth(mode, reason)`` from the classifier, or None if unavailable.
+
+	Raises:
+		None.
+
+	Side effects:
+		Logs a warning if a registered hook fails to load.
+	"""
+	for dotted_path in frappe.get_hooks(MAILBOX_AUTH_HOOK) or []:
+		try:
+			classifier = frappe.get_attr(dotted_path)
+		except Exception as exc:
+			frappe.logger(AWS_PIPELINE_LOGGER).warning(
+				f"aws_pipeline: failed to load mailbox auth classifier {dotted_path}: {exc}"
+			)
+			continue
+		if callable(classifier):
+			return classifier(email_account)
+
+	try:
+		from msuite_campaigns.broadcast.adapters import get_channel_adapter
+
+		adapter = get_channel_adapter("Email") or {}
+		classifier = adapter.get("classify_mailbox_auth")
+		if callable(classifier):
+			return classifier(email_account)
+	except Exception as exc:
+		frappe.logger(AWS_PIPELINE_LOGGER).warning(
+			f"aws_pipeline: failed to load Email adapter mailbox classifier: {exc}"
+		)
+	return None
+
+
+def _comment_unsupported_fallback(broadcast_doc: object, reason: str) -> None:
+	"""Add an Info comment on a Broadcast when an unsupported mailbox falls back to Standard.
+
+	Args:
+		broadcast_doc: Broadcast Document or dict in scope, or None for legacy blasts.
+		reason: Classifier reason string naming the account without credentials.
+
+	Returns:
+		None.
+
+	Raises:
+		None.
+
+	Side effects:
+		Inserts a Broadcast ``Info`` Comment when ``broadcast_doc`` is in scope and
+		an identical comment is not already present.
+	"""
+	if broadcast_doc is None:
+		return
+
+	comment_text = _("Routing Email channel to Standard engine: {0}").format(reason)
+	target_doc = broadcast_doc
+	if not (hasattr(target_doc, "add_comment") and callable(target_doc.add_comment)):
+		doc_name = (
+			target_doc.get("name") if isinstance(target_doc, dict) else getattr(target_doc, "name", None)
+		)
+		if not (isinstance(doc_name, str) and doc_name and frappe.db.exists("Broadcast", doc_name)):
+			return
+		target_doc = frappe.get_doc("Broadcast", doc_name)
+
+	doc_name = getattr(target_doc, "name", None)
+	try:
+		if (
+			isinstance(doc_name, str)
+			and doc_name
+			and frappe.db.exists(
+				"Comment",
+				{
+					"reference_doctype": "Broadcast",
+					"reference_name": doc_name,
+					"comment_type": "Info",
+					"content": comment_text,
+				},
+			)
+		):
+			return
+		target_doc.add_comment("Info", comment_text)
+	except Exception as exc:
+		frappe.logger(AWS_PIPELINE_LOGGER).warning(
+			f"aws_pipeline: failed to add fallback comment on Broadcast {doc_name}: {exc}"
+		)
+
+
+def email_routes_to_standard(email_account: object, broadcast_doc: object = None) -> bool:
+	"""Say whether the provider's pushed email settings or mailbox auth keep this blast off AWS.
+
+	The one Email routing guard for both the legacy and the Broadcast path:
+	  * pushed engine Relay -> True (never AWS);
+	  * pushed engine SES -> True only for a Gmail/Outlook OAuth mailbox that must stay on
+	    Relay (``plan_enforcer.email_oauth_requires_relay``);
+	  * classifier mode ``unsupported`` -> True, logging the reason and adding an ``Info``
+	    Comment on ``broadcast_doc`` when in scope;
+	  * no pushed engine (older provider) -> False for supported accounts.
+
+	:param email_account: Email Account name, doc, or dict of the sending mailbox.
+	:param broadcast_doc: Optional Broadcast doc in scope for recording fallback comments.
+	:return: True when the blast must take the Standard (Relay) engine.
+	:raises: None.
+	:side effects: Logs a warning on OAuth/unsupported fallbacks; adds Broadcast Comment when in scope.
+	"""
+	from msuite_core.services.plans import plan_enforcer
+
+	pushed_engine = plan_enforcer.get_email_bulk_engine()
+	if pushed_engine == EmailBulkEngine.RELAY:
+		return True
+	if pushed_engine == EmailBulkEngine.SES:
+		provider = _get_email_account_provider(email_account)
+		if provider in EMAIL_OAUTH_PROVIDERS and plan_enforcer.email_oauth_requires_relay():
+			frappe.logger(AWS_PIPELINE_LOGGER).warning(
+				f"aws_pipeline: sender Email Account uses {provider} and the SES domain is verified "
+				"or unknown — keeping the blast on Relay"
+			)
+			return True
+
+	auth = _classify_email_account(email_account)
+	if auth is not None and getattr(auth, "mode", None) == MAILBOX_AUTH_UNSUPPORTED:
+		reason = getattr(auth, "reason", "") or "unsupported Email Account"
+		frappe.logger(AWS_PIPELINE_LOGGER).warning(
+			f"aws_pipeline: routing Email blast to Standard engine ({reason})"
+		)
+		_comment_unsupported_fallback(broadcast_doc, reason)
+		return True
+
+	return False
+
+
 def should_use_aws(doc, rows: list | None = None) -> bool:
 	"""True when this blast should take the AWS path.
 
@@ -272,7 +430,8 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 	For Bulk Email Message:
 	  1. pushed engine Relay -> False
 	  2. pushed engine SES -> continue to threshold and is_ready checks, but
-	     return False (with warning logged) if sender Email Account uses Gmail/Outlook OAuth.
+	     return False (with warning logged) if sender Email Account uses Gmail/Outlook OAuth
+	     and the provider's `email_ses_domain_verified` checkbox is checked.
 	  3. no pushed engine -> existing behaviour based on doc delivery_engine.
 	Other doctypes (Bulk WhatsApp Message, Bulk SMS Message) follow existing
 	doc delivery_engine behaviour.
@@ -293,23 +452,11 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 	) or "AWS"
 
 	if doctype == "Bulk Email Message":
-		from msuite_core.services.plans import plan_enforcer
-
-		pushed_engine = plan_enforcer.get_email_bulk_engine()
-		if pushed_engine == EmailBulkEngine.RELAY:
+		account = doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
+		if email_routes_to_standard(account):
 			return False
-		elif pushed_engine == EmailBulkEngine.SES:
-			account = doc.get("email_account") if hasattr(doc, "get") else getattr(doc, "email_account", None)
-			account_provider = _get_email_account_provider(account)
-			if account_provider in EMAIL_OAUTH_PROVIDERS:
-				frappe.logger("aws_pipeline").warning(
-					f"aws_pipeline: {doctype} {doc_name} sender Email Account uses {account_provider} "
-					"which cannot verify domain identity in SES — falling back to Relay"
-				)
-				return False
-		else:
-			if delivery_engine != "AWS":
-				return False
+		if _get_pushed_email_engine() is None and delivery_engine != "AWS":
+			return False
 	else:
 		if delivery_engine != "AWS":
 			return False
@@ -325,7 +472,12 @@ def should_use_aws(doc, rows: list | None = None) -> bool:
 			try:
 				doc.db_set("delivery_engine", "Standard", update_modified=False)
 			except Exception:
-				pass
+				frappe.logger("aws_pipeline").warning(
+					"Failed to downgrade delivery_engine to Standard for %s %s",
+					doctype,
+					doc_name,
+					exc_info=True,
+				)
 		return False
 
 	if is_ready(manifest.spec(doctype)["channel"]):
