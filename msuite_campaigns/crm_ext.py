@@ -120,3 +120,22 @@ def get_list_quick_filters(doctype: str) -> dict:
 
 	customized = bool(frappe.db.exists("CRM Global Settings", {"dt": doctype, "type": "Quick Filters"}))
 	return {"customized": customized, "filters": get_quick_filters(doctype, cached=False) if customized else []}
+
+
+# The subscription product the CRM's Recipients, Broadcasts and Unsubscribes
+# pages belong to (plans are sold as products; see plan_enforcer).
+CAMPAIGNS_PRODUCT = "CAMPAIGNS"
+
+
+@frappe.whitelist()
+def get_campaigns_access() -> dict:
+	"""Whether the subscription includes Campaigns, for the CRM pages to show or lock.
+
+	Display only: the server still checks each write against the plan.
+
+	Returns:
+		dict: {"allowed": bool}
+	"""
+	from msuite_core.services.plans.plan_enforcer import is_product_enabled
+
+	return {"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT))}
