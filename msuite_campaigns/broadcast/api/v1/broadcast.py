@@ -1164,6 +1164,21 @@ def get_broadcast_progress(name: str) -> dict:
 	return progress
 
 
+# The report's Sent, Delivered and Opened numbers, as recipient filters. They
+# count what the tiles count (see counters.py); any other value is a status.
+_SENT_STATUSES = ["Sent", "Delivered", "Read", "Bounced", "Unsubscribed"]
+
+
+def _recipient_status_filters(status: str) -> list[list[Any]]:
+	if status == "Sent":
+		return [["status", "in", _SENT_STATUSES], ["sent_at", "is", "set"]]
+	if status == "Delivered":
+		return [["status", "in", ["Delivered", "Read"]]]
+	if status == "Opened":
+		return [["opened_at", "is", "set"]]
+	return [["status", "=", status]]
+
+
 @frappe.whitelist()
 def get_broadcast_recipients(
 	name: str,
@@ -1209,7 +1224,7 @@ def get_broadcast_recipients(
 	if target_channel:
 		filters.append(["channel", "=", target_channel])
 	if status and str(status).strip():
-		filters.append(["status", "=", str(status).strip()])
+		filters.extend(_recipient_status_filters(str(status).strip()))
 
 	or_filters: list[Any] = []
 	if search and str(search).strip():
