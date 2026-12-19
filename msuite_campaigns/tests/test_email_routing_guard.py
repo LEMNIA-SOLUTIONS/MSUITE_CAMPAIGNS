@@ -78,9 +78,15 @@ class TestEmailRoutesToStandard(unittest.TestCase):
 					plan_data["email_bulk_engine"] = engine
 				if checkbox is not None:
 					plan_data["email_ses_domain_verified"] = checkbox
+				auth_mode = "msuite_oauth" if provider in OAUTH_PROVIDERS else "smtp_password"
 				with (
 					patch.object(plan_enforcer, "get_plan_data", return_value=plan_data),
 					patch.object(dispatch, "_get_email_account_provider", return_value=provider),
+					patch.object(
+						dispatch,
+						"_classify_email_account",
+						return_value=frappe._dict(mode=auth_mode, reason=""),
+					),
 				):
 					self.assertIs(dispatch.email_routes_to_standard("ACC"), expected)
 
@@ -99,9 +105,15 @@ class TestBroadcastPathUsesGuard(unittest.TestCase):
 
 	def _route(self, plan_data: dict, provider: str, channel: str = "Email") -> bool:
 		"""Run Broadcast routing with mocked plan data, provider, threshold and readiness."""
+		auth_mode = "msuite_oauth" if provider in OAUTH_PROVIDERS else "smtp_password"
 		with (
 			patch.object(plan_enforcer, "get_plan_data", return_value=plan_data),
 			patch.object(dispatch, "_get_email_account_provider", return_value=provider),
+			patch.object(
+				dispatch,
+				"_classify_email_account",
+				return_value=frappe._dict(mode=auth_mode, reason=""),
+			),
 			patch.object(broadcast_aws, "get_min_recipient_threshold", return_value=0),
 			patch.object(broadcast_aws, "is_ready", return_value=True),
 		):

@@ -6,11 +6,13 @@
  "engine": "InnoDB",
  "field_order": [
   "variable",
-  "field"
+  "fill_type",
+  "field",
+  "value"
  ],
  "fields": [
   {
-   "columns": 4,
+   "columns": 3,
    "description": "Template placeholder, e.g. 1 for {{1}} or first_name for {{first_name}}",
    "fieldname": "variable",
    "fieldtype": "Data",
@@ -19,18 +21,39 @@
    "reqd": 1
   },
   {
-   "columns": 6,
+   "columns": 2,
+   "default": "Field",
+   "description": "Fill from a field of each recipient's record, or with the same text for everyone",
+   "fieldname": "fill_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Fill With",
+   "options": "Field\nFixed text"
+  },
+  {
+   "columns": 2,
+   "depends_on": "eval:doc.fill_type!='Fixed text'",
    "description": "Field of the Broadcast's Reference Doctype",
    "fieldname": "field",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Field",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.fill_type!='Fixed text'"
+  },
+  {
+   "columns": 3,
+   "depends_on": "eval:doc.fill_type=='Fixed text'",
+   "description": "Text used for every recipient",
+   "fieldname": "value",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Text",
+   "mandatory_depends_on": "eval:doc.fill_type=='Fixed text'"
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-04 16:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Broadcast",
  "name": "Broadcast Template Variable",

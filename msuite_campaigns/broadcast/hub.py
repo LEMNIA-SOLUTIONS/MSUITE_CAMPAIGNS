@@ -257,6 +257,9 @@ def launch(
 				new_status = launch_res.get(row.channel) or frappe.db.get_value("Broadcast Channel", row.name, "status")
 
 			frappe.db.release_savepoint(sp)
+			# An earlier failed launch left its error here; this one went out.
+			if row.get("launch_error"):
+				frappe.db.set_value("Broadcast Channel", row.name, "launch_error", "", update_modified=False)
 			results[row.channel] = {
 				"status": new_status,
 				"queued": queued,
@@ -275,6 +278,10 @@ def launch(
 				"dropped": 0,
 				"error": err_msg,
 			}
+
+	launched = [r for r in results.values() if r["queued"]]
+	if launched and not any(r["error"] for r in results.values()) and doc.launch_error:
+		frappe.db.set_value("Broadcast", broadcast, "launch_error", "", update_modified=False)
 
 	return results
 
@@ -456,8 +463,30 @@ def cancel(broadcast: str, channel: str | None = None) -> dict[str, str]:
 		frappe.ValidationError: If channel is invalid or transition illegal.
 
 	Side effects:
-		Updates channel and broadcast status to Cancelled in DB.
+		Updates channel and broadcast status to Cancelled in DB, and marks the
+		recipients of cancelled channels not sent yet (Queued or Retrying) as
+		Skipped, so the report does not show them as still waiting.
 	"""
 	from msuite_campaigns.broadcast import lifecycle
+	from msuite_campaigns.broadcast.constants import RECIPIENT_STATUS_SKIPPED
+	from msuite_campaigns.broadcast.counters import request_counter_refresh
 
-	return lifecycle.cancel(broadcast, channel=channel)
+	results = lifecycle.cancel(broadcast, channel=channel)
+	cancelled = [ch for ch, status in (results or {}).items() if status == "Cancelled"]
+	for ch in cancelled:
+		frappe.db.sql(
+			"""
+			UPDATE `tabBroadcast Recipient`
+			SET `status` = %(skipped)s, `failure_reason` = %(reason)s
+			WHERE `broadcast` = %(broadcast)s AND `channel` = %(channel)s
+				AND `status` IN ('Queued', 'Retrying')
+			""",
+			{
+				"skipped": RECIPIENT_STATUS_SKIPPED,
+				"reason": _("Cancelled before it was sent"),
+				"broadcast": broadcast,
+				"channel": ch,
+			},
+		)
+		request_counter_refresh(broadcast, ch)
+	return results

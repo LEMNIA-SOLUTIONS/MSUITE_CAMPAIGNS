@@ -209,7 +209,9 @@ def bulk_delete_recipient_lists(names: str | list) -> dict:
 		names: JSON array string or Python list of recipient list names.
 
 	Returns:
-		dict: {"ok": True, "deleted": int} with count of deleted documents.
+		dict: {"ok": True, "deleted": int, "failed": [{"name", "reason"}]}. A list
+		that cannot go, such as one a broadcast uses, is left and reported in
+		"failed"; the others are still deleted.
 
 	Raises:
 		frappe.PermissionError: If caller lacks delete permission.
@@ -230,12 +232,24 @@ def bulk_delete_recipient_lists(names: str | list) -> dict:
 		)
 
 	deleted = 0
-	for name in name_list:
+	failed: list[dict[str, str]] = []
+	for idx, name in enumerate(name_list):
 		if name and frappe.db.exists(DOCTYPE, name):
 			frappe.has_permission(DOCTYPE, "delete", name, throw=True)
-			frappe.delete_doc(DOCTYPE, name, ignore_permissions=False)
-			deleted += 1
-	return {"ok": True, "deleted": deleted}
+			savepoint = f"delete_recipient_list_{idx}"
+			frappe.db.savepoint(savepoint)
+			try:
+				frappe.delete_doc(DOCTYPE, name, ignore_permissions=False)
+				deleted += 1
+			except frappe.LinkExistsError:
+				frappe.db.rollback(save_point=savepoint)
+				frappe.clear_messages()
+				failed.append({"name": name, "reason": _("A broadcast uses this list.")})
+			except frappe.ValidationError as exc:
+				frappe.db.rollback(save_point=savepoint)
+				frappe.clear_messages()
+				failed.append({"name": name, "reason": frappe.utils.strip_html(str(exc))[:200]})
+	return {"ok": True, "deleted": deleted, "failed": failed}
 
 
 @frappe.whitelist()
@@ -536,7 +550,7 @@ def parse_file_rows(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 
 
@@ -676,7 +690,7 @@ def import_contacts(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 	added = doc.add_contacts(rows)
 	doc.source = "CSV Upload"
@@ -800,7 +814,7 @@ def preview_file_import(
 		phone_column=phone_column,
 		email_column=email_column,
 		name_column=name_column,
-		data_columns=_loads(data_columns, []),
+		data_columns=_loads(data_columns, None) or None,
 	)
 	return _new_contacts(recipient_list, rows)
 

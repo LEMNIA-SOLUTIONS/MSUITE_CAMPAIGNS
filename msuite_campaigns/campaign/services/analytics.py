@@ -353,7 +353,11 @@ def get_campaign_dashboard(campaign: str, days: int = 30) -> dict:
 		broadcast_metrics = broadcast_rollup.campaign_metrics(campaign, days=days)
 		modules = _merge_broadcast_metrics(modules, broadcast_metrics)
 	except ImportError:
-		pass
+		frappe.logger("msuite_campaigns").debug(
+			"Broadcast rollup module unavailable for campaign %s",
+			campaign,
+			exc_info=True,
+		)
 	except Exception:
 		frappe.log_error(
 			title=f"Broadcast rollup merge failed for {campaign}", message=frappe.get_traceback()
