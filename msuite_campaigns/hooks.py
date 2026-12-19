@@ -59,6 +59,10 @@ doc_events = {
 	"CRM Deal": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},
 	# CRM's New Email and Reply must not email an unsubscribed lead or deal
 	"Communication": {"before_insert": f"{_UNSUB}.block_email_to_unsubscribed"},
+	# The Broadcast an email belongs to, shown on its Inbox Channel Message
+	"Channel Message": {
+		"before_insert": "msuite_campaigns.broadcast.channel_message_broadcast.set_broadcast"
+	},
 	"Email Unsubscribe": {
 		"after_insert": f"{_UNSUB}.on_unsubscribe_change",
 		"on_update": f"{_UNSUB}.on_unsubscribe_change",
