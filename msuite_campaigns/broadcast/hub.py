@@ -31,15 +31,58 @@ def _get_aws_module() -> Any:
 		return None
 
 
-def _is_aws_engine(doc: Any, row: Any) -> bool:
-	"""Determine whether a channel row is configured for AWS engine delivery.
+def resolve_delivery_engine(doc: Any, row: Any) -> str:
+	"""Return the delivery engine of a channel row, deciding and storing it once.
+
+	The client never picks the engine. A blank row is decided here from the provider
+	setup (`aws.should_use_aws`: provider engine, mailbox guard, threshold, readiness)
+	and the result is stored on the row. A row that already holds `AWS` or `Standard`
+	keeps it, so a retry stays on the engine chosen at the first send.
 
 	Args:
 		doc: Broadcast Document instance.
 		row: Broadcast Channel child row instance or dict.
 
 	Returns:
-		bool: True if AWS engine should be used or was already handed off, False otherwise.
+		str: "AWS" or "Standard".
+
+	Raises:
+		None. A failed provider check falls back to "Standard" and is not stored.
+
+	Side effects:
+		Writes `delivery_engine` on the Broadcast Channel row when it was blank.
+	"""
+	engine = row.get("delivery_engine")
+	if engine in ("AWS", "Standard"):
+		return engine
+
+	aws = _get_aws_module()
+	try:
+		decided = "AWS" if aws and aws.should_use_aws(doc, row) else "Standard"
+	except Exception:
+		frappe.log_error(title="Broadcast delivery engine check failed", message=frappe.get_traceback())
+		return "Standard"
+
+	if row.get("name"):
+		frappe.db.set_value("Broadcast Channel", row.get("name"), "delivery_engine", decided, update_modified=False)
+	if isinstance(row, dict):
+		row["delivery_engine"] = decided
+	else:
+		row.delivery_engine = decided
+	return decided
+
+
+def _is_stored_aws(row: Any) -> bool:
+	"""Say whether a channel row was already handed to the AWS engine.
+
+	Reads the stored value only. Pause and resume must never decide the engine of a
+	row that is already running, because a provider change mid-run would flip it.
+
+	Args:
+		row: Broadcast Channel child row instance or dict.
+
+	Returns:
+		bool: True only when the stored `delivery_engine` is "AWS".
 
 	Raises:
 		None.
@@ -49,23 +92,29 @@ def _is_aws_engine(doc: Any, row: Any) -> bool:
 	"""
 	if not row:
 		return False
+	engine = row.get("delivery_engine")
+	return engine == "AWS"
 
-	engine = row.get("delivery_engine") if isinstance(row, dict) else getattr(row, "delivery_engine", None)
-	if engine == "Standard":
+
+def _is_aws_engine(doc: Any, row: Any) -> bool:
+	"""Say whether a channel row sends through the AWS engine.
+
+	Args:
+		doc: Broadcast Document instance.
+		row: Broadcast Channel child row instance or dict.
+
+	Returns:
+		bool: True when the resolved engine is AWS, False otherwise (or for an empty row).
+
+	Raises:
+		None.
+
+	Side effects:
+		May store the decided engine on the row (see `resolve_delivery_engine`).
+	"""
+	if not row:
 		return False
-
-	channel = row.get("channel") if isinstance(row, dict) else getattr(row, "channel", None)
-	if doc and getattr(doc, "name", None) and channel:
-		cache_key = f"broadcast_aws_triggered:{doc.name}:{channel}"
-		if frappe.cache.get_value(cache_key):
-			return True
-
-	aws = _get_aws_module()
-	if aws and hasattr(aws, "should_use_aws"):
-		return bool(aws.should_use_aws(doc, row))
-
-	return False
-
+	return resolve_delivery_engine(doc, row) == "AWS"
 
 
 def preview(payload: dict[str, Any]) -> dict[str, Any]:
@@ -381,7 +430,7 @@ def pause(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	doc = frappe.get_doc("Broadcast", broadcast)
 	target_rows = [r for r in (doc.channels or []) if not channel or r.channel == channel]
 	for r in target_rows:
-		if r.status == "In Progress" and _is_aws_engine(doc, r):
+		if r.status == "In Progress" and _is_stored_aws(r):
 			frappe.throw(_("cannot pause after hand-off to AWS"), frappe.ValidationError)
 
 	from msuite_campaigns.broadcast import lifecycle
@@ -416,7 +465,7 @@ def resume(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	for ch, st in res.items():
 		if st in ("Queued", "In Progress"):
 			row = doc.channel_row(ch)
-			if _is_aws_engine(doc, row):
+			if _is_stored_aws(row):
 				continue
 			start_channel(broadcast, ch)
 	return res

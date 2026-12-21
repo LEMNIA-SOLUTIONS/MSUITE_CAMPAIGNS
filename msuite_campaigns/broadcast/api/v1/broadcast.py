@@ -1566,6 +1566,8 @@ def clone_broadcast(name: str) -> dict:
 		ch_dict["unsubscribed_count"] = 0
 		ch_dict["retry_count"] = 0
 		ch_dict["launch_error"] = None
+		# The server decides the engine again for the copy at send time.
+		ch_dict["delivery_engine"] = None
 		new_doc.append("channels", ch_dict)
 
 	for prod in doc.products or []:
