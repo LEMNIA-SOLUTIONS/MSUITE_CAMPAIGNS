@@ -130,3 +130,51 @@ class TestBroadcastEngineResolution(IntegrationTestCase):
 		doc2 = self._make("Email", engine="Standard")
 		with patch(SHOULD_USE_AWS, return_value=True):
 			self.assertFalse(hub._is_aws_engine(doc2, doc2.channels[0]))
+
+	# -- lifecycle actions must not decide the engine ----------------------
+
+	def test_pause_reads_the_stored_engine_and_never_decides_it(self):
+		doc = self._make("Email")
+		frappe.db.set_value("Broadcast Channel", doc.channels[0].name, "status", "In Progress")
+		with patch(SHOULD_USE_AWS, return_value=True) as should, patch(
+			"msuite_campaigns.broadcast.lifecycle.pause", return_value={"Email": "Paused"}
+		):
+			self.assertEqual(hub.pause(doc.name), {"Email": "Paused"})
+		should.assert_not_called()
+		self.assertFalse(self._stored(doc))
+
+	def test_pause_still_refuses_a_stored_aws_row_in_progress(self):
+		doc = self._make("Email", engine="AWS")
+		frappe.db.set_value("Broadcast Channel", doc.channels[0].name, "status", "In Progress")
+		with self.assertRaises(frappe.ValidationError):
+			hub.pause(doc.name)
+
+	def test_resume_reads_the_stored_engine_and_never_decides_it(self):
+		doc = self._make("Email")
+		with patch(SHOULD_USE_AWS, return_value=True) as should, patch(
+			"msuite_campaigns.broadcast.lifecycle.resume", return_value={"Email": "Queued"}
+		), patch.object(hub, "start_channel") as start:
+			hub.resume(doc.name)
+		should.assert_not_called()
+		start.assert_called_once_with(doc.name, "Email")
+		self.assertFalse(self._stored(doc))
+
+	# -- clone -------------------------------------------------------------
+
+	def test_clone_does_not_copy_the_engine(self):
+		from msuite_campaigns.broadcast.api.v1.broadcast import clone_broadcast
+
+		for engine in ("Standard", "AWS"):
+			with self.subTest(engine=engine):
+				doc = self._make("Email", engine=engine)
+				frappe.db.set_value(
+					"Broadcast Channel",
+					doc.channels[0].name,
+					{"status": "Completed", "email_account": None, "email_template": None},
+				)
+				cloned = clone_broadcast(doc.name)
+				self.created.append(cloned["name"])
+				stored = frappe.db.get_value(
+					"Broadcast Channel", {"parent": cloned["name"]}, "delivery_engine"
+				)
+				self.assertFalse(stored)

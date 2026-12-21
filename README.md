@@ -427,3 +427,6 @@ mit
 - A blank engine reads as `standard` in `broadcast.rollup`, never as AWS.
 - Backend-only install: the same rule applies to a Broadcast created from Desk or the API. The frontend only has to stop sending `delivery_engine`.
 - Tests: `bench --site walue.localhost run-tests --module msuite_campaigns.tests.test_broadcast_engine_resolution` and `msuite_campaigns.tests.test_broadcast_engine_undecided`.
+- `clone_broadcast` clears the engine on the copy, and `pause` and `resume` read the stored engine only. They never decide it, so a running broadcast cannot change engine.
+- Known limit: the engine is read-only in the UI and `save_broadcast` ignores it, but a user with write access to `Broadcast` can still set it through the generic `/api/resource` endpoints. The value then skips the threshold and mailbox guards at send time. Fixing it needs a field permission level, which was not verified for a non-admin user.
+
