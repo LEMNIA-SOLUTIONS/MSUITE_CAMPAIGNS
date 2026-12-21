@@ -330,6 +330,10 @@ class TestBroadcastHub(IntegrationTestCase):
 			"Queued",
 			update_modified=False,
 		)
+		# Step 1 stored the decided engine; clear it so step 2 is decided again.
+		frappe.db.set_value(
+			"Broadcast Channel", {"parent": b.name, "channel": "WhatsApp"}, "delivery_engine", None
+		)
 
 		# 2. AWS engine path via stub module
 		stub_aws = types.ModuleType("msuite_campaigns.broadcast.aws")
