@@ -63,7 +63,9 @@ def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 	"""
 	# Someone who unsubscribed through the email got it: they still count as
 	# sent and delivered. An address skipped before sending (already opted
-	# out) is also Unsubscribed, but has no sent_at.
+	# out) is also Unsubscribed, but has no sent_at. Unsubscribed counts only
+	# the first: the report shows it as a share of sent, and a skipped address
+	# was never sent this broadcast.
 	sql = """
 		SELECT
 			COUNT(*) AS recipient_count,
@@ -76,7 +78,8 @@ def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 			SUM(CASE WHEN status = 'Bounced' THEN 1 ELSE 0 END) AS bounced_count,
 			SUM(CASE WHEN opened_at IS NOT NULL THEN 1 ELSE 0 END) AS opened_count,
 			SUM(CASE WHEN clicked_at IS NOT NULL THEN 1 ELSE 0 END) AS clicked_count,
-			SUM(CASE WHEN status = 'Unsubscribed' THEN 1 ELSE 0 END) AS unsubscribed_count,
+			SUM(CASE WHEN status = 'Unsubscribed' AND sent_at IS NOT NULL THEN 1 ELSE 0 END)
+				AS unsubscribed_count,
 			COALESCE(SUM(retry_count), 0) AS retry_count,
 			SUM(CASE WHEN status = 'Retrying' THEN 1 ELSE 0 END) AS retrying_count,
 			SUM(CASE WHEN status IN %(pending_statuses)s THEN 1 ELSE 0 END) AS queued_count

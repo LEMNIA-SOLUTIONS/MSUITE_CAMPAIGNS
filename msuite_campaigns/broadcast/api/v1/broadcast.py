@@ -1030,6 +1030,9 @@ def _recipient_status_filters(status: str, channel: str = "") -> list[list[Any]]
 		return [["status", "in", _SENT_STATUSES], ["sent_at", "is", "set"]]
 	if status == "Delivered":
 		return [["status", "in", ["Delivered", "Read"]]]
+	# The Unsubscribed tile counts those who unsubscribed after it was sent
+	if status == "Unsubscribed":
+		return [["status", "=", status], ["sent_at", "is", "set"]]
 	return [["status", "=", status]]
 
 
