@@ -52,7 +52,7 @@ def resolve_delivery_engine(doc: Any, row: Any) -> str:
 	Side effects:
 		Writes `delivery_engine` on the Broadcast Channel row when it was blank.
 	"""
-	engine = row.get("delivery_engine") if isinstance(row, dict) else getattr(row, "delivery_engine", None)
+	engine = row.get("delivery_engine")
 	if engine in ("AWS", "Standard"):
 		return engine
 
@@ -63,9 +63,8 @@ def resolve_delivery_engine(doc: Any, row: Any) -> str:
 		frappe.log_error(title="Broadcast delivery engine check failed", message=frappe.get_traceback())
 		return "Standard"
 
-	row_name = row.get("name") if isinstance(row, dict) else getattr(row, "name", None)
-	if row_name:
-		frappe.db.set_value("Broadcast Channel", row_name, "delivery_engine", decided, update_modified=False)
+	if row.get("name"):
+		frappe.db.set_value("Broadcast Channel", row.get("name"), "delivery_engine", decided, update_modified=False)
 	if isinstance(row, dict):
 		row["delivery_engine"] = decided
 	else:
@@ -93,7 +92,7 @@ def _is_stored_aws(row: Any) -> bool:
 	"""
 	if not row:
 		return False
-	engine = row.get("delivery_engine") if isinstance(row, dict) else getattr(row, "delivery_engine", None)
+	engine = row.get("delivery_engine")
 	return engine == "AWS"
 
 
