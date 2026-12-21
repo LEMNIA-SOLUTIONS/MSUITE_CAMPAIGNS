@@ -170,7 +170,6 @@ WRITABLE_BROADCAST_FIELDS: tuple[str, ...] = (
 
 WRITABLE_CHANNEL_FIELDS: tuple[str, ...] = (
 	"channel",
-	"delivery_engine",
 	"use_batched_enqueue",
 	"template_variables",
 	"scheduled_time",

@@ -90,11 +90,12 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "Standard",
+   "description": "Decided by the server at send time from the provider setup. Not editable.",
    "fieldname": "delivery_engine",
    "fieldtype": "Select",
    "label": "Delivery Engine",
-   "options": "Standard\nAWS"
+   "options": "\nStandard\nAWS",
+   "read_only": 1
   },
   {
    "default": "0",

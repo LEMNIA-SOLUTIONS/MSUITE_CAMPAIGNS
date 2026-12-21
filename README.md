@@ -30,7 +30,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
     - `Relay`: Bulk Email Messages route via Standard delivery (connected mailbox relay), overriding document-level `delivery_engine`.
     - `SES`: Bulk Email Messages route via the AWS pipeline. An `SMTP/IMAP` sender (either basic-auth `smtp_password` or Frappe Connected App `client_oauth`) goes to AWS. A `Gmail OAuth` or `Outlook OAuth` (`msuite_oauth`) sender goes to AWS (sent through the mailbox) only when the provider's `email_ses_domain_verified` box is explicitly unchecked; when it is checked, or the key is absent (older provider), the sender stays on Relay and a warning is logged.
     - **Unsupported mailbox fallback**: When the registered `msuite_mailbox_auth_classifiers` hook classifies an `Email Account` as `unsupported` (for example, empty SMTP password, missing `connected_app`/`connected_user`, `needs_reauth = 1`, or missing/unknown provider), `email_routes_to_standard` returns `True` (so `should_use_aws` returns `False`), logs the reason to `frappe.logger("aws_pipeline")`, and adds an `Info` Comment on the `Broadcast` when one is in scope (no-op on the legacy `Bulk Email Message` path).
-  - The same guard, `email_routes_to_standard`, is applied by `broadcast.aws.should_use_aws` to `Email` channel rows, so the Broadcast path honours the pushed `Relay` engine, the `msuite_oauth` rule, and the `unsupported` fallback too. SMS and WhatsApp rows, and sites with no pushed engine, are unchanged (aside from `unsupported` Email Accounts routing Standard). A Broadcast channel row's own `delivery_engine` still decides first: a pushed `SES` engine does not promote a `Standard` row.
+  - The same guard, `email_routes_to_standard`, is applied by `broadcast.aws.should_use_aws` to `Email` channel rows, so the Broadcast path honours the pushed `Relay` engine, the `msuite_oauth` rule, and the `unsupported` fallback too. SMS and WhatsApp rows, and sites with no pushed engine, are unchanged (aside from `unsupported` Email Accounts routing Standard). The client no longer picks the engine: a blank `delivery_engine` on a Broadcast channel row is decided by the server at send time (`hub.resolve_delivery_engine`, which calls `should_use_aws`) and stored once. A pushed `SES` engine therefore sends a new Broadcast through AWS with no setting on the client. A row that already holds `AWS` or `Standard` keeps it, so a retry stays on the first engine.
     - Unset / Legacy: Preserves document-level `delivery_engine` (`AWS` or `Standard`).
   - Recipient count threshold: `get_min_recipient_threshold()` delegates to `plan_enforcer.get_aws_min_recipient_threshold()`. When `count <= threshold` (where threshold > 0), the blast routes via Standard delivery and updates `delivery_engine` on the document to `Standard`. Blasts with `count > threshold` route via AWS when ready.
   - SMS and WhatsApp bulk message routing remains unaffected by email bulk engine settings.
@@ -115,7 +115,7 @@ The architecture consists of six doctypes:
 | `channel` | Channel | Select | WhatsApp, Email, or SMS. |
 | `status` | Status | Select | Status of the channel execution. |
 | `scheduled_time` | Scheduled Time | Datetime | Dispatch time for this channel. Only allowed when the Broadcast's `schedule_mode` is `Per channel`; empty means send at launch. |
-| `delivery_engine` | Delivery Engine | Select | AWS or Standard. |
+| `delivery_engine` | Delivery Engine | Select | Read-only. Blank until the server decides it at send time: AWS or Standard. |
 | `use_batched_enqueue` | Use Batched Enqueue | Check | Enables batched background enqueue. |
 | `template_variables` | Template Variables | Code | JSON mapping of template variables. |
 | `recipient_count` | Recipient Count | Int | Total recipients for this channel. |
@@ -203,7 +203,7 @@ Message delivery executes in seven stages:
 2. **Materialize**: Inside `hub.launch`, each channel executes with savepoint isolation. The hub validates the channel using the adapter's optional `validate_channel` function. It calls `materializer.materialize(broadcast, channel)` to load recipient contacts, normalize phone numbers and emails, exclude opted-out contacts, and write `Broadcast Recipient` rows in batches of 1000 with status `Queued`.
 3. **Launch**: `hub.launch` calls `lifecycle.launch(broadcast, channel)`, which also runs `plan_enforcer.check_broadcast_launch` to enforce plan limits and channel monthly quotas. Each channel uses its effective time (`Broadcast.effective_time(row)`: the parent `scheduled_time` in `Same for all channels` mode, the row's own `scheduled_time` in `Per channel` mode). If it is in the future, the channel transitions to `Scheduled`. Otherwise (empty or past), the channel transitions to `Queued` and updates the parent status.
 4. **Start Channel**: When a channel transitions to `Queued`, `hub.launch` calls `hub.start_channel(broadcast, channel)`. `hub.start_channel` advances channel status from `Queued` to `In Progress` via `lifecycle.transition_channel`. It routes delivery based on whether AWS delivery is enabled: it calls `aws.export_and_enqueue_channel` if AWS is configured and eligible, or `enqueue.enqueue_broadcast_channel` for the Standard engine.
-   - **Delivery Engine Selection Rule**: AWS execution plane is used **only** when all four conditions are met:
+   - **Delivery Engine Selection Rule**: The server decides this, not the client (the field is read-only and not in `WRITABLE_CHANNEL_FIELDS`). A blank row is decided once and stored. AWS execution plane is used **only** when all four conditions are met:
      1. **Provider Master Switch**: The provider's `MSuite AWS Settings` has `enabled = 1` (pushed in the client's plan payload as `aws_enabled == True`).
      2. **Plan Bulk Feature**: The client's plan enables bulk messaging for the channel (`plan_enforcer.is_bulk_enabled(channel)`).
      3. **Recipient Threshold**: The channel recipient count exceeds the threshold (`recipient_count > threshold` when `aws_min_recipient_threshold > 0`). Blasts with `recipient_count <= threshold` route via Frappe Standard engine.
@@ -419,3 +419,14 @@ mit
 ### Exception Handling
 - Exception handlers never swallow errors silently; every unexpected failure is logged at debug or warning level.
 - Any bare `except ...: pass` for an expected exception requires an inline reason comment (`# ...`), enforced by `msuite_campaigns/tests/test_no_silent_except.py`.
+
+### Delivery engine is decided by the server (2026-12-21)
+- `Broadcast Channel.delivery_engine` has no default and is read-only. Clients cannot set it through the API.
+- `broadcast.hub.resolve_delivery_engine(doc, row)` decides a blank row from the provider setup and stores `AWS` or `Standard`. If the provider check fails, the row goes Standard and nothing is stored, so the next send decides again.
+- Patch `blank_unsent_broadcast_engine` blanks the old `Standard` default on Draft and Scheduled rows. Sent rows and `AWS` rows are not touched.
+- A blank engine reads as `standard` in `broadcast.rollup`, never as AWS.
+- Backend-only install: the same rule applies to a Broadcast created from Desk or the API. The frontend only has to stop sending `delivery_engine`.
+- Tests: `bench --site walue.localhost run-tests --module msuite_campaigns.tests.test_broadcast_engine_resolution` and `msuite_campaigns.tests.test_broadcast_engine_undecided`.
+- `clone_broadcast` clears the engine on the copy, and `pause` and `resume` read the stored engine only. They never decide it, so a running broadcast cannot change engine.
+- Known limit: the engine is read-only in the UI and `save_broadcast` ignores it, but a user with write access to `Broadcast` can still set it through the generic `/api/resource` endpoints. The value then skips the threshold and mailbox guards at send time. Fixing it needs a field permission level, which was not verified for a non-admin user.
+- The CRM Broadcast form (`crm_ext/src/components/BroadcastForm.vue`) no longer sends `delivery_engine` on new channel rows. The committed bundle in `public/crm_ext/` was patched by hand for the same two lines, because a full rebuild also pulls in source changes that were never built. The next full `yarn build` will produce a large diff.
