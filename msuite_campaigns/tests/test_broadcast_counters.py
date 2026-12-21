@@ -138,8 +138,8 @@ class TestBroadcastCounters(IntegrationTestCase):
 		self.assertEqual(res["opened_count"], 2)
 		# clicked_count = 1 (row 3)
 		self.assertEqual(res["clicked_count"], 1)
-		# unsubscribed_count = 1
-		self.assertEqual(res["unsubscribed_count"], 1)
+		# unsubscribed_count = 0: row 6 was skipped before sending (no sent_at)
+		self.assertEqual(res["unsubscribed_count"], 0)
 		# retry_count = 2 + 1 = 3
 		self.assertEqual(res["retry_count"], 3)
 
@@ -155,7 +155,9 @@ class TestBroadcastCounters(IntegrationTestCase):
 				self.assertEqual(ch_row[k], v, f"Mismatch on field {k}")
 
 	def test_unsubscribed_after_sending_counts_as_sent_and_delivered(self):
-		"""Unsubscribing from the email proves it arrived; a pre-send skip does not."""
+		"""Unsubscribing from the email proves it arrived; a pre-send skip does not.
+
+		Unsubscribed counts only the first, as the report shows it as a share of sent."""
 		b = self._make_broadcast(channel_status="In Progress")
 		now = now_datetime()
 		self._insert_recipients(
@@ -172,7 +174,7 @@ class TestBroadcastCounters(IntegrationTestCase):
 
 		self.assertEqual(res["sent_count"], 2)
 		self.assertEqual(res["delivered_count"], 1)
-		self.assertEqual(res["unsubscribed_count"], 2)
+		self.assertEqual(res["unsubscribed_count"], 1)
 		self.assertEqual(res["opened_count"], 0)
 
 	def test_no_transition_while_queued_rows_remain(self):
