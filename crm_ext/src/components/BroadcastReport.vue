@@ -477,8 +477,12 @@ function sum(field) {
   return channels.value.reduce((total, ch) => total + (ch[field] || 0), 0)
 }
 
+// A whole percent that never says "all" or "none" when it is not: 199 of 200
+// is 99%, 1 of 1000 is 1%, and nothing goes above 100%.
 function pct(part, whole) {
-  return whole ? Math.round((part / whole) * 100) : 0
+  if (!whole || !part) return 0
+  if (part >= whole) return 100
+  return Math.min(99, Math.max(1, Math.round((part / whole) * 100)))
 }
 
 // --- facts line ---

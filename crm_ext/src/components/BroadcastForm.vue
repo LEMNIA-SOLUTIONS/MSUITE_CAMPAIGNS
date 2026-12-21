@@ -251,6 +251,34 @@
                   :disabled="!editable"
                   @update:modelValue="setReferenceDoctype"
                 />
+                <!-- the email template's own variables: each one not filled yet adds a row -->
+                <div v-if="rows.Email.enabled && templateVariables.length" class="flex flex-col gap-1.5">
+                  <span class="text-sm text-ink-gray-5">{{ __('This template uses') }}</span>
+                  <div class="flex flex-wrap gap-1.5">
+                    <template v-for="variable in templateVariables" :key="variable">
+                      <Badge
+                        v-if="filledVariables.has(variable)"
+                        variant="subtle"
+                        theme="green"
+                        :label="`{{ ${variable} }}`"
+                        :title="__('Filled below')"
+                      />
+                      <Button
+                        v-else
+                        size="sm"
+                        :label="`{{ ${variable} }}`"
+                        :disabled="!editable"
+                        :title="__('Add a row to fill {0}', [variable])"
+                        @click="addVariableRow(variable)"
+                      >
+                        <template #prefix><LucidePlus class="size-3.5" /></template>
+                      </Button>
+                    </template>
+                  </div>
+                  <span v-if="unfilledVariables.length" class="text-sm text-ink-gray-5">
+                    {{ __('A variable left unfilled is sent as written, unless the recipient list has a column with its name.') }}
+                  </span>
+                </div>
                 <div
                   v-for="(row, idx) in doc.template_variable_map"
                   :key="idx"
@@ -1160,6 +1188,46 @@ function setSendLater(later) {
   if (!later) doc.scheduled_time = ''
 }
 
+// --- the email template's variables ---
+const templateVariables = ref([])
+let variablesTimer = null
+watch(
+  () => [rows.Email.email_template, rows.Email.subject_override],
+  ([template, subject]) => {
+    clearTimeout(variablesTimer)
+    if (!template) {
+      templateVariables.value = []
+      return
+    }
+    // the subject can be typed: ask once typing pauses
+    variablesTimer = setTimeout(async () => {
+      try {
+        const names = await call('msuite_campaigns.broadcast.api.v1.broadcast.email_template_variables', {
+          template,
+          subject_override: subject || '',
+        })
+        if (template === rows.Email.email_template) templateVariables.value = names || []
+      } catch {
+        templateVariables.value = []
+      }
+    }, 400)
+  },
+  { immediate: true },
+)
+
+const filledVariables = computed(
+  () => new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()).filter(Boolean)),
+)
+const unfilledVariables = computed(() => templateVariables.value.filter((v) => !filledVariables.value.has(v)))
+
+// Fixed text until a record type is picked: only then are there fields to choose
+function addVariableRow(variable) {
+  const empty = doc.template_variable_map.find((row) => !(row.variable || '').trim() && !row.field && !row.value)
+  const fill_type = doc.reference_doctype ? FILL_FIELD : FIXED_TEXT
+  if (empty) Object.assign(empty, { variable, fill_type })
+  else doc.template_variable_map.push({ variable, fill_type, field: '', value: '' })
+}
+
 function setReferenceDoctype(doctype) {
   doc.reference_doctype = doctype || ''
   // Field rows belonged to the old record type; fixed text still applies.
@@ -1286,7 +1354,8 @@ watch(
 
 // Picking an email template fills Subject and Sender name with the template's
 // subject and From Name. A value typed by hand is kept: each is replaced only
-// while it is empty or still what the previous template filled in.
+// while it is empty or still what the previous template filled in. Opening a
+// draft (a copy too) fills only the ones still empty.
 const TEMPLATE_FILLS = { subject_override: 'subject', from_name: 'from_name' }
 const templateFilled = { subject_override: '', from_name: '' }
 watch(
@@ -1305,8 +1374,8 @@ watch(
     for (const [field, source] of Object.entries(TEMPLATE_FILLS)) {
       const value = values[source] || ''
       const current = rows.Email[field] || ''
-      if (!justLoaded && editable.value && (!current || current === templateFilled[field]))
-        rows.Email[field] = value
+      const replace = justLoaded ? !current && value : !current || current === templateFilled[field]
+      if (editable.value && replace) rows.Email[field] = value
       templateFilled[field] = value
     }
   },

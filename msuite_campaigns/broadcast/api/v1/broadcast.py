@@ -1325,6 +1325,32 @@ def get_sent_email(name: str, recipient: str) -> dict:
 
 
 @frappe.whitelist()
+def email_template_variables(template: str, subject_override: str = "") -> list[str]:
+	"""The variables an Email Template's subject and body use, for the broadcast form.
+
+	Variables the Email channel fills for every recipient (first_name,
+	recipient_name, email_address) are left out: nothing has to fill them.
+
+	Params:
+		template: Email Template name.
+		subject_override: The channel's subject, used instead of the template's.
+
+	Returns:
+		list[str]: Variable names in alphabetical order.
+
+	Exceptions:
+		frappe.PermissionError: If user cannot read the Email Template.
+	"""
+	from msuite_campaigns.broadcast import template_check
+
+	if not template:
+		return []
+	frappe.has_permission("Email Template", "read", doc=template, throw=True)
+	used = template_check.template_variables(template, subject_override)
+	return sorted(used - template_check.BUILTIN_VARIABLES)
+
+
+@frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def sending_email_accounts(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | None = None
