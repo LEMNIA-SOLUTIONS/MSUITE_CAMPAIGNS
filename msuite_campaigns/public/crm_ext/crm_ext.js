@@ -28633,8 +28633,7 @@ var CM = { class: "flex items-center gap-2" }, wM = { class: "flex-1 overflow-y-
 		}), E = /* @__PURE__ */ Gt(Object.fromEntries(d.map((e) => [e.channel, {
 			enabled: !1,
 			channel: e.channel,
-			status: "Draft",
-			delivery_engine: "Standard"
+			status: "Draft"
 		}]))), D = /* @__PURE__ */ L(null), O = Q(() => d.filter((e) => E[e.channel].enabled || D.value?.includes(e.channel.toLowerCase()))), k = Q(() => O.value.length === 1);
 		B(() => [k.value, _.value], () => {
 			if (!k.value || _.value) return;
@@ -28834,8 +28833,7 @@ var CM = { class: "flex items-center gap-2" }, wM = { class: "flex-1 overflow-y-
 			return {
 				enabled: !1,
 				channel: e,
-				status: "Draft",
-				delivery_engine: "Standard"
+				status: "Draft"
 			};
 		}
 		function Ie(e) {

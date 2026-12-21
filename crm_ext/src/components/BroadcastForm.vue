@@ -828,7 +828,7 @@ const rows = reactive(
   Object.fromEntries(
     CHANNEL_OPTIONS.map((o) => [
       o.channel,
-      { enabled: false, channel: o.channel, status: 'Draft', delivery_engine: 'Standard' },
+      { enabled: false, channel: o.channel, status: 'Draft' },
     ]),
   ),
 )
@@ -1198,7 +1198,7 @@ function addProduct() {
 }
 
 function emptyRow(channel) {
-  return { enabled: false, channel, status: 'Draft', delivery_engine: 'Standard' }
+  return { enabled: false, channel, status: 'Draft' }
 }
 
 function applyDoc(loaded) {
