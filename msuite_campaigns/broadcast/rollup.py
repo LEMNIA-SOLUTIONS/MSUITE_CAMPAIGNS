@@ -88,7 +88,7 @@ def channel_metrics(
 	if not channel_row:
 		frappe.throw(_("Channel '{0}' not found on Broadcast '{1}'.").format(channel, broadcast_name))
 
-	engine = (channel_row.delivery_engine or "AWS").lower()
+	engine = (channel_row.delivery_engine or "Standard").lower()
 	audience = int(channel_row.recipient_count or 0)
 	credits_val = float(channel_row.actual_credits or channel_row.estimated_credits or 0)
 
@@ -341,7 +341,7 @@ def campaign_metrics(campaign: str, days: int = 30) -> dict[str, dict]:
 		if not b_info:
 			continue
 
-		engine = (ch.delivery_engine or "AWS").lower()
+		engine = (ch.delivery_engine or "Standard").lower()
 		proxy_doc = frappe._dict(
 			name=b_name,
 			campaign=b_info.get("campaign") or campaign,
