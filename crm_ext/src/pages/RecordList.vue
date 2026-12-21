@@ -68,14 +68,12 @@
           class="grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6"
           :style="gridStyle"
         >
-          <input
+          <Checkbox
             v-if="canDelete"
-            type="checkbox"
-            class="size-3.5 cursor-pointer rounded-1"
-            :checked="allSelected"
+            :model-value="allSelected"
             :indeterminate="someSelected && !allSelected"
             :aria-label="__('Select all')"
-            @change="toggleAll"
+            @update:model-value="toggleAll"
           />
           <span v-for="column in columns" :key="column.key" class="truncate">
             {{ __(column.label) }}
@@ -90,10 +88,9 @@
           @click="(event) => onRowClick(event, row.name)"
         >
           <span v-if="canDelete" class="flex items-center" @click.stop.prevent="toggle(row.name)">
-            <input
-              type="checkbox"
-              class="pointer-events-none size-3.5 rounded-1"
-              :checked="selected.has(row.name)"
+            <Checkbox
+              class="pointer-events-none"
+              :model-value="selected.has(row.name)"
               :aria-label="__('Select')"
               tabindex="-1"
             />
@@ -196,7 +193,7 @@ import LucideUpload from '~icons/lucide/upload'
 import LucideX from '~icons/lucide/x'
 import { globalStore } from '@/stores/global'
 import { asFilter, inputType, toCondition } from '@/utils/quickFilters.js'
-import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
+import { Badge, Breadcrumbs, Checkbox, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
