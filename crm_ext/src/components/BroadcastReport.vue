@@ -177,6 +177,17 @@
               >
                 {{ person.failure_label || person.failure_reason }}
               </span>
+              <button
+                v-if="canRetry(person)"
+                type="button"
+                class="mt-0.5 inline-flex !h-auto !min-h-0 items-center gap-1 rounded !border-0 !bg-transparent !p-0 text-sm leading-5 text-ink-blue-link hover:underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
+                :disabled="busy === `retry:${person.name}`"
+                :title="__('Send to {0} again', [person.address])"
+                @click="retryRecipient(person)"
+              >
+                <LucideRotateCw class="size-3.5 shrink-0" />
+                {{ busy === `retry:${person.name}` ? __('Retrying…') : __('Retry') }}
+              </button>
             </span>
             <span :class="person.opened_at || person.read_at ? 'text-ink-gray-9' : 'text-ink-gray-5'">
               {{ person.opened_at || person.read_at ? __('Yes') : '—' }}
@@ -337,6 +348,7 @@ import LucideCopy from '~icons/lucide/copy'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
 import LucideMail from '~icons/lucide/mail'
+import LucideRotateCw from '~icons/lucide/rotate-cw'
 import LucideSearch from '~icons/lucide/search'
 import {
   Badge,
@@ -571,9 +583,15 @@ function channelItems(ch) {
   ]
 }
 
+// What fills a template variable: a field of each record, or the same text for everyone
+function variableFill(v) {
+  if (v.fill_type === 'Fixed text') return v.value ? `"${v.value}"` : __('Empty text')
+  return v.field ? __('{0} field', [v.field]) : '—'
+}
+
 const setup = computed(() => {
   const b = props.broadcast
-  const variables = (b.template_variable_map || []).length
+  const variables = (b.template_variable_map || []).filter((v) => v.variable)
   const groups = channels.value.map((ch) => ({
     title: __(ch.channel),
     items: channelItems(ch),
@@ -584,12 +602,9 @@ const setup = computed(() => {
       b.recipient_source === 'Recipient List' && b.recipient_list
         ? { label: __('Audience'), value: b.recipient_list, to: { name: 'Recipient List', params: { docname: b.recipient_list } } }
         : { label: __('Audience'), value: __('Added by hand') },
-      {
-        label: __('Variables'),
-        value: variables
-          ? __('{0} from {1}', [variables, __(b.reference_doctype || 'records')])
-          : __('Not used'),
-      },
+      ...(variables.length
+        ? variables.map((v) => ({ label: `{{ ${v.variable} }}`, value: variableFill(v) }))
+        : [{ label: __('Variables'), value: __('Not used') }]),
       // the campaign is hidden in CRM for now, as on the broadcast form
     ],
   })
@@ -706,6 +721,27 @@ async function exportReport() {
   }
 }
 
+// One failed recipient sent again. An invalid address can't be, and a channel
+// still sending picks up nothing new, so those get no Retry.
+function canRetry(person) {
+  if (person.status !== 'Failed' || person.error_code === 'INVALID_ADDRESS') return false
+  const ch = channels.value.find((c) => c.channel === person.channel)
+  return !ch || ['Failed', 'Partially Failed'].includes(ch.status)
+}
+
+async function retryRecipient(person) {
+  busy.value = `retry:${person.name}`
+  try {
+    await call(`${API}.retry_broadcast_recipient`, { name: name.value, recipient: person.name })
+    toast.success(__('Retrying {0}', [person.recipient_name || person.address]))
+    emit('reload')
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not retry'))
+  } finally {
+    busy.value = ''
+  }
+}
+
 async function runAction(method, done) {
   busy.value = 'menu'
   try {
@@ -791,11 +827,6 @@ const menuOptions = computed(() => {
   // a scheduled one has its own Cancel schedule button in the header
   if (!isScheduled.value && statuses.some((s) => ['Scheduled', 'Queued', 'In Progress', 'Paused'].includes(s)))
     options.push({ label: __('Cancel broadcast'), icon: 'x', onClick: confirmCancel })
-  options.push({
-    label: __('Open in Desk'),
-    icon: 'external-link',
-    onClick: () => window.open(deskLink('Broadcast', name.value), '_blank'),
-  })
   return options
 })
 
