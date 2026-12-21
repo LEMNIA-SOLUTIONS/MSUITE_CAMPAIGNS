@@ -382,3 +382,39 @@ def requeue_failed_recipients(broadcast: str, channel: str) -> int:
 	frappe.db.sql(sql, {"broadcast": broadcast, "channel": channel, "now": now_val})
 	return int(frappe.db._cursor.rowcount or 0)
 
+
+def requeue_failed_recipient(broadcast: str, recipient: str) -> str | None:
+	"""Re-queue one failed recipient someone chose to send again.
+
+	Unlike Retry failed, it does not ask is_retryable: a person picked this
+	row. An invalid address is still never sent again.
+
+	Returns:
+		str | None: The recipient's channel when it moved to 'Retrying', else None.
+
+	Side effects:
+		One UPDATE on tabBroadcast Recipient (no commit; caller commits).
+	"""
+	channel = frappe.db.get_value(
+		"Broadcast Recipient",
+		{"name": recipient, "broadcast": broadcast, "status": "Failed"},
+		"channel",
+	)
+	if not channel:
+		return None
+	frappe.db.sql(
+		"""
+		UPDATE `tabBroadcast Recipient`
+		SET `status` = 'Retrying',
+			`retry_count` = `retry_count` + 1,
+			`failure_reason` = NULL,
+			`error_code` = NULL,
+			`modified` = %(now)s
+		WHERE `name` = %(recipient)s
+		  AND `status` = 'Failed'
+		  AND IFNULL(`error_code`, '') != 'INVALID_ADDRESS'
+		""",
+		{"recipient": recipient, "now": now_datetime()},
+	)
+	return channel if frappe.db._cursor.rowcount else None
+
