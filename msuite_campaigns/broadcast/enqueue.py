@@ -212,12 +212,14 @@ def run_chunk(broadcast: str, channel: str, first_name: str, last_name: str) -> 
 				)
 
 			err_msg = str(exc)[:MAX_FAILURE_REASON_LENGTH]
+			# An error the adapter did not answer for: Retry failed sends it again
 			apply_delivery_status(
 				broadcast,
 				channel,
 				pm_id,
 				"Failed",
 				failure_reason=err_msg,
+				is_retryable=True,
 			)
 
 	from msuite_campaigns.broadcast.counters import request_counter_refresh
