@@ -498,6 +498,21 @@ def retry(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	return res
 
 
+def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
+	"""Send one failed recipient again: requeue it and start its channel.
+
+	Side effects:
+		Updates the recipient, channel and Broadcast status, and enqueues delivery.
+	"""
+	from msuite_campaigns.broadcast import lifecycle
+
+	res = lifecycle.retry_recipient(broadcast, recipient)
+	for ch, st in res.items():
+		if st == "Queued":
+			start_channel(broadcast, ch)
+	return res
+
+
 def cancel(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	"""Cancel non-terminal channel rows on a Broadcast.
 

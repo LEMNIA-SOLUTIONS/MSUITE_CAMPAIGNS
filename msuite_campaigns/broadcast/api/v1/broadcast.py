@@ -871,6 +871,30 @@ def retry_failed_broadcast(name: str, channel: str = "") -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+def retry_broadcast_recipient(name: str, recipient: str) -> dict:
+	"""Send one failed recipient of a Broadcast again.
+
+	Params:
+		name: Broadcast document name.
+		recipient: Broadcast Recipient name.
+
+	Returns:
+		dict: Mapping of the recipient's channel to its new status.
+
+	Exceptions:
+		frappe.PermissionError: If user lacks write permission on Broadcast.
+		frappe.ValidationError: If the recipient cannot be sent again now.
+
+	Side effects:
+		Updates the recipient, channel and Broadcast status; enqueues delivery.
+	"""
+	frappe.has_permission("Broadcast", "write", doc=name, throw=True)
+	from msuite_campaigns.broadcast import hub
+
+	return hub.retry_recipient(name, recipient)
+
+
+@frappe.whitelist(methods=["POST"])
 def delete_broadcasts(names: str) -> dict:
 	"""Delete multiple Broadcast documents in batch, returning per-item outcomes.
 

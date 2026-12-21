@@ -197,11 +197,13 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		failed_rec = frappe.db.get_value(
 			"Broadcast Recipient",
 			rec_by_addr["+919844400001"],
-			["status", "failure_reason"],
+			["status", "failure_reason", "is_retryable"],
 			as_dict=True,
 		)
 		self.assertEqual(failed_rec.status, "Failed")
 		self.assertIn("WhatsApp API 500", failed_rec.failure_reason)
+		# Retry failed sends it again, so it shows as Retrying
+		self.assertEqual(failed_rec.is_retryable, 1)
 
 		# Verify DB status for the successful recipient (+919844400002)
 		succ_rec = frappe.db.get_value("Broadcast Recipient", rec_by_addr["+919844400002"], "status")

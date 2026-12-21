@@ -658,7 +658,7 @@ const CHANNEL_OPTIONS = [
       { fieldname: 'email_account', label: 'Send from', type: 'link', doctype: 'Email Account', query: 'msuite_campaigns.broadcast.api.v1.broadcast.sending_email_accounts', required: true },
       { fieldname: 'email_template', label: 'Template', type: 'link', doctype: 'Email Template', filters: { enabled: 1 }, required: true },
       { fieldname: 'subject_override', label: 'Subject · optional', type: 'data', placeholder: 'Uses the template subject' },
-      { fieldname: 'from_name', label: 'Sender name · optional', type: 'data', placeholder: 'Account default' },
+      { fieldname: 'from_name', label: 'Sender name · optional', type: 'data', placeholder: 'Uses the template sender name, else the account default' },
     ],
     stats: [
       ...STATS,
@@ -1284,27 +1284,31 @@ watch(
   { immediate: true },
 )
 
-// Picking an email template fills Subject with the template's subject. A
-// subject typed by hand is kept: it is replaced only while it is empty or
-// still the subject the previous template filled in.
-let templateSubject = ''
+// Picking an email template fills Subject and Sender name with the template's
+// subject and From Name. A value typed by hand is kept: each is replaced only
+// while it is empty or still what the previous template filled in.
+const TEMPLATE_FILLS = { subject_override: 'subject', from_name: 'from_name' }
+const templateFilled = { subject_override: '', from_name: '' }
 watch(
   () => [loading.value, rows.Email.email_template],
   async ([isLoading, template], old) => {
     if (isLoading) return
-    const subject = template
+    const values = template
       ? (await call('frappe.client.get_value', {
           doctype: 'Email Template',
           filters: { name: template },
-          fieldname: 'subject',
-        }))?.subject || ''
-      : ''
+          fieldname: Object.values(TEMPLATE_FILLS),
+        })) || {}
+      : {}
     if (template !== rows.Email.email_template) return
     const justLoaded = !old || old[0]
-    const current = rows.Email.subject_override || ''
-    if (!justLoaded && editable.value && (!current || current === templateSubject))
-      rows.Email.subject_override = subject
-    templateSubject = subject
+    for (const [field, source] of Object.entries(TEMPLATE_FILLS)) {
+      const value = values[source] || ''
+      const current = rows.Email[field] || ''
+      if (!justLoaded && editable.value && (!current || current === templateFilled[field]))
+        rows.Email[field] = value
+      templateFilled[field] = value
+    }
   },
   { immediate: true },
 )
