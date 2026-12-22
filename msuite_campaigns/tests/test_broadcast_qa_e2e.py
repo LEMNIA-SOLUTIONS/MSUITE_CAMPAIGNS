@@ -385,3 +385,30 @@ class TestBroadcastQAE2E(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value("Broadcast Recipient", failed[0].name, "status"), "Sent")
 		self.assertEqual(len(self.sent), 3)
+
+	def test_brd_029_the_confirm_box_warns_before_launch(self):
+		# A: defaults cover every variable; 2 people typed in; no warning
+		a = self._broadcast(
+			"BRD-029 A",
+			self._template("029c", body="<p>{{ last_name or '' }} {{ organization or 'your business' }}</p>"),
+			recipient_source="Individual",
+		)
+		people = [{"address": f"a1-{RUN}@example.com"}, {"address": f"a2-{RUN}@example.com"}]
+		res = api.launch_warnings(json.dumps(a.as_dict(), default=str), json.dumps(people))
+		self.assertEqual(res["blank_variables"], "")
+
+		# B: a list from CRM records, {{ organization }} {{ job_title }}, no mapping: warned, unsaved form
+		self._leads("e29b")
+		form = {
+			"doctype": "Broadcast",
+			"title": f"{PREFIX} BRD-029 B",
+			"recipient_source": "Recipient List",
+			"recipient_list": self._list_from_leads("e29b"),
+			"channels": [
+				{"channel": "Email", "status": "Draft", "email_account": ACCOUNT_EMAIL, "email_template": self._template("029d")}
+			],
+		}
+		warning = api.launch_warnings(json.dumps(form))["blank_variables"]
+		self.assertIn("{{ organization }}: empty for 3 of 3 recipients", warning)
+		self.assertIn("{{ job_title }}: empty for 3 of 3 recipients", warning)
+		self.assertFalse(frappe.db.exists("Broadcast", {"title": form["title"]}), "nothing is saved")
