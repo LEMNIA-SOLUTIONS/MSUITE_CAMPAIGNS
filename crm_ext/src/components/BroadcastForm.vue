@@ -162,13 +162,16 @@
                 <Button
                   v-if="editable"
                   variant="ghost"
-                  icon="x"
+                  :aria-label="__('Remove {0}', [person.address])"
+                  :title="__('Remove')"
                   @click="individualRows.splice(idx, 1)"
-                />
+                >
+                  <LucideX class="size-4" />
+                </Button>
               </div>
             </div>
             <p class="text-sm text-ink-gray-6">
-              {{ __('They are sent with the launch and are not saved with the draft.') }}
+              {{ __('They are saved with the draft and sent with the launch.') }}
             </p>
           </div>
         </Panel>
@@ -253,34 +256,6 @@
                   :disabled="!editable"
                   @update:modelValue="setReferenceDoctype"
                 />
-                <!-- the email template's own variables: each one not filled yet adds a row -->
-                <div v-if="rows.Email.enabled && templateVariables.length" class="flex flex-col gap-1.5">
-                  <span class="text-sm text-ink-gray-5">{{ __('This template uses') }}</span>
-                  <div class="flex flex-wrap gap-1.5">
-                    <template v-for="variable in templateVariables" :key="variable">
-                      <Badge
-                        v-if="filledVariables.has(variable)"
-                        variant="subtle"
-                        theme="green"
-                        :label="`{{ ${variable} }}`"
-                        :title="__('Filled below')"
-                      />
-                      <Button
-                        v-else
-                        size="sm"
-                        :label="`{{ ${variable} }}`"
-                        :disabled="!editable"
-                        :title="__('Add a row to fill {0}', [variable])"
-                        @click="addVariableRow(variable)"
-                      >
-                        <template #prefix><LucidePlus class="size-3.5" /></template>
-                      </Button>
-                    </template>
-                  </div>
-                  <span v-if="unfilledVariables.length" class="text-sm text-ink-gray-5">
-                    {{ __('A variable left unfilled is sent as written, unless the recipient list has a column with its name.') }}
-                  </span>
-                </div>
                 <div
                   v-for="(row, idx) in doc.template_variable_map"
                   :key="idx"
@@ -1239,18 +1214,40 @@ watch(
   { immediate: true },
 )
 
-const filledVariables = computed(
-  () => new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()).filter(Boolean)),
-)
-const unfilledVariables = computed(() => requiredVariables.value.filter((v) => !filledVariables.value.has(v)))
-
-// Fixed text until a record type is picked: only then are there fields to choose
-function addVariableRow(variable) {
-  const empty = doc.template_variable_map.find((row) => !(row.variable || '').trim() && !row.field && !row.value)
-  const fill_type = doc.reference_doctype ? FILL_FIELD : FIXED_TEXT
-  if (empty) Object.assign(empty, { variable, fill_type })
-  else doc.template_variable_map.push({ variable, fill_type, field: '', value: '' })
+// Each variable the email template uses gets a row of its own, so it can be
+// filled. A row the form added (_auto) and nobody filled is not saved and stops
+// nothing; it goes when the template stops using the variable. Its Fill with is
+// the record type's field of the same name, when there is one.
+function matchingField(variable) {
+  return fieldOptions.value.some((o) => o.value === variable) ? variable : ''
 }
+
+function syncVariableRows() {
+  if (!editable.value || !rows.Email?.enabled) return
+  const used = new Set(templateVariables.value)
+  const kept = doc.template_variable_map.filter(
+    (row) => !(row._auto && !isFilled(row) && !used.has(row.variable)),
+  )
+  if (kept.length !== doc.template_variable_map.length) doc.template_variable_map = kept
+  const present = new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()))
+  for (const variable of templateVariables.value) {
+    if (!present.has(variable))
+      doc.template_variable_map.push({ variable, fill_type: FILL_FIELD, field: '', value: '', _auto: true })
+  }
+  for (const row of doc.template_variable_map) {
+    if (row.fill_type !== FIXED_TEXT && !row.field) {
+      const field = matchingField((row.variable || '').trim())
+      if (field) row.field = field
+    }
+  }
+}
+
+watch(
+  // the map itself too: loading a draft replaces it
+  () => [templateVariables.value, doc.reference_doctype, fieldOptions.value, editable.value, rows.Email?.enabled, doc.template_variable_map],
+  syncVariableRows,
+  { deep: false },
+)
 
 function setReferenceDoctype(doctype) {
   doc.reference_doctype = doctype || ''
@@ -1385,26 +1382,31 @@ watch(
 )
 
 // Picking an email template fills Subject and Sender name with the template's
-// subject and From Name. A value typed by hand is kept: each is replaced only
-// while it is empty or still what the previous template filled in. Opening a
-// draft (a copy too) fills only the ones still empty.
+// subject and From Name; with no From Name, Sender name is the Send from
+// account's name, the one its emails go out with. A value typed by hand is kept:
+// each is replaced only while it is empty or still what was filled in before.
+// Opening a draft (a copy too) fills only the ones still empty.
 const TEMPLATE_FILLS = { subject_override: 'subject', from_name: 'from_name' }
 const templateFilled = { subject_override: '', from_name: '' }
 watch(
-  () => [loading.value, rows.Email.email_template],
-  async ([isLoading, template], old) => {
+  () => [loading.value, rows.Email.email_template, rows.Email.email_account],
+  async ([isLoading, template, account], old) => {
     if (isLoading) return
-    const values = template
-      ? (await call('frappe.client.get_value', {
-          doctype: 'Email Template',
-          filters: { name: template },
-          fieldname: Object.values(TEMPLATE_FILLS),
-        })) || {}
-      : {}
-    if (template !== rows.Email.email_template) return
+    const [values, accountName] = await Promise.all([
+      template
+        ? call('frappe.client.get_value', {
+            doctype: 'Email Template',
+            filters: { name: template },
+            fieldname: Object.values(TEMPLATE_FILLS),
+          }).then((v) => v || {})
+        : {},
+      account ? accountSenderName(account) : '',
+    ])
+    if (template !== rows.Email.email_template || account !== rows.Email.email_account) return
+    const filled = { subject: values.subject || '', from_name: values.from_name || accountName || '' }
     const justLoaded = !old || old[0]
     for (const [field, source] of Object.entries(TEMPLATE_FILLS)) {
-      const value = values[source] || ''
+      const value = filled[source]
       const current = rows.Email[field] || ''
       const replace = justLoaded ? !current && value : !current || current === templateFilled[field]
       if (editable.value && replace) rows.Email[field] = value
@@ -1414,6 +1416,20 @@ watch(
   { immediate: true },
 )
 
+// The name an Email Account's emails go out with
+async function accountSenderName(account) {
+  try {
+    const v = await call('frappe.client.get_value', {
+      doctype: 'Email Account',
+      filters: { name: account },
+      fieldname: ['display_name', 'email_account_name'],
+    })
+    return v?.display_name || v?.email_account_name || ''
+  } catch {
+    return ''
+  }
+}
+
 // Shows the variable rows' inline errors once Save or Launch has been tried.
 const checkVariables = ref(false)
 
@@ -1422,6 +1438,7 @@ const checkVariables = ref(false)
 // set but the variable is not named. An empty row is not a problem; it is left
 // out when saving.
 function variableRowProblem(row) {
+  if (row._auto && !isFilled(row)) return ''
   const variable = (row.variable || '').trim()
   const fixed = row.fill_type === FIXED_TEXT
   if (variable && fixed && !(row.value || '').trim()) return 'value'
@@ -1545,7 +1562,7 @@ function buildDoc() {
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
     template_variable_map: doc.template_variable_map
       .filter((r) => r.variable?.trim() && isFilled(r))
-      .map((r) => ({ ...r, doctype: 'Broadcast Template Variable' })),
+      .map(({ _auto, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
     products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
     channels,
     ...(isNew.value && { status: 'Draft' }),
@@ -1637,14 +1654,18 @@ async function launch(allowBlankVariables = false) {
 
 // Some emails would have an empty variable: say which, and let the person
 // fix it or launch anyway.
-function confirmBlankVariables(html) {
-  // the server sends "intro <ul><li>…</li></ul> advice"; the dialog shows one paragraph
+// the server sends "intro <ul><li>…</li></ul> advice"; a dialog shows one paragraph
+function flattenWarning(html) {
   const page = new DOMParser().parseFromString(html, 'text/html')
   const items = [...page.querySelectorAll('li')].map((li) => li.textContent.trim())
   page.querySelectorAll('ul').forEach((ul) => ul.replaceWith(` ${items.join('; ')}. `))
+  return (page.body.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
+function confirmBlankVariables(html) {
   $dialog({
     title: __('Some emails have empty values'),
-    message: (page.body.textContent || '').replace(/\s+/g, ' ').trim(),
+    message: flattenWarning(html),
     size: 'md',
     actions: [
       { label: __('Go back'), onClick: ({ close }) => close() },
@@ -1708,30 +1729,43 @@ async function confirmLaunch() {
     return
   }
   busy.value = 'launch'
-  const preview = await launchAudience()
+  const [preview, warning] = await Promise.all([launchAudience(), blankVariablesWarning()])
   busy.value = ''
   const audience = preview
     ? audienceText(preview)
     : doc.recipient_source === 'Recipient List'
       ? __('It goes to everyone in {0}.', [doc.recipient_list])
       : __('It goes to the {0} people you added.', [individualRows.value.length])
+  const when = isScheduled.value ? __('It goes out at the scheduled time.') : __('It goes out right away.')
+  // empty variables are said here, before launching, not after
   $dialog({
-    title: __('Launch this broadcast?'),
-    message: isScheduled.value
-      ? `${audience} ${__('It goes out at the scheduled time.')}`
-      : `${audience} ${__('It goes out right away.')}`,
+    title: warning ? __('Launch with empty values?') : __('Launch this broadcast?'),
+    message: [audience, when, warning && flattenWarning(warning)].filter(Boolean).join(' '),
     size: 'md',
     actions: [
-      { label: __('Cancel'), onClick: ({ close }) => close() },
+      { label: warning ? __('Go back') : __('Cancel'), onClick: ({ close }) => close() },
       {
-        label: __('Launch'),
+        label: warning ? __('Launch anyway') : __('Launch'),
         variant: 'solid',
         onClick: ({ close }) => {
           close()
-          launch()
+          launch(Boolean(warning))
         },
       },
     ],
   })
+}
+
+async function blankVariablesWarning() {
+  if (!rows.Email?.enabled || !rows.Email.email_template) return ''
+  try {
+    const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.launch_warnings', {
+      doc: JSON.stringify(buildDoc()),
+      individual_rows: doc.recipient_source === 'Individual' ? JSON.stringify(individualRows.value) : '[]',
+    })
+    return res?.blank_variables || ''
+  } catch {
+    return ''
+  }
 }
 </script>
