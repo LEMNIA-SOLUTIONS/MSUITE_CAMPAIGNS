@@ -238,6 +238,11 @@ The adapter dictionary must contain the following keys:
 - **Create, edit and launch**: A user needs an administrator role (`System Manager`, `MSuite Admin`, `Campaign Manager`) or the channel role for every channel row on the broadcast (`WhatsApp User` or `WhatsApp Manager` for WhatsApp, `Email User` or `Email Manager` for Email, `SMS User` or `SMS Manager` for SMS). `Campaign User` counts as holding every channel for read, create, edit and launch.
 - **Delete**: A user needs an administrator role or the manager role of every channel on the broadcast (`WhatsApp Manager`, `Email Manager`, `SMS Manager`). `Campaign User` and the plain channel user roles cannot delete.
 - **Read and Inspect**: Viewing a broadcast requires an administrator role, `MSuite Viewer`, or at least one matching channel role. Users with partial roles only see channel rows and recipient logs that match their permissions. The system applies SQL filters via `permission_query_conditions`.
+- **Template Variable Record Sources (`record_fields`)**:
+  - Allowed `reference_doctype` values for field-mapped template variables are restricted to `RECORD_FILL_DOCTYPES`: `CRM Lead`, `CRM Deal`, `Contact`, and `CRM Organization`.
+  - Saving a `Broadcast` with field-mapped template variables checks `check_record_doctype` when the mapping or `reference_doctype` changes or the broadcast is still a draft, and checks `check_mapped_fields_readable` (DocType read plus `frappe.model.get_permitted_fields`) when the mapping or `reference_doctype` changes.
+  - `preview_email` and `Broadcast.check_email_variables_filled` (used by `launch_warnings` and launch) call `fill_from_records` and `fill_names` with `check_permissions=True` (using `frappe.get_list` and permitted fields, skipping unreadable records/doctypes/fields); `materializer.py` stays `check_permissions=False` (`frappe.get_all`) so actual sends fill every recipient.
+  - **Behaviour change**: Desk drafts using another record type can no longer be saved or launched; already-launched broadcasts with an older `reference_doctype` can still be saved for status updates when `reference_doctype` and mapped fields are unchanged.
 
 ##### Plan Gates
 - `check_broadcast`: Validates that the subscription plan includes the `bulk_messaging` feature before saving a broadcast.

@@ -1294,8 +1294,8 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 	from msuite_campaigns.broadcast.record_fields import fill_from_records, fill_names
 
 	# the same values the email gets at launch, read from the recipient's record
-	fill_from_records(b_doc, "Email", [recipient])
-	fill_names("Email", [recipient])
+	fill_from_records(b_doc, "Email", [recipient], check_permissions=True)
+	fill_names("Email", [recipient], check_permissions=True)
 
 	# the same rule as the launch warning: a variable used without a default and empty here
 	required = template_check.required_variables(row.email_template, row.subject_override)

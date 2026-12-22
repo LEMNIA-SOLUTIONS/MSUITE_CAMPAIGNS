@@ -20,6 +20,8 @@ from msuite_core.services.permissions.roles import (
 
 CHANNELS: tuple[str, ...] = ("WhatsApp", "Email", "SMS")
 
+RECORD_FILL_DOCTYPES: tuple[str, ...] = ("CRM Lead", "CRM Deal", "Contact", "CRM Organization")
+
 BROADCAST_STATUSES: tuple[str, ...] = (
 	"Draft",
 	"Scheduled",

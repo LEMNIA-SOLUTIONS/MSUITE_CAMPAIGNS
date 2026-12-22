@@ -234,6 +234,7 @@ class Broadcast(Document):
 		self._validate_foreign_channel_fields()
 		self._validate_recipient_source()
 		self._validate_products()
+		self._validate_record_source()
 		self._compile_template_variables()
 		self._validate_schedule_mode()
 		self._validate_scheduled_time()
@@ -326,8 +327,8 @@ class Broadcast(Document):
 		recipients = self._email_recipients(individual_rows)
 		if not recipients:
 			return
-		fill_from_records(self, "Email", recipients)
-		fill_names("Email", recipients)
+		fill_from_records(self, "Email", recipients, check_permissions=True)
+		fill_names("Email", recipients, check_permissions=True)
 		missing = template_check.empty_recipients(required, template_check.variable_mapping(row), recipients)
 		if not missing:
 			return
@@ -537,6 +538,29 @@ class Broadcast(Document):
 			if not has_whatsapp:
 				p_label = self.meta.get_label("products") or "Products"
 				frappe.throw(_("{0} are only allowed when a WhatsApp channel is present.").format(p_label))
+
+	def _validate_record_source(self) -> None:
+		"""Validate Reference Doctype and mapped field read permissions on Broadcast save."""
+		from msuite_campaigns.broadcast.record_fields import (
+			check_mapped_fields_readable,
+			check_record_doctype,
+			mapped_fields,
+		)
+
+		fields = mapped_fields(self)
+		if not fields:
+			return
+
+		before = self.get_doc_before_save()
+		changed = (
+			not before
+			or before.get("reference_doctype") != self.reference_doctype
+			or mapped_fields(before) != fields
+		)
+		if changed or self.is_draft():
+			check_record_doctype(self.reference_doctype)
+		if changed:
+			check_mapped_fields_readable(self)
 
 	def _compile_template_variables(self) -> None:
 		"""Write the Template Variables table into each channel row's `template_variables` JSON.
