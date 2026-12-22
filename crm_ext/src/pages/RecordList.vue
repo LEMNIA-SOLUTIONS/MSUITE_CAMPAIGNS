@@ -413,27 +413,59 @@ function confirmDelete() {
   })
 }
 
-async function deleteSelected() {
+async function deleteSelected(unlink = false) {
   deleting.value = true
   try {
-    const res = await call(props.section.deleteMethod, { names: JSON.stringify([...selected.value]) })
+    const res = await call(props.section.deleteMethod, {
+      names: JSON.stringify([...selected.value]),
+      ...(unlink ? { unlink: 1 } : {}),
+    })
     const deleted = Array.isArray(res?.deleted) ? res.deleted.length : Number(res?.deleted || 0)
     const failed = res?.failed || []
+    // linked ones get their own question instead of an error
+    const linked = !unlink && props.section.unlinkNote ? failed.filter((f) => f.linked) : []
+    const others = failed.filter((f) => !linked.includes(f))
     if (deleted) toast.success(__('Deleted {0}', [deleted]))
-    if (failed.length) {
+    if (others.length) {
       const titles = Object.fromEntries(rows.value.map((r) => [r.name, r[columns.value[0].key] || r.name]))
-      const lines = failed.slice(0, 3).map((f) => `${titles[f.name] || f.name}: ${f.reason}`)
-      if (failed.length > 3) lines.push(__('and {0} more', [failed.length - 3]))
+      const lines = others.slice(0, 3).map((f) => `${titles[f.name] || f.name}: ${f.reason}`)
+      if (others.length > 3) lines.push(__('and {0} more', [others.length - 3]))
       toast.error(__('Not deleted: {0}', [lines.join('; ')]))
     }
     // keep the ones that could not go selected, so they can be dealt with
     selected.value = new Set(failed.map((f) => f.name))
+    if (linked.length) offerUnlink(linked.map((f) => f.name))
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not delete'))
   } finally {
     deleting.value = false
     load()
   }
+}
+
+// Some records are kept only because other records point at them: offer to
+// clear those references and delete again.
+function offerUnlink(names) {
+  const count = names.length
+  const what = __(props.section.label).toLowerCase()
+  $dialog({
+    title: __('Unlink and delete {0} {1}?', [count, what]),
+    message: __(props.section.unlinkNote),
+    size: 'sm',
+    actions: [
+      { label: __('Keep them'), onClick: ({ close }) => close() },
+      {
+        label: __('Unlink and delete'),
+        variant: 'solid',
+        theme: 'red',
+        onClick: ({ close }) => {
+          close()
+          selected.value = new Set(names)
+          deleteSelected(true)
+        },
+      },
+    ],
+  })
 }
 
 // A text box matches part of the value, a dropdown the whole of it.

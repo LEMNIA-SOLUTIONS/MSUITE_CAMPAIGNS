@@ -16,7 +16,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from msuite_campaigns.audience.api.v1.audience import _loads
-from msuite_campaigns.broadcast.constants import CHANNELS
+from msuite_campaigns.broadcast.constants import CHANNELS, STATUS_IN_PROGRESS, STATUS_QUEUED
 from msuite_core.utils.import_guard import assert_importable
 from msuite_core.utils.pagination import cap_rows, clamp_page_length
 
@@ -28,6 +28,8 @@ MAX_LIST_LIMIT: int = 1000
 DEFAULT_PAGE_LENGTH: int = 50
 MAX_PAGE_LENGTH: int = 500
 MAX_BULK_DELETE_COUNT: int = 100
+# A broadcast in these states still reads its list, so the list stays linked
+_SENDING_STATUSES: tuple[str, ...] = (STATUS_QUEUED, STATUS_IN_PROGRESS)
 MAX_CONTACTS_PAYLOAD: int = 5000
 DEFAULT_REGION: str = "IN"
 VALID_SOURCES: set[str] = {"Manual", "CSV Upload", "DocType Import"}
@@ -202,16 +204,18 @@ def delete_recipient_list(name: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def bulk_delete_recipient_lists(names: str | list) -> dict:
+def bulk_delete_recipient_lists(names: str | list, unlink: int | str = 0) -> dict:
 	"""Batch delete recipient lists by list of names.
 
 	Args:
 		names: JSON array string or Python list of recipient list names.
+		unlink: When truthy, first clear the list from the broadcasts and
+			automation steps that use it, so it can be deleted.
 
 	Returns:
 		dict: {"ok": True, "deleted": int, "failed": [{"name", "reason"}]}. A list
 		that cannot go, such as one a broadcast uses, is left and reported in
-		"failed"; the others are still deleted.
+		"failed" with "linked": True; the others are still deleted.
 
 	Raises:
 		frappe.PermissionError: If caller lacks delete permission.
@@ -239,17 +243,47 @@ def bulk_delete_recipient_lists(names: str | list) -> dict:
 			savepoint = f"delete_recipient_list_{idx}"
 			frappe.db.savepoint(savepoint)
 			try:
+				if frappe.utils.cint(unlink):
+					unlink_recipient_list(name)
 				frappe.delete_doc(DOCTYPE, name, ignore_permissions=False)
 				deleted += 1
 			except frappe.LinkExistsError:
 				frappe.db.rollback(save_point=savepoint)
 				frappe.clear_messages()
-				failed.append({"name": name, "reason": _("A broadcast uses this list.")})
+				failed.append({"name": name, "reason": _("A broadcast uses this list."), "linked": True})
 			except frappe.ValidationError as exc:
 				frappe.db.rollback(save_point=savepoint)
 				frappe.clear_messages()
 				failed.append({"name": name, "reason": frappe.utils.strip_html(str(exc))[:200]})
 	return {"ok": True, "deleted": deleted, "failed": failed}
+
+
+def unlink_recipient_list(name: str) -> None:
+	"""Clear a recipient list from every record that links to it.
+
+	A broadcast that is queued or sending keeps the list, since it still
+	reads from it; the delete of the list then fails as before.
+
+	Args:
+		name: Recipient List document name.
+
+	Side effects:
+		Sets the link field to NULL on the linked records.
+	"""
+	from frappe.model.rename_doc import get_link_fields
+
+	for field in get_link_fields(DOCTYPE):
+		if field.get("issingle"):
+			continue
+		table = frappe.qb.DocType(field["parent"])
+		query = (
+			frappe.qb.update(table)
+			.set(table[field["fieldname"]], None)
+			.where(table[field["fieldname"]] == name)
+		)
+		if field["parent"] == "Broadcast":
+			query = query.where(table.status.notin(_SENDING_STATUSES))
+		query.run()
 
 
 @frappe.whitelist()
