@@ -203,21 +203,27 @@ def variable_mapping(channel_row: Any) -> dict[str, dict]:
 
 
 def empty_variables(required: set[str], mapping: dict[str, dict], recipients: list[dict]) -> dict[str, int]:
-	"""Count, per required variable, the recipients it would be empty for.
+	"""Count, per required variable, the recipients it would be empty for (see `empty_recipients`)."""
+	return {name: len(who) for name, who in empty_recipients(required, mapping, recipients).items()}
+
+
+def empty_recipients(required: set[str], mapping: dict[str, dict], recipients: list[dict]) -> dict[str, list[str]]:
+	"""Per required variable, the recipients it would be empty for, by address.
 
 	Args:
 		required: Variables the template needs a value for.
 		mapping: The broadcast's variable mapping (see `variable_mapping`).
-		recipients: Dicts with `recipient_name` and `recipient_data`, after their
-			record's mapped fields were added.
+		recipients: Dicts with `address`, `recipient_name` and `recipient_data`, after
+			their record's mapped fields were added.
 
 	Returns:
-		dict[str, int]: Variable name to the number of recipients it is empty for.
+		dict[str, list[str]]: Variable name to the addresses (or names) it is empty for,
+			in recipient order; variables filled for everyone are left out.
 	"""
-	missing: dict[str, int] = {}
+	missing: dict[str, list[str]] = {}
 	for name in sorted(required):
 		entry = mapping.get(name) or {}
-		count = 0
+		who: list[str] = []
 		for recipient in recipients:
 			if entry.get("type") == "static":
 				value = entry.get("value")
@@ -228,9 +234,9 @@ def empty_variables(required: set[str], mapping: dict[str, dict], recipients: li
 				if value in (None, "") and name in ("recipient_name", "first_name"):
 					value = recipient.get("recipient_name")
 			if value is None or not str(value).strip():
-				count += 1
-		if count:
-			missing[name] = count
+				who.append(recipient.get("address") or recipient.get("recipient_name") or "?")
+		if who:
+			missing[name] = who
 	return missing
 
 

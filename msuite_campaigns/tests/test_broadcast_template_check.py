@@ -160,7 +160,7 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 		rows = [{"address": "a@example.com", "recipient_name": "A"}, {"address": "b@example.com"}]
 		with self.assertRaises(template_check.BlankTemplateVariables) as ctx:
 			doc.check_email_variables_filled(rows)
-		self.assertIn("{{ company }}: empty for 2 of 2 recipients", str(ctx.exception))
+		self.assertIn("{{ company }}: empty for 2 of 2 recipients (a@example.com, b@example.com)", str(ctx.exception))
 
 	def test_launch_anyway_skips_the_warning(self):
 		doc = _broadcast(_template(), _recipient_list([{"email": "a@example.com"}]))
@@ -254,3 +254,11 @@ class TestPreviewReportsUnfilled(IntegrationTestCase):
 		res = bc_api.preview_email(json.dumps(doc.as_dict(), default=str))
 		self.assertEqual(res["unfilled"], ["company"])
 		self.assertIn("Dear Aditya", res["html"])
+
+
+class TestWarningNamesRecipients(IntegrationTestCase):
+	def test_the_first_five_are_named_then_a_count(self):
+		from msuite_campaigns.broadcast.doctype.broadcast.broadcast import _named
+
+		self.assertEqual(_named(["a", "b"]), "a, b")
+		self.assertEqual(_named([str(i) for i in range(8)]), "0, 1, 2, 3, 4 and 3 more")

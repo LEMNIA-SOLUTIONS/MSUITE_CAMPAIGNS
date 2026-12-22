@@ -328,16 +328,17 @@ class Broadcast(Document):
 			return
 		fill_from_records(self, "Email", recipients)
 		fill_names("Email", recipients)
-		missing = template_check.empty_variables(required, template_check.variable_mapping(row), recipients)
+		missing = template_check.empty_recipients(required, template_check.variable_mapping(row), recipients)
 		if not missing:
 			return
 
 		total = len(recipients)
 		lines = "".join(
-			"<li>{0}</li>".format(
-				_("{0}: empty for {1} of {2} recipients").format(f"{{{{ {name} }}}}", count, total)
+			"<li>{0} ({1})</li>".format(
+				_("{0}: empty for {1} of {2} recipients").format(f"{{{{ {name} }}}}", len(who), total),
+				frappe.utils.escape_html(_named(who)),
 			)
-			for name, count in missing.items()
+			for name, who in missing.items()
 		)
 		frappe.throw(
 			_("Some emails would have an empty value where the template uses a variable:")
@@ -717,3 +718,14 @@ class Broadcast(Document):
 			if not recipient_names:
 				break
 			frappe.db.delete("Broadcast Recipient", {"name": ["in", recipient_names]})
+
+
+# How many recipients a launch warning names for each empty variable
+NAMED_IN_WARNING = 5
+
+
+def _named(who: list[str]) -> str:
+	"""The first few recipients, and how many more: "a@x.com, b@y.com and 3 more"."""
+	shown = ", ".join(who[:NAMED_IN_WARNING])
+	rest = len(who) - NAMED_IN_WARNING
+	return _("{0} and {1} more").format(shown, rest) if rest > 0 else shown

@@ -412,3 +412,31 @@ class TestBroadcastQAE2E(IntegrationTestCase):
 		self.assertIn("{{ organization }}: empty for 3 of 3 recipients", warning)
 		self.assertIn("{{ job_title }}: empty for 3 of 3 recipients", warning)
 		self.assertFalse(frappe.db.exists("Broadcast", {"title": form["title"]}), "nothing is saved")
+
+	def test_brd_034_a_brand_new_address_gets_the_default_and_a_sensible_lead(self):
+		from msuite_email.msuite_email.broadcast_channel import _name_from_address
+
+		email = f"kdb9gb6dh{RUN.lower()}@example.com"
+		template = self._template("034n", body="<p>Hi {{ first_name or 'there' }}</p>")
+		for attempt in ("first", "second"):
+			self.sent.clear()
+			b = self._broadcast(f"BRD-034 {attempt}", template, recipient_source="Individual")
+			self._launch(b.name, individual_rows=json.dumps([{"address": email}]))
+			# the template's default, never the text before the @
+			self.assertIn("Hi there", self.sent[0]["html"], attempt)
+
+		leads = frappe.get_all("CRM Lead", {"email": email}, ["first_name", "last_name"])
+		self.assertEqual(len(leads), 1, "one lead, made by the first send")
+		self.assertEqual(leads[0].first_name, email)
+		# an address that reads as a name gives one
+		self.assertEqual(_name_from_address("john.smith@x.com"), ["John", "Smith"])
+		self.assertEqual(_name_from_address("kdb9gb6dh@mozmail.com"), ["kdb9gb6dh@mozmail.com"])
+
+	def test_brd_034_a_lead_named_after_its_mailbox_is_not_used_as_a_greeting(self):
+		email = f"zq7x{RUN.lower()}@example.com"
+		frappe.get_doc({"doctype": "CRM Lead", "first_name": email.split("@")[0], "email": email}).insert(
+			ignore_permissions=True, ignore_mandatory=True
+		)
+		b = self._broadcast("BRD-034 old lead", self._template("034o", body="<p>Hi {{ first_name or 'there' }}</p>"), recipient_source="Individual")
+		self._launch(b.name, individual_rows=json.dumps([{"address": email}]))
+		self.assertIn("Hi there", self.sent[0]["html"])
