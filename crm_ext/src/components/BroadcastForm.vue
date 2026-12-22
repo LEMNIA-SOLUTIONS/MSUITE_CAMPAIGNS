@@ -1385,26 +1385,31 @@ watch(
 )
 
 // Picking an email template fills Subject and Sender name with the template's
-// subject and From Name. A value typed by hand is kept: each is replaced only
-// while it is empty or still what the previous template filled in. Opening a
-// draft (a copy too) fills only the ones still empty.
+// subject and From Name; with no From Name, Sender name is the Send from
+// account's name, the one its emails go out with. A value typed by hand is kept:
+// each is replaced only while it is empty or still what was filled in before.
+// Opening a draft (a copy too) fills only the ones still empty.
 const TEMPLATE_FILLS = { subject_override: 'subject', from_name: 'from_name' }
 const templateFilled = { subject_override: '', from_name: '' }
 watch(
-  () => [loading.value, rows.Email.email_template],
-  async ([isLoading, template], old) => {
+  () => [loading.value, rows.Email.email_template, rows.Email.email_account],
+  async ([isLoading, template, account], old) => {
     if (isLoading) return
-    const values = template
-      ? (await call('frappe.client.get_value', {
-          doctype: 'Email Template',
-          filters: { name: template },
-          fieldname: Object.values(TEMPLATE_FILLS),
-        })) || {}
-      : {}
-    if (template !== rows.Email.email_template) return
+    const [values, accountName] = await Promise.all([
+      template
+        ? call('frappe.client.get_value', {
+            doctype: 'Email Template',
+            filters: { name: template },
+            fieldname: Object.values(TEMPLATE_FILLS),
+          }).then((v) => v || {})
+        : {},
+      account ? accountSenderName(account) : '',
+    ])
+    if (template !== rows.Email.email_template || account !== rows.Email.email_account) return
+    const filled = { subject: values.subject || '', from_name: values.from_name || accountName || '' }
     const justLoaded = !old || old[0]
     for (const [field, source] of Object.entries(TEMPLATE_FILLS)) {
-      const value = values[source] || ''
+      const value = filled[source]
       const current = rows.Email[field] || ''
       const replace = justLoaded ? !current && value : !current || current === templateFilled[field]
       if (editable.value && replace) rows.Email[field] = value
@@ -1413,6 +1418,20 @@ watch(
   },
   { immediate: true },
 )
+
+// The name an Email Account's emails go out with
+async function accountSenderName(account) {
+  try {
+    const v = await call('frappe.client.get_value', {
+      doctype: 'Email Account',
+      filters: { name: account },
+      fieldname: ['display_name', 'email_account_name'],
+    })
+    return v?.display_name || v?.email_account_name || ''
+  } catch {
+    return ''
+  }
+}
 
 // Shows the variable rows' inline errors once Save or Launch has been tried.
 const checkVariables = ref(false)
@@ -1637,14 +1656,18 @@ async function launch(allowBlankVariables = false) {
 
 // Some emails would have an empty variable: say which, and let the person
 // fix it or launch anyway.
-function confirmBlankVariables(html) {
-  // the server sends "intro <ul><li>…</li></ul> advice"; the dialog shows one paragraph
+// the server sends "intro <ul><li>…</li></ul> advice"; a dialog shows one paragraph
+function flattenWarning(html) {
   const page = new DOMParser().parseFromString(html, 'text/html')
   const items = [...page.querySelectorAll('li')].map((li) => li.textContent.trim())
   page.querySelectorAll('ul').forEach((ul) => ul.replaceWith(` ${items.join('; ')}. `))
+  return (page.body.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
+function confirmBlankVariables(html) {
   $dialog({
     title: __('Some emails have empty values'),
-    message: (page.body.textContent || '').replace(/\s+/g, ' ').trim(),
+    message: flattenWarning(html),
     size: 'md',
     actions: [
       { label: __('Go back'), onClick: ({ close }) => close() },
@@ -1708,30 +1731,43 @@ async function confirmLaunch() {
     return
   }
   busy.value = 'launch'
-  const preview = await launchAudience()
+  const [preview, warning] = await Promise.all([launchAudience(), blankVariablesWarning()])
   busy.value = ''
   const audience = preview
     ? audienceText(preview)
     : doc.recipient_source === 'Recipient List'
       ? __('It goes to everyone in {0}.', [doc.recipient_list])
       : __('It goes to the {0} people you added.', [individualRows.value.length])
+  const when = isScheduled.value ? __('It goes out at the scheduled time.') : __('It goes out right away.')
+  // empty variables are said here, before launching, not after
   $dialog({
-    title: __('Launch this broadcast?'),
-    message: isScheduled.value
-      ? `${audience} ${__('It goes out at the scheduled time.')}`
-      : `${audience} ${__('It goes out right away.')}`,
+    title: warning ? __('Launch with empty values?') : __('Launch this broadcast?'),
+    message: [audience, when, warning && flattenWarning(warning)].filter(Boolean).join(' '),
     size: 'md',
     actions: [
-      { label: __('Cancel'), onClick: ({ close }) => close() },
+      { label: warning ? __('Go back') : __('Cancel'), onClick: ({ close }) => close() },
       {
-        label: __('Launch'),
+        label: warning ? __('Launch anyway') : __('Launch'),
         variant: 'solid',
         onClick: ({ close }) => {
           close()
-          launch()
+          launch(Boolean(warning))
         },
       },
     ],
   })
+}
+
+async function blankVariablesWarning() {
+  if (!rows.Email?.enabled || !rows.Email.email_template) return ''
+  try {
+    const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.launch_warnings', {
+      doc: JSON.stringify(buildDoc()),
+      individual_rows: doc.recipient_source === 'Individual' ? JSON.stringify(individualRows.value) : '[]',
+    })
+    return res?.blank_variables || ''
+  } catch {
+    return ''
+  }
 }
 </script>

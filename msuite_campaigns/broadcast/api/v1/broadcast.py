@@ -1208,6 +1208,34 @@ def _email_adapter_call(key: str, *args) -> Any:
 
 
 @frappe.whitelist()
+def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
+	"""What the launch check would warn about, for the confirm box, before anything is saved.
+
+	Params:
+		doc: Broadcast as JSON: the form's current content, saved or not.
+		individual_rows: JSON list of {address, recipient_name} when the source is Individual.
+
+	Returns:
+		dict: {"blank_variables": the warning text, or ""}
+	"""
+	from msuite_campaigns.broadcast import template_check
+
+	frappe.has_permission("Broadcast", "read", throw=True)
+	data = _loads(doc, {})
+	data["doctype"] = "Broadcast"
+	b_doc = frappe.get_doc(data)
+	if b_doc.recipient_source == "Recipient List" and b_doc.recipient_list:
+		frappe.has_permission("Recipient List", "read", doc=b_doc.recipient_list, throw=True)
+	b_doc._compile_template_variables()
+	try:
+		b_doc.check_email_variables_filled(_loads(individual_rows, []))
+	except template_check.BlankTemplateVariables as exc:
+		frappe.clear_messages()
+		return {"blank_variables": str(exc)}
+	return {"blank_variables": ""}
+
+
+@frappe.whitelist()
 def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dict:
 	"""Render a broadcast's email for one sample recipient, before launch.
 

@@ -29054,35 +29054,54 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 			subject_override: "",
 			from_name: ""
 		};
-		B(() => [_.value, E.Email.email_template], async ([e, t], n) => {
+		B(() => [
+			_.value,
+			E.Email.email_template,
+			E.Email.email_account
+		], async ([e, t, n], r) => {
 			if (e) return;
-			let r = t && await RE("frappe.client.get_value", {
+			let [i, a] = await Promise.all([t ? RE("frappe.client.get_value", {
 				doctype: "Email Template",
 				filters: { name: t },
 				fieldname: Object.values(qe)
-			}) || {};
-			if (t !== E.Email.email_template) return;
-			let i = !n || n[0];
+			}).then((e) => e || {}) : {}, n ? Ye(n) : ""]);
+			if (t !== E.Email.email_template || n !== E.Email.email_account) return;
+			let o = {
+				subject: i.subject || "",
+				from_name: i.from_name || a || ""
+			}, s = !r || r[0];
 			for (let [e, t] of Object.entries(qe)) {
-				let n = r[t] || "", a = E.Email[e] || "", o = i ? !a && n : !a || a === Je[e];
-				be.value && o && (E.Email[e] = n), Je[e] = n;
+				let n = o[t], r = E.Email[e] || "", i = s ? !r && n : !r || r === Je[e];
+				be.value && i && (E.Email[e] = n), Je[e] = n;
 			}
 		}, { immediate: !0 });
-		let Ye = /* @__PURE__ */ L(!1);
-		function Xe(e) {
+		async function Ye(e) {
+			try {
+				let t = await RE("frappe.client.get_value", {
+					doctype: "Email Account",
+					filters: { name: e },
+					fieldname: ["display_name", "email_account_name"]
+				});
+				return t?.display_name || t?.email_account_name || "";
+			} catch {
+				return "";
+			}
+		}
+		let Xe = /* @__PURE__ */ L(!1);
+		function Ze(e) {
 			let t = (e.variable || "").trim(), n = e.fill_type === LN;
 			return t && n && !(e.value || "").trim() ? "value" : t && !n && !e.field ? "field" : !t && (n || e.field) ? "variable" : "";
 		}
-		function Ze() {
+		function Qe() {
 			for (let e of T.template_variable_map) {
-				let t = Xe(e);
+				let t = Ze(e);
 				if (t === "field") return __("Pick a field for {0}.", [e.variable.trim()]);
 				if (t === "value") return __("Enter the text for {0}.", [e.variable.trim()]);
 				if (t === "variable") return __("Name the variable in each Template variables row.");
 			}
 			return "";
 		}
-		let Qe = /* @__PURE__ */ Gt({
+		let $e = /* @__PURE__ */ Gt({
 			open: !1,
 			loading: !1,
 			error: "",
@@ -29091,42 +29110,42 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 			total: 0,
 			skipped: {}
 		});
-		function $e() {
-			Qe.open = !0, nt(0);
+		function et() {
+			$e.open = !0, rt(0);
 		}
-		let et = Q(() => {
-			let e = Object.entries(Qe.skipped || {});
+		let tt = Q(() => {
+			let e = Object.entries($e.skipped || {});
 			if (!e.length) return "";
 			let t = e.reduce((e, [, t]) => e + t, 0), n = e.map(([e, t]) => `${__(e)}: ${t}`).join(", ");
 			return __("{0} not shown, as the email does not go to them ({1}).", [t, n]);
 		});
-		function tt(e) {
+		function nt(e) {
 			let t = e.map((e) => `${WN} ${e} ${GN}`).join(", ");
 			return __("Not filled for this recipient, so it shows as written: {0}. Fill it under Template variables, or add a column with this name to the recipient list.", [t]);
 		}
-		async function nt(e) {
-			Qe.loading = !0, Qe.error = "";
+		async function rt(e) {
+			$e.loading = !0, $e.error = "";
 			try {
 				let t = await RE("msuite_campaigns.broadcast.api.v1.broadcast.preview_email", {
-					doc: JSON.stringify(it()),
+					doc: JSON.stringify(at()),
 					individual_rows: JSON.stringify(T.recipient_source === "Individual" ? A.value : []),
 					sample: e
 				});
-				Qe.email = t, Qe.sample = t.sample, Qe.total = t.total, Qe.skipped = t.skipped || {};
+				$e.email = t, $e.sample = t.sample, $e.total = t.total, $e.skipped = t.skipped || {};
 			} catch (e) {
-				Qe.error = e.messages?.[0] || __("Could not build the preview");
+				$e.error = e.messages?.[0] || __("Could not build the preview");
 			} finally {
-				Qe.loading = !1;
+				$e.loading = !1;
 			}
 		}
-		function rt() {
+		function it() {
 			if (!T.title?.trim()) return __("Give the broadcast a title.");
 			if (T.recipient_source === "Recipient List" && !T.recipient_list) return __("Pick a recipient list.");
 			let e = ke();
 			if (!e.length) return __("Turn on at least one channel.");
 			for (let t of e) for (let e of t.fields.filter((e) => e.required)) if (!E[t.channel][e.fieldname]) return __("{0}: fill in {1}.", [__(t.channel), __(e.label)]);
-			let t = Ze();
-			if (t) return Ye.value = !0, t;
+			let t = Qe();
+			if (t) return Xe.value = !0, t;
 			if (T.schedule_mode === zN && y.value && !T.scheduled_time) return __("Pick when to send it, or choose Send now.");
 			if (T.schedule_mode === zN && y.value && we(T.scheduled_time)) return __("Pick a time in the future");
 			if (T.schedule_mode === BN) {
@@ -29135,7 +29154,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 			}
 			return "";
 		}
-		function it() {
+		function at() {
 			let e = T.schedule_mode === zN, t = ke().map((t, n) => {
 				let { enabled: r, ...i } = E[t.channel];
 				return {
@@ -29169,39 +29188,39 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 				...g.value && { status: "Draft" }
 			};
 		}
-		function at() {
+		function ot() {
 			if (!T.title?.trim()) return __("Give the broadcast a title.");
-			let e = Ze();
-			return e && (Ye.value = !0), e;
+			let e = Qe();
+			return e && (Xe.value = !0), e;
 		}
-		async function ot(e = rt) {
+		async function st(e = it) {
 			let t = e();
 			if (t) return mO.error(t), "";
-			let n = await RE(g.value ? "frappe.client.insert" : "frappe.client.save", { doc: it() });
+			let n = await RE(g.value ? "frappe.client.insert" : "frappe.client.save", { doc: at() });
 			return Ge(n), n.name;
 		}
-		function st(e) {
+		function ct(e) {
 			g.value && m.replace({
 				name: "Broadcast",
 				params: { docname: e }
 			});
 		}
-		async function ct() {
+		async function lt() {
 			v.value = "save";
 			try {
-				let e = await ot(at);
+				let e = await st(ot);
 				if (!e) return;
-				mO.success(__("Draft saved")), st(e);
+				mO.success(__("Draft saved")), ct(e);
 			} catch (e) {
 				mO.error(e.messages?.[0] || __("Could not save the broadcast"));
 			} finally {
 				v.value = "";
 			}
 		}
-		async function lt(e = !1) {
+		async function ut(e = !1) {
 			v.value = "launch";
 			try {
-				let t = await ot();
+				let t = await st();
 				if (!t) return;
 				try {
 					await RE(FN, {
@@ -29211,28 +29230,31 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 					});
 				} catch (e) {
 					if (e.exc_type === "BlankTemplateVariables") {
-						st(t), ut(e.messages?.[0] || "");
+						ct(t), ft(e.messages?.[0] || "");
 						return;
 					}
-					mO.error(e.messages?.[0] || __("Saved, but could not launch the broadcast")), st(t);
+					mO.error(e.messages?.[0] || __("Saved, but could not launch the broadcast")), ct(t);
 					return;
 				}
 				let n = await RE("frappe.client.get", {
 					doctype: PN,
 					name: t
 				});
-				Ge(n), n.launch_error ? mO.error(n.launch_error) : (n.channels || []).some((e) => e.status === "Draft") ? mO.warning(__("No reachable recipients were found for one or more channels, so they stay in Draft.")) : mO.success(__("Broadcast launched to {0} recipients", [n.total_recipients || 0])), st(t);
+				Ge(n), n.launch_error ? mO.error(n.launch_error) : (n.channels || []).some((e) => e.status === "Draft") ? mO.warning(__("No reachable recipients were found for one or more channels, so they stay in Draft.")) : mO.success(__("Broadcast launched to {0} recipients", [n.total_recipients || 0])), ct(t);
 			} catch (e) {
 				mO.error(e.messages?.[0] || __("Could not save the broadcast"));
 			} finally {
 				v.value = "";
 			}
 		}
-		function ut(e) {
+		function dt(e) {
 			let t = new DOMParser().parseFromString(e, "text/html"), n = [...t.querySelectorAll("li")].map((e) => e.textContent.trim());
-			t.querySelectorAll("ul").forEach((e) => e.replaceWith(` ${n.join("; ")}. `)), h({
+			return t.querySelectorAll("ul").forEach((e) => e.replaceWith(` ${n.join("; ")}. `)), (t.body.textContent || "").replace(/\s+/g, " ").trim();
+		}
+		function ft(e) {
+			h({
 				title: __("Some emails have empty values"),
-				message: (t.body.textContent || "").replace(/\s+/g, " ").trim(),
+				message: dt(e),
 				size: "md",
 				actions: [{
 					label: __("Go back"),
@@ -29241,18 +29263,18 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 					label: __("Launch anyway"),
 					variant: "solid",
 					onClick: ({ close: e }) => {
-						e(), lt(!0);
+						e(), ut(!0);
 					}
 				}]
 			});
 		}
-		let dt = {
+		let pt = {
 			invalid_email: "Invalid email address",
 			invalid_phone: "Invalid phone number",
 			duplicate: "Added twice",
 			unsubscribed: "Already unsubscribed"
 		};
-		async function ft() {
+		async function mt() {
 			let e = ke().map((e) => e.channel);
 			try {
 				return await RE("msuite_campaigns.broadcast.api.v1.broadcast.preview_broadcast", { payload: JSON.stringify({
@@ -29265,10 +29287,10 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 				return null;
 			}
 		}
-		function pt(e) {
+		function ht(e) {
 			let t = e?.total || 0;
 			return Object.entries(e?.channels || {}).map(([e, n]) => {
-				let r = Object.entries(n.reasons || {}).map(([e, t]) => `${__(dt[e] || e)}: ${t}`).join(", "), i = __("{0}: goes to {1} of {2}", [
+				let r = Object.entries(n.reasons || {}).map(([e, t]) => `${__(pt[e] || e)}: ${t}`).join(", "), i = __("{0}: goes to {1} of {2}", [
 					__(e),
 					n.reachable,
 					t
@@ -29276,31 +29298,46 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 				return n.dropped ? `${i}; ${__("{0} skipped", [n.dropped])} (${r})` : i;
 			}).join(". ") + ".";
 		}
-		async function mt() {
-			let e = rt() || (T.recipient_source === "Individual" && !A.value.length ? __("Add at least one person to send to.") : "");
+		async function gt() {
+			let e = it() || (T.recipient_source === "Individual" && !A.value.length ? __("Add at least one person to send to.") : "");
 			if (e) {
 				mO.error(e);
 				return;
 			}
 			v.value = "launch";
-			let t = await ft();
+			let [t, n] = await Promise.all([mt(), _t()]);
 			v.value = "";
-			let n = t ? pt(t) : T.recipient_source === "Recipient List" ? __("It goes to everyone in {0}.", [T.recipient_list]) : __("It goes to the {0} people you added.", [A.value.length]);
+			let r = t ? ht(t) : T.recipient_source === "Recipient List" ? __("It goes to everyone in {0}.", [T.recipient_list]) : __("It goes to the {0} people you added.", [A.value.length]), i = Te.value ? __("It goes out at the scheduled time.") : __("It goes out right away.");
 			h({
-				title: __("Launch this broadcast?"),
-				message: Te.value ? `${n} ${__("It goes out at the scheduled time.")}` : `${n} ${__("It goes out right away.")}`,
+				title: n ? __("Launch with empty values?") : __("Launch this broadcast?"),
+				message: [
+					r,
+					i,
+					n && dt(n)
+				].filter(Boolean).join(" "),
 				size: "md",
 				actions: [{
-					label: __("Cancel"),
+					label: n ? __("Go back") : __("Cancel"),
 					onClick: ({ close: e }) => e()
 				}, {
-					label: __("Launch"),
+					label: n ? __("Launch anyway") : __("Launch"),
 					variant: "solid",
 					onClick: ({ close: e }) => {
-						e(), lt();
+						e(), ut(!!n);
 					}
 				}]
 			});
+		}
+		async function _t() {
+			if (!E.Email?.enabled || !E.Email.email_template) return "";
+			try {
+				return (await RE("msuite_campaigns.broadcast.api.v1.broadcast.launch_warnings", {
+					doc: JSON.stringify(at()),
+					individual_rows: T.recipient_source === "Individual" ? JSON.stringify(A.value) : "[]"
+				}))?.blank_variables || "";
+			} catch {
+				return "";
+			}
 		}
 		return (e, t) => {
 			let i = Zi("Button");
@@ -29324,7 +29361,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 						label: e.__("Save Draft"),
 						loading: v.value === "save",
 						disabled: !!v.value,
-						onClick: t[1] ||= (e) => ct()
+						onClick: t[1] ||= (e) => lt()
 					}, null, 8, [
 						"label",
 						"loading",
@@ -29334,7 +29371,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 						label: Ee.value,
 						loading: v.value === "launch",
 						disabled: !!v.value,
-						onClick: mt
+						onClick: gt
 					}, null, 8, [
 						"label",
 						"loading",
@@ -29468,7 +29505,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 								label: e.__("Preview"),
 								disabled: !E.Email.email_template,
 								tooltip: E.Email.email_template ? "" : e.__("Pick a template first"),
-								onClick: $e
+								onClick: et
 							}, {
 								prefix: z(() => [J(R(BA), { class: "size-4" })]),
 								_: 1
@@ -29558,7 +29595,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 										label: n === 0 ? e.__("Variable") : "",
 										placeholder: e.__("e.g. 1"),
 										disabled: !be.value,
-										error: Ye.value && Xe(t) === "variable" ? e.__("Name the variable") : void 0
+										error: Xe.value && Ze(t) === "variable" ? e.__("Name the variable") : void 0
 									}, null, 8, [
 										"modelValue",
 										"onUpdate:modelValue",
@@ -29574,7 +29611,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 										label: n === 0 ? e.__("Fill with") : "",
 										options: Be.value,
 										disabled: !be.value,
-										error: Ye.value && Xe(t) === "field" ? e.__("Pick a field or Fixed text") : void 0,
+										error: Xe.value && Ze(t) === "field" ? e.__("Pick a field or Fixed text") : void 0,
 										"onUpdate:modelValue": (e) => Ve(t, e)
 									}, null, 8, [
 										"modelValue",
@@ -29592,7 +29629,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 										label: n === 0 ? e.__("Text") : "",
 										placeholder: e.__("Same for everyone"),
 										disabled: !be.value,
-										error: Ye.value && Xe(t) === "value" ? e.__("Enter the text") : void 0
+										error: Xe.value && Ze(t) === "value" ? e.__("Enter the text") : void 0
 									}, null, 8, [
 										"modelValue",
 										"onUpdate:modelValue",
@@ -29745,21 +29782,21 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 					_: 1
 				}, 8, ["open", "title"]),
 				J(Tk, {
-					open: Qe.open,
-					"onUpdate:open": t[14] ||= (e) => Qe.open = e,
+					open: $e.open,
+					"onUpdate:open": t[14] ||= (e) => $e.open = e,
 					title: e.__("Email preview"),
-					email: Qe.email,
-					loading: Qe.loading,
-					error: Qe.error,
-					note: Qe.email && !Qe.total ? T.recipient_source === "Individual" ? e.__("Add people under Recipients to preview the email as one of them would get it.") : e.__("Pick a recipient list under Recipients to preview the email as one of them would get it.") : ""
+					email: $e.email,
+					loading: $e.loading,
+					error: $e.error,
+					note: $e.email && !$e.total ? T.recipient_source === "Individual" ? e.__("Add people under Recipients to preview the email as one of them would get it.") : e.__("Pick a recipient list under Recipients to preview the email as one of them would get it.") : ""
 				}, {
-					before: z(() => [Qe.email?.unfilled?.length ? (W(), G("div", jN, I(tt(Qe.email.unfilled)), 1)) : X("", !0)]),
-					"header-extra": z(() => [et.value ? (W(), G("p", MN, I(et.value), 1)) : X("", !0), Qe.total > 1 ? (W(), G("div", NN, [
-						q("span", null, I(e.__("Recipient {0} of {1}", [Qe.sample + 1, Qe.total])), 1),
+					before: z(() => [$e.email?.unfilled?.length ? (W(), G("div", jN, I(nt($e.email.unfilled)), 1)) : X("", !0)]),
+					"header-extra": z(() => [tt.value ? (W(), G("p", MN, I(tt.value), 1)) : X("", !0), $e.total > 1 ? (W(), G("div", NN, [
+						q("span", null, I(e.__("Recipient {0} of {1}", [$e.sample + 1, $e.total])), 1),
 						J(i, {
 							variant: "ghost",
 							"aria-label": e.__("Previous recipient"),
-							onClick: t[12] ||= (e) => nt(Qe.sample - 1 + Qe.total)
+							onClick: t[12] ||= (e) => rt($e.sample - 1 + $e.total)
 						}, {
 							default: z(() => [J(R(zA), { class: "size-4" })]),
 							_: 1
@@ -29767,7 +29804,7 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 						J(i, {
 							variant: "ghost",
 							"aria-label": e.__("Next recipient"),
-							onClick: t[13] ||= (e) => nt(Qe.sample + 1)
+							onClick: t[13] ||= (e) => rt($e.sample + 1)
 						}, {
 							default: z(() => [J(R(DM), { class: "size-4" })]),
 							_: 1
@@ -30281,6 +30318,8 @@ var MM = { class: "flex items-center gap-2" }, NM = { class: "flex-1 overflow-y-
 			O.contacts.push(...e.map(ie)), e.length && (f.value = !0);
 			let n = __("{0} contact(s) added", [e.length]) + (t ? ` · ${__("{0} skipped (empty or already in the list)", [t])}` : "");
 			e.length ? mO.success(n) : mO.warning(n);
+			let r = e.filter((e) => e.email_status === "invalid").length, i = e.filter((e) => e.raw_phone && ["Invalid", "Unparseable"].includes(e.phone_status)).length;
+			(r || i) && mO.warning([r && __("{0} row(s) have an invalid email address", [r]), i && __("{0} row(s) have an invalid phone number", [i])].filter(Boolean).join(" · ") + ` · ${__("they are not sent to")}`);
 		}
 		async function Se() {
 			if (!O.doctype_to_import) return mO.error(__("Pick the records to import from."));
