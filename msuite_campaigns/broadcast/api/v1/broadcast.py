@@ -979,9 +979,11 @@ def delete_broadcasts(names: str, unlink: int | str = 0) -> dict:
 def unlink_broadcast_references(name: str) -> None:
 	"""Clear every reference to a broadcast held by a record of another doctype.
 
-	Records that point at the broadcast through a reference pair (such as a
-	Channel Message's reference_doctype and reference_name) are kept; only
-	the pair is cleared, so the broadcast can be deleted.
+	Records that point at the broadcast, through a Link field (such as a
+	Channel Message's broadcast) or a reference pair (its reference_doctype
+	and reference_name), are kept; only the reference is cleared, so the
+	broadcast can be deleted. Broadcast Recipient rows are left alone: the
+	broadcast deletes them itself.
 
 	Params:
 		name: Broadcast document name.
@@ -990,6 +992,17 @@ def unlink_broadcast_references(name: str) -> None:
 		Sets the reference fields to NULL on the linked records.
 	"""
 	from frappe.model.dynamic_links import get_dynamic_link_map
+	from frappe.model.rename_doc import get_link_fields
+
+	for field in get_link_fields("Broadcast"):
+		if field.get("issingle") or field["parent"] == "Broadcast Recipient":
+			continue
+		table = frappe.qb.DocType(field["parent"])
+		(
+			frappe.qb.update(table)
+			.set(table[field["fieldname"]], None)
+			.where(table[field["fieldname"]] == name)
+		).run()
 
 	for df in get_dynamic_link_map().get("Broadcast", []):
 		meta = frappe.get_meta(df.parent)

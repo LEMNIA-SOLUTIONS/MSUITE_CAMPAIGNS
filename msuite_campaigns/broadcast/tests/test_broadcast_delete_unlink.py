@@ -51,6 +51,7 @@ class TestBroadcastDeleteUnlink(IntegrationTestCase):
 			"inbox": "ZZ-INBOX",
 			"channel_type": "WhatsApp",
 			"direction": "Outbound",
+			"broadcast": broadcast,
 			"reference_doctype": "Broadcast",
 			"reference_name": broadcast,
 		})
@@ -80,6 +81,6 @@ class TestBroadcastDeleteUnlink(IntegrationTestCase):
 		self.assertEqual(result, {"deleted": [name], "failed": []})
 		self.assertFalse(frappe.db.exists("Broadcast", name))
 		self.assertEqual(
-			frappe.db.get_value("Channel Message", message, ["reference_doctype", "reference_name"]),
-			(None, None),
+			frappe.db.get_value("Channel Message", message, ["broadcast", "reference_doctype", "reference_name"]),
+			(None, None, None),
 		)
