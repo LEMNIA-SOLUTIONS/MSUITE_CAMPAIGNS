@@ -25879,31 +25879,32 @@ var Ok = {
 				}
 			];
 		}), D = Q(() => {
-			let e = x("sent_count"), t = (t) => ({
+			let e = x("sent_count"), t = x("recipient_count"), n = x("failed_count"), r = (t) => ({
 				pct: S(t, e),
 				note: __("{0}% of sent", [S(t, e)])
 			});
 			return [
 				{
 					label: __("Failed"),
-					value: x("failed_count"),
+					value: n,
 					bad: !0,
 					filter: "Failed",
-					...t(x("failed_count"))
+					pct: S(n, t),
+					note: __("{0}% of recipients", [S(n, t)])
 				},
 				{
 					label: __("Bounced"),
 					value: x("bounced_count"),
 					bad: !0,
 					filter: "Bounced",
-					...t(x("bounced_count"))
+					...r(x("bounced_count"))
 				},
 				{
 					label: __("Unsubscribed"),
 					value: x("unsubscribed_count"),
 					bad: !0,
 					filter: "Unsubscribed",
-					...t(x("unsubscribed_count"))
+					...r(x("unsubscribed_count"))
 				}
 			];
 		}), O = Q(() => [...E.value, ...D.value]), k = {
