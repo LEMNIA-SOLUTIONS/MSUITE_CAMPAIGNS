@@ -162,13 +162,16 @@
                 <Button
                   v-if="editable"
                   variant="ghost"
-                  icon="x"
+                  :aria-label="__('Remove {0}', [person.address])"
+                  :title="__('Remove')"
                   @click="individualRows.splice(idx, 1)"
-                />
+                >
+                  <LucideX class="size-4" />
+                </Button>
               </div>
             </div>
             <p class="text-sm text-ink-gray-6">
-              {{ __('They are sent with the launch and are not saved with the draft.') }}
+              {{ __('They are saved with the draft and sent with the launch.') }}
             </p>
           </div>
         </Panel>
@@ -253,34 +256,6 @@
                   :disabled="!editable"
                   @update:modelValue="setReferenceDoctype"
                 />
-                <!-- the email template's own variables: each one not filled yet adds a row -->
-                <div v-if="rows.Email.enabled && templateVariables.length" class="flex flex-col gap-1.5">
-                  <span class="text-sm text-ink-gray-5">{{ __('This template uses') }}</span>
-                  <div class="flex flex-wrap gap-1.5">
-                    <template v-for="variable in templateVariables" :key="variable">
-                      <Badge
-                        v-if="filledVariables.has(variable)"
-                        variant="subtle"
-                        theme="green"
-                        :label="`{{ ${variable} }}`"
-                        :title="__('Filled below')"
-                      />
-                      <Button
-                        v-else
-                        size="sm"
-                        :label="`{{ ${variable} }}`"
-                        :disabled="!editable"
-                        :title="__('Add a row to fill {0}', [variable])"
-                        @click="addVariableRow(variable)"
-                      >
-                        <template #prefix><LucidePlus class="size-3.5" /></template>
-                      </Button>
-                    </template>
-                  </div>
-                  <span v-if="unfilledVariables.length" class="text-sm text-ink-gray-5">
-                    {{ __('A variable left unfilled is sent as written, unless the recipient list has a column with its name.') }}
-                  </span>
-                </div>
                 <div
                   v-for="(row, idx) in doc.template_variable_map"
                   :key="idx"
@@ -1239,18 +1214,40 @@ watch(
   { immediate: true },
 )
 
-const filledVariables = computed(
-  () => new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()).filter(Boolean)),
-)
-const unfilledVariables = computed(() => requiredVariables.value.filter((v) => !filledVariables.value.has(v)))
-
-// Fixed text until a record type is picked: only then are there fields to choose
-function addVariableRow(variable) {
-  const empty = doc.template_variable_map.find((row) => !(row.variable || '').trim() && !row.field && !row.value)
-  const fill_type = doc.reference_doctype ? FILL_FIELD : FIXED_TEXT
-  if (empty) Object.assign(empty, { variable, fill_type })
-  else doc.template_variable_map.push({ variable, fill_type, field: '', value: '' })
+// Each variable the email template uses gets a row of its own, so it can be
+// filled. A row the form added (_auto) and nobody filled is not saved and stops
+// nothing; it goes when the template stops using the variable. Its Fill with is
+// the record type's field of the same name, when there is one.
+function matchingField(variable) {
+  return fieldOptions.value.some((o) => o.value === variable) ? variable : ''
 }
+
+function syncVariableRows() {
+  if (!editable.value || !rows.Email?.enabled) return
+  const used = new Set(templateVariables.value)
+  const kept = doc.template_variable_map.filter(
+    (row) => !(row._auto && !isFilled(row) && !used.has(row.variable)),
+  )
+  if (kept.length !== doc.template_variable_map.length) doc.template_variable_map = kept
+  const present = new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()))
+  for (const variable of templateVariables.value) {
+    if (!present.has(variable))
+      doc.template_variable_map.push({ variable, fill_type: FILL_FIELD, field: '', value: '', _auto: true })
+  }
+  for (const row of doc.template_variable_map) {
+    if (row.fill_type !== FIXED_TEXT && !row.field) {
+      const field = matchingField((row.variable || '').trim())
+      if (field) row.field = field
+    }
+  }
+}
+
+watch(
+  // the map itself too: loading a draft replaces it
+  () => [templateVariables.value, doc.reference_doctype, fieldOptions.value, editable.value, rows.Email?.enabled, doc.template_variable_map],
+  syncVariableRows,
+  { deep: false },
+)
 
 function setReferenceDoctype(doctype) {
   doc.reference_doctype = doctype || ''
@@ -1441,6 +1438,7 @@ const checkVariables = ref(false)
 // set but the variable is not named. An empty row is not a problem; it is left
 // out when saving.
 function variableRowProblem(row) {
+  if (row._auto && !isFilled(row)) return ''
   const variable = (row.variable || '').trim()
   const fixed = row.fill_type === FIXED_TEXT
   if (variable && fixed && !(row.value || '').trim()) return 'value'
@@ -1564,7 +1562,7 @@ function buildDoc() {
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
     template_variable_map: doc.template_variable_map
       .filter((r) => r.variable?.trim() && isFilled(r))
-      .map((r) => ({ ...r, doctype: 'Broadcast Template Variable' })),
+      .map(({ _auto, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
     products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
     channels,
     ...(isNew.value && { status: 'Draft' }),
