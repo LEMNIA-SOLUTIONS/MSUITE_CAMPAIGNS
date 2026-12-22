@@ -343,7 +343,7 @@
     :email="sentEmail.email"
     :loading="sentEmail.loading"
     :error="sentEmail.error"
-    :note="sentEmail.email?.rebuilt ? __('Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.') : ''"
+    :note="sentEmail.email?.rebuilt && !sentEmail.email?.hidden ? __('Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.') : ''"
   >
     <template #before>
       <ol class="flex flex-wrap gap-2">

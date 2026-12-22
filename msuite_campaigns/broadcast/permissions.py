@@ -88,7 +88,7 @@ def permitted_channels(user: str | None = None) -> set[str]:
 	"""Return set of channels whose role the user holds; admin/read-all/all-channel roles return all CHANNELS.
 
 	Guest never has permitted channels (returns empty set).
-	Campaign User holds ALL channels for read/write/create.
+	Campaign User holds ALL channels for read (Campaign User is read-only).
 
 	Params:
 		user: User email or None (defaults to frappe.session.user).
@@ -126,9 +126,9 @@ def has_permission(doc, ptype: str = "read", user: str | None = None, **kwargs) 
 	"""Evaluate P1 permission rules for Broadcast.
 
 	Read requires read-all/all-channel role OR user holds the role of at least one channel row.
-	Create/write requires admin role, all-channel role (e.g. Campaign User), OR role for EVERY channel row of doc.
-	Delete requires admin role (BROADCAST_ADMIN_ROLES) OR channel Manager role for EVERY channel row of doc.
-	(a doc with no channel rows yet allows create/write for anyone with any channel role, all-channel role, or admin).
+	Create/write/delete requires admin role (BROADCAST_ADMIN_ROLES) OR channel Manager role for EVERY channel row of doc
+	(a doc with no channel rows yet allows create/write/delete for anyone with any channel Manager role or admin role).
+	Campaign User and plain channel user roles are read-only.
 	Guest never has permission.
 
 	Params:
@@ -180,8 +180,8 @@ def recipient_has_permission(doc, ptype: str = "read", user: str | None = None, 
 	"""Evaluate permission rules for Broadcast Recipient filtered on channel column.
 
 	Read requires read-all/all-channel role OR user holds the role of the recipient's channel.
-	Write/create requires admin role, all-channel role, OR role of the recipient's channel.
-	Delete requires admin role OR channel Manager role of the recipient's channel.
+	Create/write/delete requires admin role OR channel Manager role of the recipient's channel.
+	Campaign User and plain channel user roles are read-only.
 	Guest never has permission.
 
 	Params:

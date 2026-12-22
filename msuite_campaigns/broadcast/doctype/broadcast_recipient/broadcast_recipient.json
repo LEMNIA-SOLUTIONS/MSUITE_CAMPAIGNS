@@ -30,7 +30,8 @@
   "segments",
   "credits",
   "source_contact",
-  "recipient_data"
+  "recipient_data",
+  "filled_from"
  ],
  "fields": [
   {
@@ -75,7 +76,8 @@
    "fieldname": "recipient_name",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Recipient Name"
+   "label": "Recipient Name",
+   "permlevel": 1
   },
   {
    "fieldname": "provider_message_id",
@@ -173,14 +175,24 @@
   {
    "fieldname": "recipient_data",
    "fieldtype": "JSON",
-   "label": "Recipient Data"
+   "label": "Recipient Data",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "filled_from",
+   "fieldtype": "JSON",
+   "hidden": 1,
+   "label": "Filled From",
+   "no_copy": 0,
+   "permlevel": 1,
+   "read_only": 1
   }
  ],
  "in_create": 0,
  "is_submittable": 0,
  "istable": 0,
  "links": [],
- "modified": "2026-11-20 00:00:00.000000",
+ "modified": "2026-12-22 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Broadcast",
  "name": "Broadcast Recipient",
@@ -279,6 +291,18 @@
    "read": 1,
    "report": 1,
    "role": "MSuite Viewer"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "MSuite Admin",
+   "write": 1
   }
  ],
  "sort_field": "modified",

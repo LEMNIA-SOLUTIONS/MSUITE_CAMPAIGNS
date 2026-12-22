@@ -1153,7 +1153,14 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 					old_recipients = frappe.get_all(
 						"Broadcast Recipient",
 						filters={"broadcast": old_b.name},
-						fields=["channel", "address", "recipient_name", "recipient_data", "source_contact"],
+						fields=[
+							"channel",
+							"address",
+							"recipient_name",
+							"recipient_data",
+							"filled_from",
+							"source_contact",
+						],
 					)
 					by_channel: dict[str, list[dict]] = {}
 					for r in old_recipients:
@@ -1165,6 +1172,7 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 								"address": r.get("address"),
 								"recipient_name": r.get("recipient_name"),
 								"recipient_data": r.get("recipient_data"),
+								"filled_from": r.get("filled_from"),
 								"source_contact": r.get("source_contact"),
 								"status": "Queued",
 								"provider_message_id": None,

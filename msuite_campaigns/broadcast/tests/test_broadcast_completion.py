@@ -145,6 +145,7 @@ class TestBroadcastCompletion(IntegrationTestCase):
 					None,
 					0.0,
 					None,
+					None,
 				)
 			)
 		frappe.db.bulk_insert(
