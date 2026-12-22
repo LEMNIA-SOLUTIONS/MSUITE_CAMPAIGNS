@@ -622,7 +622,7 @@ class TestRecipientListApi(IntegrationTestCase):
 
 
 class TestValidEmailCount(IntegrationTestCase):
-	"""Valid emails counts the addresses MillionVerifier's verdict lets through."""
+	"""Valid emails counts verified (ok) addresses; catch-all and unchecked ones are still sent to."""
 
 	def setUp(self):
 		super().setUp()
@@ -633,7 +633,7 @@ class TestValidEmailCount(IntegrationTestCase):
 		super().tearDown()
 
 	def test_invalid_verdict_is_not_counted_or_sent(self):
-		"""ok, catch_all and error count; an invalid verdict does not, and is not sent."""
+		"""Only ok counts as valid; catch_all and error are sent but not counted; invalid is neither."""
 		doc = frappe.get_doc({
 			"doctype": "Recipient List",
 			"list_name": f"{TEST_PREFIX}count-{frappe.generate_hash(length=6)}",
@@ -648,9 +648,9 @@ class TestValidEmailCount(IntegrationTestCase):
 		doc.flags.ignore_permissions = True
 		doc.insert()
 
-		self.assertEqual(doc.valid_email_count, 3)
+		self.assertEqual(doc.valid_email_count, 1)
 		sent_to = {m["email"] for m in doc.contacts_for("Email")}
-		self.assertNotIn("bad@example.com", sent_to)
+		self.assertEqual(sent_to, {"one@example.com", "two@example.com", "three@example.com"})
 		self.assertEqual(doc.rejection_breakdown("Email").get("Email verdict: invalid"), 1)
 
 

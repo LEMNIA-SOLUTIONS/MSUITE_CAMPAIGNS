@@ -138,6 +138,8 @@
               <FormControl
                 v-model="newPerson.address"
                 :placeholder="addressHint"
+                :error="newPersonError || undefined"
+                @update:modelValue="newPersonError = ''"
                 @keydown.enter.prevent="addPerson"
               />
               <Button :label="__('Add')" @click="addPerson" />
@@ -502,6 +504,7 @@
       </div>
     </template>
     <template #header-extra>
+      <p v-if="skippedNote" class="text-sm text-ink-gray-6">{{ skippedNote }}</p>
       <div v-if="preview.total > 1" class="flex items-center justify-end gap-2 text-sm text-ink-gray-6">
         <span>{{ __('Recipient {0} of {1}', [preview.sample + 1, preview.total]) }}</span>
         <Button variant="ghost" :aria-label="__('Previous recipient')" @click="loadPreview(preview.sample - 1 + preview.total)">
@@ -896,11 +899,27 @@ const addressHint = computed(() => {
   return __('Email or phone number')
 })
 
+const newPersonError = ref('')
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// An address the channels can use: an email, or a phone number with at least 7 digits
+function addressProblem(address) {
+  const emailOnly = enabledOptions().every((o) => o.channel === 'Email')
+  if (address.includes('@') || emailOnly)
+    return EMAIL_PATTERN.test(address) ? '' : __('Enter a valid email address')
+  const digits = address.replace(/\D/g, '')
+  return /^\+?[\d\s().-]+$/.test(address) && digits.length >= 7
+    ? ''
+    : __('Enter a valid phone number or email address')
+}
+
 function addPerson() {
   const address = newPerson.address.trim()
   if (!address) return
+  newPersonError.value = addressProblem(address)
+  if (newPersonError.value) return
   if (individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())) {
-    toast.error(__('{0} is already added.', [address]))
+    newPersonError.value = __('{0} is already added.', [address])
     return
   }
   individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
@@ -1190,6 +1209,8 @@ function setSendLater(later) {
 
 // --- the email template's variables ---
 const templateVariables = ref([])
+// those used at least once without a default: only these can go out empty
+const requiredVariables = ref([])
 let variablesTimer = null
 watch(
   () => [rows.Email.email_template, rows.Email.subject_override],
@@ -1206,7 +1227,10 @@ watch(
           template,
           subject_override: subject || '',
         })
-        if (template === rows.Email.email_template) templateVariables.value = names || []
+        if (template === rows.Email.email_template) {
+          templateVariables.value = names?.variables || []
+          requiredVariables.value = names?.required || []
+        }
       } catch {
         templateVariables.value = []
       }
@@ -1218,7 +1242,7 @@ watch(
 const filledVariables = computed(
   () => new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()).filter(Boolean)),
 )
-const unfilledVariables = computed(() => templateVariables.value.filter((v) => !filledVariables.value.has(v)))
+const unfilledVariables = computed(() => requiredVariables.value.filter((v) => !filledVariables.value.has(v)))
 
 // Fixed text until a record type is picked: only then are there fields to choose
 function addVariableRow(variable) {
@@ -1284,6 +1308,14 @@ function applyDoc(loaded) {
     }),
   )
   doc.products = (loaded.products || []).map(({ item_code }) => ({ item_code }))
+  // the people a draft was sent to by hand, kept on the draft itself
+  if (loaded.individual_recipients) {
+    try {
+      individualRows.value = JSON.parse(loaded.individual_recipients) || []
+    } catch {
+      individualRows.value = []
+    }
+  }
   for (const option of CHANNEL_OPTIONS) {
     const row = (loaded.channels || []).find((r) => r.channel === option.channel)
     rows[option.channel] = row ? { ...row, enabled: true } : emptyRow(option.channel)
@@ -1409,7 +1441,7 @@ function variableProblem() {
 }
 
 // --- email preview ---
-const preview = reactive({ open: false, loading: false, error: '', email: null, sample: 0, total: 0 })
+const preview = reactive({ open: false, loading: false, error: '', email: null, sample: 0, total: 0, skipped: {} })
 
 function openPreview() {
   preview.open = true
@@ -1420,6 +1452,15 @@ function openPreview() {
 // "{{" inside an interpolation as its own delimiter.
 const OPEN = '{' + '{'
 const CLOSE = '}' + '}'
+
+// Why the preview shows fewer people than were added
+const skippedNote = computed(() => {
+  const entries = Object.entries(preview.skipped || {})
+  if (!entries.length) return ''
+  const count = entries.reduce((n, [, c]) => n + c, 0)
+  const why = entries.map(([reason, c]) => `${__(reason)}: ${c}`).join(', ')
+  return __('{0} not shown, as the email does not go to them ({1}).', [count, why])
+})
 
 function unfilledNote(names) {
   const list = names.map((name) => `${OPEN} ${name} ${CLOSE}`).join(', ')
@@ -1441,6 +1482,7 @@ async function loadPreview(sample) {
     preview.email = res
     preview.sample = res.sample
     preview.total = res.total
+    preview.skipped = res.skipped || {}
   } catch (err) {
     preview.error = err.messages?.[0] || __('Could not build the preview')
   } finally {
@@ -1496,6 +1538,8 @@ function buildDoc() {
     description: doc.description,
     recipient_source: doc.recipient_source,
     recipient_list: doc.recipient_source === 'Recipient List' ? doc.recipient_list : null,
+    individual_recipients:
+      doc.recipient_source === 'Individual' ? JSON.stringify(individualRows.value) : null,
     reference_doctype: doc.reference_doctype || null,
     schedule_mode: doc.schedule_mode,
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
@@ -1548,7 +1592,7 @@ async function save() {
   }
 }
 
-async function launch() {
+async function launch(allowBlankVariables = false) {
   busy.value = 'launch'
   try {
     const name = await persist()
@@ -1560,8 +1604,14 @@ async function launch() {
           doc.recipient_source === 'Individual'
             ? JSON.stringify(individualRows.value)
             : '[]',
+        allow_blank_variables: allowBlankVariables ? 1 : 0,
       })
     } catch (err) {
+      if (err.exc_type === 'BlankTemplateVariables') {
+        openSaved(name)
+        confirmBlankVariables(err.messages?.[0] || '')
+        return
+      }
       toast.error(err.messages?.[0] || __('Saved, but could not launch the broadcast'))
       openSaved(name)
       return
@@ -1585,7 +1635,69 @@ async function launch() {
   }
 }
 
-function confirmLaunch() {
+// Some emails would have an empty variable: say which, and let the person
+// fix it or launch anyway.
+function confirmBlankVariables(html) {
+  // the server sends "intro <ul><li>…</li></ul> advice"; the dialog shows one paragraph
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  const items = [...page.querySelectorAll('li')].map((li) => li.textContent.trim())
+  page.querySelectorAll('ul').forEach((ul) => ul.replaceWith(` ${items.join('; ')}. `))
+  $dialog({
+    title: __('Some emails have empty values'),
+    message: (page.body.textContent || '').replace(/\s+/g, ' ').trim(),
+    size: 'md',
+    actions: [
+      { label: __('Go back'), onClick: ({ close }) => close() },
+      {
+        label: __('Launch anyway'),
+        variant: 'solid',
+        onClick: ({ close }) => {
+          close()
+          launch(true)
+        },
+      },
+    ],
+  })
+}
+
+// Reasons the server gives for leaving someone out, in words
+const SKIP_REASONS = {
+  invalid_email: 'Invalid email address',
+  invalid_phone: 'Invalid phone number',
+  duplicate: 'Added twice',
+  unsubscribed: 'Already unsubscribed',
+}
+
+// Who gets it on each channel, and who is left out and why
+async function launchAudience() {
+  const channels = enabledOptions().map((o) => o.channel)
+  try {
+    return await call('msuite_campaigns.broadcast.api.v1.broadcast.preview_broadcast', {
+      payload: JSON.stringify({
+        recipient_source: doc.recipient_source,
+        recipient_list: doc.recipient_list,
+        channels,
+        individual_rows: doc.recipient_source === 'Individual' ? individualRows.value : [],
+      }),
+    })
+  } catch {
+    return null
+  }
+}
+
+function audienceText(preview) {
+  const total = preview?.total || 0
+  const parts = Object.entries(preview?.channels || {}).map(([channel, c]) => {
+    const skipped = Object.entries(c.reasons || {})
+      .map(([reason, n]) => `${__(SKIP_REASONS[reason] || reason)}: ${n}`)
+      .join(', ')
+    const line = __('{0}: goes to {1} of {2}', [__(channel), c.reachable, total])
+    return c.dropped ? `${line}; ${__('{0} skipped', [c.dropped])} (${skipped})` : line
+  })
+  return parts.join('. ') + '.'
+}
+
+async function confirmLaunch() {
   const problem =
     missingInput() ||
     (doc.recipient_source === 'Individual' && !individualRows.value.length
@@ -1595,22 +1707,20 @@ function confirmLaunch() {
     toast.error(problem)
     return
   }
-  const audience =
-    doc.recipient_source === 'Recipient List'
-      ? listSize.value
-        ? listSize.value === 1
-          ? __('It goes to the 1 contact in {0}.', [doc.recipient_list])
-          : __('It goes to the {0} contacts in {1}.', [listSize.value, doc.recipient_list])
-        : __('It goes to everyone in {0}.', [doc.recipient_list])
-      : individualRows.value.length === 1
-        ? __('It goes to the 1 person you added.')
-        : __('It goes to the {0} people you added.', [individualRows.value.length])
+  busy.value = 'launch'
+  const preview = await launchAudience()
+  busy.value = ''
+  const audience = preview
+    ? audienceText(preview)
+    : doc.recipient_source === 'Recipient List'
+      ? __('It goes to everyone in {0}.', [doc.recipient_list])
+      : __('It goes to the {0} people you added.', [individualRows.value.length])
   $dialog({
     title: __('Launch this broadcast?'),
     message: isScheduled.value
       ? `${audience} ${__('It goes out at the scheduled time.')}`
       : `${audience} ${__('It goes out right away.')}`,
-    size: 'sm',
+    size: 'md',
     actions: [
       { label: __('Cancel'), onClick: ({ close }) => close() },
       {

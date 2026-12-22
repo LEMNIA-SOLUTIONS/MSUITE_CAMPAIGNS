@@ -4,6 +4,9 @@
       <Breadcrumbs :items="[{ label: __(section.label) }]" />
     </template>
     <template #right-header>
+      <Button variant="solid" :label="__('Add')" @click="openAdd">
+        <template #prefix><LucidePlus class="size-4" /></template>
+      </Button>
       <Dropdown :options="menuOptions" placement="right">
         <Button variant="subtle" :aria-label="__('More')">
           <LucideEllipsis class="size-4" />
@@ -100,6 +103,14 @@
               {{ row.broadcast_title || row.broadcast }}
             </a>
             <template v-else-if="column.key === 'unsubscribed_at'">{{ formatTime(row.unsubscribed_at) }}</template>
+            <a
+              v-else-if="column.key === 'lead' && row.lead"
+              :href="`/crm/leads/${encodeURIComponent(row.lead)}`"
+              class="text-ink-blue-link hover:underline"
+              @click.stop="(event) => openLead(event, row.lead)"
+            >
+              {{ row.lead_title || row.lead }}
+            </a>
             <template v-else>{{ row[column.key] || '—' }}</template>
           </span>
         </div>
@@ -122,6 +133,31 @@
     :current="quickFilters.map((f) => ({ fieldname: f.key, label: f.label }))"
     @saved="loadQuickFilters"
   />
+
+  <Dialog v-model:open="adding.open" :title="__('Unsubscribe an address')" size="sm">
+    <template #default>
+      <div class="flex flex-col gap-2">
+        <FormControl
+          v-model="adding.email"
+          type="email"
+          :label="__('Email')"
+          :placeholder="__('name@example.com')"
+          :error="adding.error || undefined"
+          @update:model-value="adding.error = ''"
+          @keydown.enter.prevent="addUnsubscribe"
+        />
+        <span class="text-sm text-ink-gray-5">
+          {{ __('No broadcast emails go to this address, and its leads and contacts are marked unsubscribed.') }}
+        </span>
+      </div>
+    </template>
+    <template #actions>
+      <div class="flex justify-end gap-2">
+        <Button :label="__('Cancel')" @click="adding.open = false" />
+        <Button variant="solid" :label="__('Unsubscribe')" :loading="adding.busy" @click="addUnsubscribe" />
+      </div>
+    </template>
+  </Dialog>
 
   <Dialog v-model:open="exporting" :title="__('Export {0}', [__(section.label)])" size="sm">
     <template #default>
@@ -185,6 +221,7 @@ import LucideEllipsis from '~icons/lucide/ellipsis'
 import LucideListFilter from '~icons/lucide/list-filter'
 import LucideUpload from '~icons/lucide/upload'
 import LucideX from '~icons/lucide/x'
+import LucidePlus from '~icons/lucide/plus'
 import { Breadcrumbs, Checkbox, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -253,6 +290,37 @@ function openExport() {
 function exportingSelected() {
   return exportScope.value === 'selected' && selected.value.size > 0
 }
+// --- unsubscribe an address by hand ---
+const adding = reactive({ open: false, email: '', error: '', busy: false })
+function openAdd() {
+  Object.assign(adding, { open: true, email: '', error: '', busy: false })
+}
+async function addUnsubscribe() {
+  const email = adding.email.trim()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    adding.error = __('Enter a valid email address')
+    return
+  }
+  adding.busy = true
+  try {
+    const res = await call('msuite_campaigns.broadcast.api.v1.unsubscribes.add_unsubscribe', { email })
+    adding.open = false
+    toast.success(__('{0} is unsubscribed', [email]))
+    if (res?.name) router.push({ name: 'Unsubscribe', params: { docname: res.name } })
+    else load()
+  } catch (err) {
+    adding.error = err.messages?.[0] || __('Could not unsubscribe {0}', [email])
+  } finally {
+    adding.busy = false
+  }
+}
+
+function openLead(event, lead) {
+  if (event.metaKey || event.ctrlKey) return
+  event.preventDefault()
+  router.push({ name: 'Lead', params: { leadId: lead } })
+}
+
 const menuOptions = computed(() => [
   {
     label: __('Import'),
@@ -291,10 +359,11 @@ const ALL_COLUMNS = [
   { key: 'email', label: 'Email', width: '2fr' },
   { key: 'unsubscribed_at', label: 'Unsubscribed', width: '1.2fr' },
   { key: 'broadcast', label: 'From broadcast', width: '1.6fr' },
+  { key: 'lead', label: 'Lead', width: '1.4fr' },
   { key: 'reference_doctype', label: 'Reference Document Type', width: '1.2fr' },
   { key: 'reference_name', label: 'Reference Name', width: '1.2fr' },
 ]
-const DEFAULT_COLUMNS = ALL_COLUMNS.slice(0, 3)
+const DEFAULT_COLUMNS = ALL_COLUMNS.slice(0, 4)
 const userMatch = document.cookie.match(/(?:^|; )user_id=([^;]*)/)
 const COLUMNS_KEY = `msuite:columns:${userMatch ? decodeURIComponent(userMatch[1]) : 'Guest'}:Email Unsubscribe`
 
