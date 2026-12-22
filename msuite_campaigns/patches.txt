@@ -18,3 +18,4 @@ msuite_campaigns.patches.add_channel_message_broadcast_field
 msuite_campaigns.patches.blank_unsent_broadcast_engine
 msuite_campaigns.patches.recount_unsubscribed_before_send
 msuite_campaigns.patches.make_failed_email_sends_retryable
+msuite_campaigns.patches.recount_list_valid_emails

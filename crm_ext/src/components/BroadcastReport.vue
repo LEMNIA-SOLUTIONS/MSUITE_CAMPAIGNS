@@ -96,6 +96,35 @@
             </div>
           </div>
         </div>
+        <!-- who it left out, and why -->
+        <div v-if="skipped.total" class="border-t border-outline-gray-2 px-5 py-3 text-base">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="font-medium text-ink-gray-9">{{ __('Skipped: {0}', [skipped.total]) }}</span>
+            <span v-for="(count, reason) in skipped.by_reason" :key="reason" class="text-ink-gray-6">
+              {{ __(reason) }}: {{ count }}
+            </span>
+            <button
+              type="button"
+              class="inline-flex !h-auto !min-h-0 items-center rounded !border-0 !bg-transparent !p-0 text-sm text-ink-blue-link hover:underline"
+              @click="showSkipped = !showSkipped"
+            >
+              {{ showSkipped ? __('Hide') : __('Show who') }}
+            </button>
+          </div>
+          <div v-if="showSkipped" class="mt-2 divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2">
+            <div
+              v-for="(person, idx) in skipped.rows"
+              :key="idx"
+              class="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.3fr)] gap-3 px-3 py-2 text-sm"
+            >
+              <span class="truncate text-ink-gray-9">{{ person.name || '—' }}</span>
+              <span class="truncate text-ink-gray-6">
+                {{ person.address || '—' }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
+              </span>
+              <span class="truncate text-ink-gray-6">{{ __(person.reason) }}</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
@@ -654,8 +683,23 @@ let searchTimer = null
 // recipients changed too, so load them again.
 watch(
   () => [props.broadcast.status, props.broadcast.modified],
-  () => loadRecipients(),
+  () => {
+    loadRecipients()
+    loadSkipped()
+  },
 )
+
+// --- skipped: left out at launch, or already unsubscribed when it was sent ---
+const skipped = ref({ total: 0, by_reason: {}, rows: [] })
+const showSkipped = ref(false)
+async function loadSkipped() {
+  try {
+    skipped.value = (await call(`${API}.get_broadcast_skipped`, { name: name.value })) || skipped.value
+  } catch {
+    // the rest of the report still shows
+  }
+}
+loadSkipped()
 
 watch(search, () => {
   clearTimeout(searchTimer)

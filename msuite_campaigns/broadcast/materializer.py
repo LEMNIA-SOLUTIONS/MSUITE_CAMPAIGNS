@@ -11,12 +11,18 @@ and Broadcast documents.
 
 from __future__ import annotations
 
+import json
+
 import frappe
 from frappe import _
 from frappe.utils import validate_email_address
 
 from msuite_campaigns.broadcast.recipients import bulk_insert_recipients
 from msuite_core.services.validation import phone as phone_validator
+
+
+# The skipped people a channel keeps a list of; the count is always complete
+MAX_SKIPPED_KEPT = 1000
 
 
 def materialize(
@@ -58,6 +64,8 @@ def materialize(
 		reasons[reason] = reasons.get(reason, 0) + 1
 
 	rows_to_insert: list[dict] = []
+	# who this channel leaves out, and why: shown on the broadcast report
+	skipped: list[dict] = []
 
 	# ponytail: whole list is held in memory (~50k ceiling, same as today); upgrade path = stream contacts by SQL when lists exceed that.
 
@@ -67,7 +75,10 @@ def materialize(
 
 		rec_list = frappe.get_doc("Recipient List", broadcast_doc.recipient_list)
 		contacts = rec_list.contacts_for(channel)
-		reasons = rec_list.rejection_breakdown(channel)
+		skipped = rec_list.rejected_contacts(channel)
+		reasons = {}
+		for contact in skipped:
+			reasons[contact["reason"]] = reasons.get(contact["reason"], 0) + 1
 
 		child_row_map: dict[str, str] = {}
 		for c in rec_list.contacts or []:
@@ -105,12 +116,14 @@ def materialize(
 					clean_email = raw_addr.lower()
 					if not clean_email or not validate_email_address(clean_email, throw=False):
 						bump("invalid_email")
+						skipped.append({"name": item.get("recipient_name") or "", "address": raw_addr, "reason": "Invalid email address"})
 						continue
 					norm_addr = clean_email
 				else:
 					parsed = phone_validator.normalize(raw_addr, region)
 					if not parsed.get("e164") or parsed.get("status") != phone_validator.VALID:
 						bump("invalid_phone")
+						skipped.append({"name": item.get("recipient_name") or "", "address": raw_addr, "reason": "Invalid phone number"})
 						continue
 					norm_addr = parsed["e164"]
 
@@ -132,10 +145,25 @@ def materialize(
 				for r in valid_rows:
 					if r["address"] in opted_out_addrs:
 						bump("unsubscribed")
+						skipped.append({"name": r["recipient_name"], "address": r["address"], "reason": "Already unsubscribed"})
 					else:
 						rows_to_insert.append(r)
 
+	frappe.db.set_value(
+		"Broadcast Channel",
+		channel_row.name,
+		"skipped_contacts",
+		json.dumps(skipped[:MAX_SKIPPED_KEPT]) if skipped else None,
+		update_modified=False,
+	)
+
 	if rows_to_insert:
+		from msuite_campaigns.broadcast.record_fields import fill_from_records, fill_names
+
+		# variables filled from a field read it from each recipient's own record
+		fill_from_records(broadcast_doc, channel, rows_to_insert)
+		# someone added by address alone gets their lead's or contact's name
+		fill_names(channel, rows_to_insert)
 		bulk_insert_recipients(broadcast, channel, rows_to_insert)
 
 	db_recipient_count = frappe.db.count("Broadcast Recipient", {"broadcast": broadcast, "channel": channel})

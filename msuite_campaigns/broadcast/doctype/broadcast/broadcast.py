@@ -248,7 +248,9 @@ class Broadcast(Document):
 			(row.get("status") or STATUS_DRAFT) == STATUS_DRAFT for row in self.channels or []
 		)
 
-	def check_ready_to_launch(self) -> None:
+	def check_ready_to_launch(
+		self, individual_rows: list[dict] | None = None, allow_blank_variables: bool = False
+	) -> None:
 		"""Refuse a launch while the draft is missing what sending needs.
 
 		Raises:
@@ -280,18 +282,32 @@ class Broadcast(Document):
 			if callable(validate_channel):
 				validate_channel(self, row)
 
-		self.check_email_variables_filled()
+		self.check_email_variables_filled(individual_rows, allow_blank=allow_blank_variables)
 
-	def check_email_variables_filled(self) -> None:
-		"""Refuse a launch when the email template uses a variable nothing fills.
+	def check_email_variables_filled(
+		self, individual_rows: list[dict] | None = None, allow_blank: bool = False
+	) -> None:
+		"""Warn before a launch whose emails would have an empty variable.
 
-		Frappe leaves such a variable in the email as literal `{{ name }}` text.
+		A variable is required when the template uses it at least once without a
+		default (`{{ x or 'y' }}`, `| default`, `{% if x %}` are defaults). It is
+		empty for a recipient when nothing gives it a value: no fixed text, no
+		value in the mapped field of their record, no non-empty column of that
+		name in their data.
+
+		Args:
+			individual_rows: The people typed in, for a broadcast sent to them.
+			allow_blank: The person launching saw the warning and goes ahead.
 
 		Raises:
-			frappe.ValidationError: Naming each unfilled variable and how many recipients it is empty for.
+			template_check.BlankTemplateVariables: Naming each empty variable and how
+				many of the recipients it is empty for.
 		"""
 		from msuite_campaigns.broadcast import template_check
+		from msuite_campaigns.broadcast.record_fields import fill_from_records, fill_names
 
+		if allow_blank:
+			return
 		row = next(
 			(
 				r
@@ -302,19 +318,21 @@ class Broadcast(Document):
 		)
 		if not row:
 			return
-		used = template_check.template_variables(row.email_template, row.subject_override)
-		if not used - template_check.BUILTIN_VARIABLES:
+		required = template_check.required_variables(row.email_template, row.subject_override)
+		required.discard("email_address")
+		if not required:
 			return
 
-		recipients: list = []
-		if self.recipient_source == "Recipient List" and self.recipient_list:
-			rec_list = frappe.get_doc("Recipient List", self.recipient_list)
-			recipients = [c["recipient_data"] for c in rec_list.contacts_for("Email")]
-		missing = template_check.unfilled_variables(used, template_check.mapped_variables(row), recipients)
+		recipients = self._email_recipients(individual_rows)
+		if not recipients:
+			return
+		fill_from_records(self, "Email", recipients)
+		fill_names("Email", recipients)
+		missing = template_check.empty_variables(required, template_check.variable_mapping(row), recipients)
 		if not missing:
 			return
 
-		total = len(recipients) or 1
+		total = len(recipients)
 		lines = "".join(
 			"<li>{0}</li>".format(
 				_("{0}: empty for {1} of {2} recipients").format(f"{{{{ {name} }}}}", count, total)
@@ -322,13 +340,33 @@ class Broadcast(Document):
 			for name, count in missing.items()
 		)
 		frappe.throw(
-			_("The email template uses variables that nothing fills, so they would go out as written:")
+			_("Some emails would have an empty value where the template uses a variable:")
 			+ f"<ul>{lines}</ul>"
 			+ _(
-				"Fill each one under Template variables, or upload the recipient list with a column of the same name."
-			),
+				"Fill each one under Template variables, give it a default in the template "
+				"(such as {0}), or launch anyway."
+			).format("{{ company or 'your team' }}"),
+			exc=template_check.BlankTemplateVariables,
 			title=_("Template variables not filled"),
 		)
+
+	def _email_recipients(self, individual_rows: list[dict] | None) -> list[dict]:
+		"""The people the email goes to, with their name and data, before launch."""
+		if self.recipient_source == "Recipient List" and self.recipient_list:
+			rec_list = frappe.get_doc("Recipient List", self.recipient_list)
+			return [
+				{"address": c["email"], "recipient_name": c.get("full_name") or "", "recipient_data": c["recipient_data"]}
+				for c in rec_list.contacts_for("Email")
+			]
+		return [
+			{
+				"address": (r.get("address") or r.get("email") or "").strip(),
+				"recipient_name": r.get("recipient_name") or "",
+				"recipient_data": r.get("recipient_data") or "{}",
+			}
+			for r in individual_rows or []
+			if (r.get("address") or r.get("email") or "").strip()
+		]
 
 	def _validate_locked_rows(self) -> None:
 		"""Ensure locked channel rows (not Draft or Scheduled) cannot be removed or rescheduled.
