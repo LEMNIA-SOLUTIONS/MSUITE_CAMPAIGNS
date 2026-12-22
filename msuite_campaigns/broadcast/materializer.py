@@ -164,6 +164,9 @@ def materialize(
 		fill_from_records(broadcast_doc, channel, rows_to_insert)
 		# someone added by address alone gets their lead's or contact's name
 		fill_names(channel, rows_to_insert)
+		for row in rows_to_insert:
+			if not row.get("filled_from"):
+				row["filled_from"] = "{}"
 		bulk_insert_recipients(broadcast, channel, rows_to_insert)
 
 	db_recipient_count = frappe.db.count("Broadcast Recipient", {"broadcast": broadcast, "channel": channel})

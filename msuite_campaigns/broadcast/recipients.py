@@ -61,6 +61,7 @@ RECIPIENT_BULK_INSERT_COLUMNS: tuple[str, ...] = (
 	"segments",
 	"credits",
 	"source_contact",
+	"filled_from",
 )
 
 
@@ -126,6 +127,12 @@ def bulk_insert_recipients(broadcast: str, channel: str, rows: list[dict[str, An
 			else:
 				recipient_data_str = recipient_data
 
+			filled_from = row.get("filled_from")
+			if isinstance(filled_from, (dict, list)):
+				filled_from_str = frappe.as_json(filled_from)
+			else:
+				filled_from_str = filled_from
+
 			row_values = (
 				frappe.generate_hash(length=10),
 				current_user,
@@ -152,6 +159,7 @@ def bulk_insert_recipients(broadcast: str, channel: str, rows: list[dict[str, An
 				row.get("segments"),
 				flt(row.get("credits", 0)),
 				row.get("source_contact"),
+				filled_from_str,
 			)
 			values_chunk.append(row_values)
 

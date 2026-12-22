@@ -19,7 +19,8 @@ from typing import Any
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, get_datetime, getdate, now_datetime, today, validate_email_address
+from frappe.model import get_permitted_fields
+from frappe.utils import add_days, cint, create_batch, get_datetime, getdate, now_datetime, today, validate_email_address
 
 from msuite_campaigns.broadcast.constants import (
 	CHANNEL_EMAIL,
@@ -50,11 +51,13 @@ from msuite_campaigns.broadcast.constants import (
 )
 from msuite_campaigns.broadcast.permissions import has_permission as broadcast_has_permission
 from msuite_campaigns.broadcast.permissions import permitted_channels
+from msuite_campaigns.broadcast.record_fields import filled_name_rows, hide_unreadable_values
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 from msuite_core.utils.db import count_rows
 
 MAX_PAGE_LENGTH: int = 100
 EXPORT_LIMIT: int = 10000
+RECIPIENT_READ_BATCH: int = 1000
 MAX_BULK_DELETE_LIMIT: int = 50
 
 
@@ -979,9 +982,11 @@ def delete_broadcasts(names: str, unlink: int | str = 0) -> dict:
 def unlink_broadcast_references(name: str) -> None:
 	"""Clear every reference to a broadcast held by a record of another doctype.
 
-	Records that point at the broadcast through a reference pair (such as a
-	Channel Message's reference_doctype and reference_name) are kept; only
-	the pair is cleared, so the broadcast can be deleted.
+	Records that point at the broadcast, through a Link field (such as a
+	Channel Message's broadcast) or a reference pair (its reference_doctype
+	and reference_name), are kept; only the reference is cleared, so the
+	broadcast can be deleted. Broadcast Recipient rows are left alone: the
+	broadcast deletes them itself.
 
 	Params:
 		name: Broadcast document name.
@@ -990,6 +995,17 @@ def unlink_broadcast_references(name: str) -> None:
 		Sets the reference fields to NULL on the linked records.
 	"""
 	from frappe.model.dynamic_links import get_dynamic_link_map
+	from frappe.model.rename_doc import get_link_fields
+
+	for field in get_link_fields("Broadcast"):
+		if field.get("issingle") or field["parent"] == "Broadcast Recipient":
+			continue
+		table = frappe.qb.DocType(field["parent"])
+		(
+			frappe.qb.update(table)
+			.set(table[field["fieldname"]], None)
+			.where(table[field["fieldname"]] == name)
+		).run()
 
 	for df in get_dynamic_link_map().get("Broadcast", []):
 		meta = frappe.get_meta(df.parent)
@@ -1139,7 +1155,7 @@ def get_broadcast_recipients(
 	user_channels = permitted_channels(frappe.session.user)
 	target_channel = str(channel).strip() if channel and str(channel).strip() else ""
 
-	if target_channel and target_channel not in user_channels:
+	if not user_channels or (target_channel and target_channel not in user_channels):
 		return {"rows": [], "total": 0}
 
 	filters: list[Any] = [["broadcast", "=", name]]
@@ -1148,10 +1164,35 @@ def get_broadcast_recipients(
 	if status and str(status).strip():
 		filters.extend(_recipient_status_filters(str(status).strip(), target_channel))
 
+	can_read_level1 = "recipient_data" in get_permitted_fields("Broadcast Recipient", permission_type="read")
+	b_doc = None
 	or_filters: list[Any] = []
-	if search and str(search).strip():
-		term = f"%{str(search).strip()}%"
-		or_filters = [["address", "like", term], ["recipient_name", "like", term]]
+	search_term = str(search).strip() if search else ""
+	if search_term:
+		term = f"%{search_term}%"
+		if can_read_level1:
+			or_filters = [["address", "like", term], ["recipient_name", "like", term]]
+		else:
+			b_doc = frappe.get_doc("Broadcast", name)
+			search_filters = list(filters)
+			if not target_channel:
+				search_filters.append(["channel", "in", sorted(user_channels)])
+			search_filters.append(["recipient_name", "like", term])
+			# ponytail: capped at EXPORT_LIMIT (10000); matching names beyond that limit are not searched for non-level-1 users.
+			candidates = frappe.get_all(
+				"Broadcast Recipient",
+				filters=search_filters,
+				fields=["name", "channel", "address", "recipient_name", "recipient_data", "filled_from"],
+				order_by="idx asc, creation asc",
+				limit=EXPORT_LIMIT,
+			)
+			hide_unreadable_values(b_doc, candidates)
+			matched_names = [r["name"] for r in candidates if r.get("recipient_name")]
+			or_filters = (
+				[["address", "like", term], ["name", "in", matched_names]]
+				if matched_names
+				else [["address", "like", term]]
+			)
 
 	fields = [
 		"name",
@@ -1189,6 +1230,7 @@ def get_broadcast_recipients(
 		truncated = len(rows) > EXPORT_LIMIT
 		if truncated:
 			rows = rows[:EXPORT_LIMIT]
+		rows = _apply_recipient_read_permissions(name, rows, can_read_level1, b_doc=b_doc)
 		return {"rows": _with_failure_labels(rows), "total": len(rows), "truncated": truncated}
 
 	start = max(0, cint(start))
@@ -1224,7 +1266,36 @@ def get_broadcast_recipients(
 		limit_page_length=length,
 	)
 
+	rows = _apply_recipient_read_permissions(name, rows, can_read_level1, b_doc=b_doc)
 	return {"rows": _with_failure_labels(rows), "total": total}
+
+
+def _apply_recipient_read_permissions(
+	name: str, rows: list[dict], can_read_level1: bool, b_doc: Any = None
+) -> list[dict]:
+	"""Merge level 1 fields and hide values from CRM records/fields the session user cannot read."""
+	if not rows:
+		return rows
+	if can_read_level1:
+		for row in rows:
+			row.pop("filled_from", None)
+		return rows
+
+	# get_list left these out: they are on permission level 1
+	level1_fields = ["recipient_name", "recipient_data", "filled_from"]
+	by_name = {row["name"]: row for row in rows}
+	for batch in create_batch(list(by_name), RECIPIENT_READ_BATCH):
+		for stored in frappe.get_all(
+			"Broadcast Recipient",
+			filters={"name": ["in", batch]},
+			fields=["name", *level1_fields],
+			limit_page_length=len(batch),
+		):
+			by_name[stored.name].update({field: stored[field] for field in level1_fields})
+	if b_doc is None:
+		b_doc = frappe.get_doc("Broadcast", name)
+	hide_unreadable_values(b_doc, rows)
+	return rows
 
 
 def _with_failure_labels(rows: list[dict]) -> list[dict]:
@@ -1333,8 +1404,8 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 	from msuite_campaigns.broadcast.record_fields import fill_from_records, fill_names
 
 	# the same values the email gets at launch, read from the recipient's record
-	fill_from_records(b_doc, "Email", [recipient])
-	fill_names("Email", [recipient])
+	fill_from_records(b_doc, "Email", [recipient], check_permissions=True)
+	fill_names("Email", [recipient], check_permissions=True)
 
 	# the same rule as the launch warning: a variable used without a default and empty here
 	required = template_check.required_variables(row.email_template, row.subject_override)
@@ -1369,6 +1440,7 @@ def get_broadcast_skipped(name: str) -> dict:
 	b_doc = frappe.get_doc("Broadcast", name)
 
 	rows: list[dict] = []
+	already_rows: list[dict] = []
 	by_reason: dict[str, int] = {}
 	for ch in b_doc.channels or []:
 		if ch.channel not in user_channels:
@@ -1378,12 +1450,21 @@ def get_broadcast_skipped(name: str) -> dict:
 		already = frappe.get_all(
 			"Broadcast Recipient",
 			filters={"broadcast": name, "channel": ch.channel, "status": "Unsubscribed", "sent_at": ["is", "not set"]},
-			fields=["recipient_name", "address"],
+			fields=["name", "channel", "address", "recipient_name", "recipient_data", "filled_from"],
 			limit=1000,
 		)
+		already_rows.extend(already)
+
+	if already_rows:
+		hide_unreadable_values(b_doc, already_rows)
 		rows += [
-			{"name": r.recipient_name or "", "address": r.address, "reason": "Already unsubscribed", "channel": ch.channel}
-			for r in already
+			{
+				"name": r.get("recipient_name") or "",
+				"address": r.get("address"),
+				"reason": "Already unsubscribed",
+				"channel": r.get("channel"),
+			}
+			for r in already_rows
 		]
 	for row in rows:
 		by_reason[row["reason"]] = by_reason.get(row["reason"], 0) + 1
@@ -1396,45 +1477,44 @@ def get_sent_email(name: str, recipient: str) -> dict:
 
 	Uses the copy kept when it was sent, made safe to view (no open pixel, real
 	link addresses, inert unsubscribe link). When no copy was kept it is rebuilt
-	from the template, which may have changed since: `rebuilt` says so.
+	from the template, which may have changed since: `rebuilt` says so. When
+	the recipient contains values from CRM records or fields the user cannot
+	read, returns `hidden: True` without calling the email adapter.
 
 	Params:
 		name: Broadcast name.
 		recipient: Broadcast Recipient name.
 
 	Returns:
-		dict: subject, html, to, from_email, from_name, rebuilt, and the delivery
-			steps: status, sent_at, delivered_at, opened_at, clicked_at, failure_reason.
+		dict: subject, html, to, from_email, from_name, rebuilt, hidden, and the
+			delivery steps: status, sent_at, delivered_at, opened_at, clicked_at,
+			failure_reason, failure_label.
 
 	Raises:
-		frappe.PermissionError: If the user cannot read the Broadcast.
+		frappe.PermissionError: If the user cannot read the Broadcast or lacks Email channel access.
 		frappe.DoesNotExistError: If the recipient is not on this broadcast's Email channel.
 	"""
 	frappe.has_permission("Broadcast", "read", doc=name, throw=True)
+	if CHANNEL_EMAIL not in permitted_channels(frappe.session.user):
+		frappe.throw(_("You do not have permission to view sent emails."), frappe.PermissionError)
 	row = frappe.db.get_value(
 		"Broadcast Recipient",
 		{"name": recipient, "broadcast": name, "channel": "Email"},
 		[
-			"name", "address", "recipient_name", "recipient_data", "status", "provider_message_id",
-			"sent_at", "delivered_at", "opened_at", "clicked_at", "failure_reason", "error_code",
+			"name", "channel", "address", "recipient_name", "recipient_data", "filled_from",
+			"status", "provider_message_id", "sent_at", "delivered_at", "opened_at",
+			"clicked_at", "failure_reason", "error_code",
 		],
 		as_dict=True,
 	)
 	if not row:
 		frappe.throw(_("Recipient not found on this broadcast."), frappe.DoesNotExistError)
 
-	b_doc = frappe.get_doc("Broadcast", name)
-	channel_row = next((r for r in b_doc.channels or [] if r.channel == "Email"), None)
-	email = _email_adapter_call("sent_copy", b_doc, channel_row, row)
-	rebuilt = email is None
-	if rebuilt:
-		email = _email_adapter_call("preview", b_doc, channel_row, row)
-
 	from msuite_campaigns.broadcast.failure_reasons import failure_label
-
-	return {
-		**email,
-		"rebuilt": rebuilt,
+	b_doc = frappe.get_doc("Broadcast", name)
+	row_copy = dict(row)
+	hidden = bool(hide_unreadable_values(b_doc, [row_copy]))
+	status_fields = {
 		"status": row.status,
 		"sent_at": row.sent_at,
 		"delivered_at": row.delivered_at,
@@ -1442,6 +1522,31 @@ def get_sent_email(name: str, recipient: str) -> dict:
 		"clicked_at": row.clicked_at,
 		"failure_reason": row.failure_reason,
 		"failure_label": failure_label(row.failure_reason, row.error_code) if row.failure_reason else "",
+	}
+	if hidden:
+		return {
+			"subject": "",
+			"html": "",
+			"to": row.address,
+			"from_email": "",
+			"from_name": "",
+			"rebuilt": False,
+			"hidden": True,
+			**status_fields,
+		}
+
+	row.pop("filled_from", None)
+	channel_row = next((r for r in b_doc.channels or [] if r.channel == "Email"), None)
+	email = _email_adapter_call("sent_copy", b_doc, channel_row, row)
+	rebuilt = email is None
+	if rebuilt:
+		email = _email_adapter_call("preview", b_doc, channel_row, row)
+
+	return {
+		**email,
+		"rebuilt": rebuilt,
+		"hidden": False,
+		**status_fields,
 	}
 
 
@@ -1766,7 +1871,8 @@ def _people_added_by_hand(doc: Any) -> str | None:
 	"""The people a broadcast sent to by hand, as the form's JSON, for its copy.
 
 	A draft keeps them in `individual_recipients`; a launched one has them as its
-	recipient rows only, one per channel, so those are gathered by address.
+	recipient rows only, one per channel, so those are gathered by address. Names
+	filled from a record are omitted so cloning never turns them into typed names.
 	"""
 	if doc.recipient_source != "Individual":
 		return None
@@ -1775,14 +1881,18 @@ def _people_added_by_hand(doc: Any) -> str | None:
 	rows = frappe.get_all(
 		"Broadcast Recipient",
 		filters={"broadcast": doc.name},
-		fields=["address", "recipient_name"],
+		fields=["name", "channel", "address", "recipient_name", "filled_from"],
 		order_by="creation asc",
 	)
+	if not rows:
+		return None
+	filled = filled_name_rows(rows)
 	people: dict[str, dict] = {}
 	for row in rows:
 		key = (row.address or "").lower()
 		if key and key not in people:
-			people[key] = {"recipient_name": row.recipient_name or "", "address": row.address}
+			name = "" if row.name in filled else (row.recipient_name or "")
+			people[key] = {"recipient_name": name, "address": row.address}
 	return json.dumps(list(people.values())) if people else None
 
 
