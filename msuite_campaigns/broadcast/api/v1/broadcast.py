@@ -1174,20 +1174,10 @@ def get_broadcast_recipients(
 			or_filters = [["address", "like", term], ["recipient_name", "like", term]]
 		else:
 			b_doc = frappe.get_doc("Broadcast", name)
-			search_filters = list(filters)
+			search_filters = [*filters, ["recipient_name", "like", term]]
 			if not target_channel:
 				search_filters.append(["channel", "in", sorted(user_channels)])
-			search_filters.append(["recipient_name", "like", term])
-			# ponytail: capped at EXPORT_LIMIT (10000); matching names beyond that limit are not searched for non-level-1 users.
-			candidates = frappe.get_all(
-				"Broadcast Recipient",
-				filters=search_filters,
-				fields=["name", "channel", "address", "recipient_name", "recipient_data", "filled_from"],
-				order_by="idx asc, creation asc",
-				limit=EXPORT_LIMIT,
-			)
-			hide_unreadable_values(b_doc, candidates)
-			matched_names = [r["name"] for r in candidates if r.get("recipient_name")]
+			matched_names = _visible_name_matches(b_doc, search_filters)
 			or_filters = (
 				[["address", "like", term], ["name", "in", matched_names]]
 				if matched_names
@@ -1268,6 +1258,28 @@ def get_broadcast_recipients(
 
 	rows = _apply_recipient_read_permissions(name, rows, can_read_level1, b_doc=b_doc)
 	return {"rows": _with_failure_labels(rows), "total": total}
+
+
+def _visible_name_matches(b_doc: Any, filters: list) -> list[str]:
+	"""Return the recipients matching `filters` whose recipient_name the session user may read.
+
+	Reads every match, RECIPIENT_READ_BATCH at a time, so none is missed in a large broadcast.
+	"""
+	matched: list[str] = []
+	last_name = ""
+	while True:
+		batch = frappe.get_all(
+			"Broadcast Recipient",
+			filters=[*filters, ["name", ">", last_name]],
+			fields=["name", "channel", "address", "recipient_name", "filled_from"],
+			order_by="name asc",
+			limit=RECIPIENT_READ_BATCH,
+		)
+		if not batch:
+			return matched
+		last_name = batch[-1]["name"]
+		hide_unreadable_values(b_doc, batch)
+		matched.extend(row["name"] for row in batch if row.get("recipient_name"))
 
 
 def _apply_recipient_read_permissions(

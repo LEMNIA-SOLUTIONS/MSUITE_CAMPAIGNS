@@ -13,7 +13,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from msuite_campaigns.broadcast import materializer
+from msuite_campaigns.broadcast import materializer, record_fields
 from msuite_campaigns.broadcast.api.v1 import broadcast as bc_api
 from msuite_campaigns.broadcast.record_fields import (
 	check_record_doctype,
@@ -659,6 +659,74 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 		res_page2 = bc_api.get_broadcast_recipients(b.name, search="Search", start=1, length=1)
 		self.assertEqual(res_page2["total"], 2)
 		self.assertEqual(len(res_page2["rows"]), 1)
+
+	def test_search_finds_a_visible_name_after_many_hidden_ones(self):
+		"""Every match is checked, batch by batch, not only the first ones."""
+		(hidden_email, hidden_lead), (own_email, own_lead) = self.leads["a"], self.leads["b"]
+		b = self._insert_email_broadcast("deep")
+		for i in range(7):
+			hidden = i not in (3, 6)
+			lead = hidden_lead if hidden else own_lead
+			frappe.get_doc(
+				{
+					"doctype": "Broadcast Recipient",
+					"broadcast": b.name,
+					"channel": "Email",
+					"address": f"deep{i}-{_RUN}@example.com",
+					"recipient_name": f"DeepName {'Hidden' if hidden else 'Visible'} {i}",
+					"filled_from": json.dumps({"name": ["CRM Lead", lead.name, ["first_name"]]}),
+					"status": "Queued",
+				}
+			).insert(ignore_permissions=True)
+		frappe.set_user(self._make_email_manager_limited_to(own_lead.name, "deep"))
+
+		for batch_size in (1, 2, 7, 8):
+			with (
+				self.subTest(batch_size=batch_size),
+				patch.object(bc_api, "RECIPIENT_READ_BATCH", batch_size),
+				patch.object(bc_api, "EXPORT_LIMIT", 2),  # the search must not stop at the export limit
+			):
+				found = bc_api.get_broadcast_recipients(b.name, search="DeepName")
+				self.assertEqual(found["total"], 2)
+				self.assertEqual({r["recipient_name"] for r in found["rows"]}, {"DeepName Visible 3", "DeepName Visible 6"})
+				page = bc_api.get_broadcast_recipients(b.name, search="DeepName", start=1, length=1)
+				self.assertEqual((page["total"], len(page["rows"])), (2, 1))
+				exported = bc_api.get_broadcast_recipients(b.name, search="DeepName", export=1)
+				self.assertEqual(len(exported["rows"]), 2)
+				self.assertEqual(bc_api.get_broadcast_recipients(b.name, search="DeepName Hidden")["total"], 0)
+
+	def test_without_filled_values(self):
+		"""Values with a record as their source are removed; the input is not changed."""
+		source = ["CRM Lead", "L-1", ["first_name"]]
+		doc = frappe._dict(
+			reference_doctype="CRM Lead", template_variable_map=[{"fill_type": "Field", "field": "organization"}]
+		)
+		data = {"organization": "Zoë 🎉", "city": "Pune"}
+		both = json.dumps({"name": source, "data": {"organization": source}})
+		cases = (
+			# filled_from, channel, name left, data left, removed
+			("{}", "Email", "Asha", data, False),
+			(both, "Email", "", {"city": "Pune"}, True),
+			(both, "WhatsApp", "", {"city": "Pune"}, True),
+			(json.dumps({"name": source}), "Email", "", data, True),
+			(json.dumps({"data": {"gone": source}}), "Email", "Asha", data, False),
+			(None, "Email", "", {"city": "Pune"}, True),
+			("not json", "WhatsApp", "Asha", {"city": "Pune"}, True),
+		)
+		for filled_from, channel, name, left, removed in cases:
+			for as_text in (True, False):
+				with self.subTest(filled_from=filled_from, channel=channel, as_text=as_text):
+					raw = json.dumps(data) if as_text else dict(data)
+					row = {"channel": channel, "recipient_name": "Asha", "recipient_data": raw, "filled_from": filled_from}
+					before = json.dumps(row)
+					safe, was_removed = record_fields.without_filled_values(doc, row)
+					self.assertEqual(json.dumps(row), before)
+					self.assertEqual(was_removed, removed)
+					self.assertEqual(safe["recipient_name"], name)
+					self.assertIsInstance(safe["recipient_data"], str if as_text else dict)
+					self.assertEqual(frappe.parse_json(safe["recipient_data"]), left)
+		blank = {"channel": "Email", "recipient_name": None, "recipient_data": None, "filled_from": None}
+		self.assertEqual(record_fields.without_filled_values(doc, blank), (blank, False))
 
 	def test_list_and_typed_values_stay_visible_even_if_lead_unreadable(self):
 		"""Values supplied by the list or typed by hand remain visible even if a Lead shares the address."""
