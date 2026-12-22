@@ -577,12 +577,22 @@ const funnel = computed(() => {
   ]
 })
 
-// Problems, as a share of what was sent.
+// Problems. A failed message was never sent, so failures are a share of the
+// recipients; bounces and unsubscribes are a share of what was sent.
 const extras = computed(() => {
   const sent = sum('sent_count')
+  const recipientsN = sum('recipient_count')
+  const failed = sum('failed_count')
   const share = (n) => ({ pct: pct(n, sent), note: __('{0}% of sent', [pct(n, sent)]) })
   return [
-    { label: __('Failed'), value: sum('failed_count'), bad: true, filter: 'Failed', ...share(sum('failed_count')) },
+    {
+      label: __('Failed'),
+      value: failed,
+      bad: true,
+      filter: 'Failed',
+      pct: pct(failed, recipientsN),
+      note: __('{0}% of recipients', [pct(failed, recipientsN)]),
+    },
     { label: __('Bounced'), value: sum('bounced_count'), bad: true, filter: 'Bounced', ...share(sum('bounced_count')) },
     { label: __('Unsubscribed'), value: sum('unsubscribed_count'), bad: true, filter: 'Unsubscribed', ...share(sum('unsubscribed_count')) },
   ]
