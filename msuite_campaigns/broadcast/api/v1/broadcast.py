@@ -900,7 +900,7 @@ def retry_broadcast_recipient(name: str, recipient: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def delete_broadcasts(names: str) -> dict:
+def delete_broadcasts(names: str, unlink: int | str = 0) -> dict:
 	"""Delete multiple Broadcast documents in batch, returning per-item outcomes.
 
 	Requires delete permission per document, refuses deletion of Queued or In Progress
@@ -908,9 +908,14 @@ def delete_broadcasts(names: str) -> dict:
 
 	Params:
 		names: JSON string of Broadcast document names.
+		unlink: When truthy, first clear the reference to each broadcast on
+			records that point at it (such as Channel Message), so they are
+			kept but no longer block the delete.
 
 	Returns:
-		dict: {"deleted": list[str], "failed": list[dict[str, str]]}.
+		dict: {"deleted": list[str], "failed": list[dict]}. A failure caused
+		by linked records carries "linked": True, so the caller can offer to
+		unlink them.
 
 	Exceptions:
 		frappe.PermissionError: If user is Guest.
@@ -959,14 +964,61 @@ def delete_broadcasts(names: str) -> dict:
 		savepoint = f"delete_broadcast_{len(deleted) + len(failed)}"
 		frappe.db.savepoint(savepoint)
 		try:
+			if cint(unlink):
+				unlink_broadcast_references(b_name)
 			frappe.delete_doc("Broadcast", b_name, ignore_permissions=True)
 			deleted.append(b_name)
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)
 			frappe.clear_messages()
-			failed.append({"name": b_name, "reason": frappe.utils.strip_html(str(e))[:200]})
+			failure = {"name": b_name, "reason": frappe.utils.strip_html(str(e))[:200]}
+			if isinstance(e, frappe.LinkExistsError):
+				failure["linked"] = True
+			failed.append(failure)
 
 	return {"deleted": deleted, "failed": failed}
+
+
+def unlink_broadcast_references(name: str) -> None:
+	"""Clear every reference to a broadcast held by a record of another doctype.
+
+	Records that point at the broadcast, through a Link field (such as a
+	Channel Message's broadcast) or a reference pair (its reference_doctype
+	and reference_name), are kept; only the reference is cleared, so the
+	broadcast can be deleted. Broadcast Recipient rows are left alone: the
+	broadcast deletes them itself.
+
+	Params:
+		name: Broadcast document name.
+
+	Side effects:
+		Sets the reference fields to NULL on the linked records.
+	"""
+	from frappe.model.dynamic_links import get_dynamic_link_map
+	from frappe.model.rename_doc import get_link_fields
+
+	for field in get_link_fields("Broadcast"):
+		if field.get("issingle") or field["parent"] == "Broadcast Recipient":
+			continue
+		table = frappe.qb.DocType(field["parent"])
+		(
+			frappe.qb.update(table)
+			.set(table[field["fieldname"]], None)
+			.where(table[field["fieldname"]] == name)
+		).run()
+
+	for df in get_dynamic_link_map().get("Broadcast", []):
+		meta = frappe.get_meta(df.parent)
+		if meta.issingle or meta.istable:
+			continue
+		table = frappe.qb.DocType(df.parent)
+		(
+			frappe.qb.update(table)
+			.set(table[df.options], None)
+			.set(table[df.fieldname], None)
+			.where(table[df.options] == "Broadcast")
+			.where(table[df.fieldname] == name)
+		).run()
 
 
 @frappe.whitelist()

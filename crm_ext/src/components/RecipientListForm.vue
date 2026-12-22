@@ -9,6 +9,13 @@
     <template #right-header>
       <Button
         v-if="!isNew"
+        theme="red"
+        :label="__('Delete')"
+        :disabled="Boolean(busy)"
+        @click="confirmDelete"
+      />
+      <Button
+        v-if="!isNew"
         :label="__('Validate contacts')"
         :loading="busy === 'validate'"
         :disabled="Boolean(busy) || dirty"
@@ -413,6 +420,7 @@
 // list. Loads and saves through Frappe's document API; imports are previewed
 // by msuite_campaigns and only kept when the list is saved.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import Link from '@/components/Controls/Link.vue'
 import { Panel } from '@/components/FormBlocks.js'
 import LucideDatabase from '~icons/lucide/database'
@@ -503,6 +511,17 @@ function phoneHint(contact) {
 
 const router = useRouter()
 const isNew = computed(() => props.docname === 'new')
+
+function confirmDelete() {
+  confirmDeleteRecord({
+    name: props.docname,
+    label: doc.list_name || props.docname,
+    method: 'msuite_campaigns.audience.api.v1.recipient_list.bulk_delete_recipient_lists',
+    note: 'The list and its contacts are deleted. This cannot be undone.',
+    unlinkNote: 'Broadcasts or automations still use this list. They are kept, but they will no longer have a recipient list, so a draft broadcast or automation step needs a new one before it can send. A broadcast that is sending keeps its list. This cannot be undone.',
+    onDeleted: () => router.push({ name: 'Recipient Lists' }),
+  })
+}
 const loading = ref(true)
 const busy = ref('')
 const dirty = ref(false)

@@ -370,6 +370,7 @@
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import { siteTimeNow } from '@/utils'
+import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import LucideCalendarClock from '~icons/lucide/calendar-clock'
 import LucideX from '~icons/lucide/x'
 import LucideClock from '~icons/lucide/clock'
@@ -873,6 +874,17 @@ function confirmCancel() {
   })
 }
 
+function confirmDelete() {
+  confirmDeleteRecord({
+    name: name.value,
+    label: props.broadcast.title || name.value,
+    method: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
+    note: 'The broadcast and its recipient report are deleted. This cannot be undone.',
+    unlinkNote: 'Messages sent by this broadcast still point at it. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
+    onDeleted: () => router.push({ name: 'Broadcasts' }),
+  })
+}
+
 const menuOptions = computed(() => {
   const statuses = channels.value.map((ch) => ch.status)
   const options = []
@@ -885,6 +897,9 @@ const menuOptions = computed(() => {
   // a scheduled one has its own Cancel schedule button in the header
   if (!isScheduled.value && statuses.some((s) => ['Scheduled', 'Queued', 'In Progress', 'Paused'].includes(s)))
     options.push({ label: __('Cancel broadcast'), icon: 'x', onClick: confirmCancel })
+  // a broadcast that is sending cannot be deleted
+  if (!statuses.some((s) => ACTIVE_STATUSES.includes(s)))
+    options.push({ label: __('Delete'), icon: 'trash-2', theme: 'red', onClick: confirmDelete })
   return options
 })
 
