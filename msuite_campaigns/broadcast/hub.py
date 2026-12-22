@@ -157,6 +157,15 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 				contacts = rec_list.contacts_for(ch)
 				reasons = rec_list.rejection_breakdown(ch)
 				reachable = len(contacts)
+				# people who unsubscribed everywhere are skipped when it is sent, too
+				from msuite_campaigns.broadcast.materializer import _get_opted_out_addresses
+
+				key = "email" if ch == "Email" else "phone_e164"
+				addresses = [c.get(key) for c in contacts if c.get(key)]
+				opted_out = len(_get_opted_out_addresses(ch, addresses)) if addresses else 0
+				if opted_out:
+					reasons["Already unsubscribed"] = reasons.get("Already unsubscribed", 0) + opted_out
+					reachable -= opted_out
 				dropped = sum(reasons.values())
 			else:
 				reachable = 0

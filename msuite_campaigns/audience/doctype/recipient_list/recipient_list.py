@@ -94,10 +94,65 @@ class RecipientList(Document):
 			- Updates total_contacts, valid_phone_count, and valid_email_count on self.
 		"""
 		self.import_from_doctype = int(self.source == "DocType Import")
+		self.flag_bad_formats()
+		self.flag_unsubscribed()
 		check_recipient_list_size_gate(self)
 		if self.contacts:
 			sync_recipient_list_to_contacts(self)
 		self.recompute_rollups()
+
+	def flag_bad_formats(self) -> None:
+		"""Mark contacts whose address cannot be one, as soon as they are added.
+
+		An email like "abc@" or a phone like "12" fails without asking the
+		verification service, so it shows as invalid at once instead of Pending
+		until Validate contacts is run. Contacts already checked keep their result.
+		"""
+		from frappe.utils import validate_email_address
+
+		region = None
+		for c in self.contacts or []:
+			reasons = []
+			raw_email = (c.raw_email or "").strip()
+			if raw_email and (c.email_status or "Pending") == "Pending":
+				if not validate_email_address(raw_email, throw=False):
+					c.email_status = email_validator.INVALID
+					reasons.append(("", "Not a valid email address"))
+			raw_phone = (c.raw_phone or "").strip()
+			if raw_phone and (c.phone_status or "Pending") == "Pending":
+				region = region or self.region()
+				verdict = phone_validator.normalize(raw_phone, region)
+				c.phone_e164 = verdict["e164"]
+				c.phone_country = verdict["country"]
+				c.phone_type = verdict["number_type"]
+				c.phone_status = verdict["status"]
+				if verdict["reason"]:
+					reasons.append((verdict["reason"], ""))
+			for phone_reason, email_reason in reasons:
+				label = labelled_reasons(phone_reason, email_reason)
+				if label and label not in (c.validation_error or ""):
+					c.validation_error = "; ".join(filter(None, [c.validation_error, label]))
+
+	def flag_unsubscribed(self) -> None:
+		"""Tick the email opt-out on contacts whose address unsubscribed everywhere.
+
+		The global unsubscribe registry (Email Unsubscribe) stops a send, but a
+		contact added later did not show it: no badge, and counted as valid.
+		"""
+		emails = {(c.email_normalized or "").lower() for c in self.contacts or [] if c.email_normalized}
+		if not emails:
+			return
+		unsubscribed = {
+			(e or "").lower()
+			for e in frappe.get_all(
+				"Email Unsubscribe",
+				filters={"email": ["in", list(emails)], "global_unsubscribe": 1},
+				pluck="email",
+			)
+		}
+		for c in self.contacts or []:
+			if (c.email_normalized or "").lower() in unsubscribed:
+				c.unsubscribed_email = 1
 
 	def recompute_rollups(self) -> None:
 		"""Recompute total and reachable counts across contacts.
@@ -111,7 +166,7 @@ class RecipientList(Document):
 		self._recompute_rollups()
 
 	def _recompute_rollups(self) -> None:
-		"""Calculate reachable phone and deliverable email counts."""
+		"""Calculate reachable phone and verified, subscribed email counts."""
 		reachable = 0
 		deliverable = 0
 		for c in self.contacts or []:
@@ -121,11 +176,8 @@ class RecipientList(Document):
 				and not c.unsubscribed_whatsapp
 			):
 				reachable += 1
-			if (
-				c.email_normalized
-				and email_validator.accepts(c.email_status)
-				and not c.unsubscribed_email
-			):
+			# verified only: a catch-all or unknown address is still sent to, but not counted as valid
+			if c.email_normalized and c.email_status == email_validator.OK and not c.unsubscribed_email:
 				deliverable += 1
 		self.valid_phone_count = reachable
 		self.valid_email_count = deliverable
@@ -345,6 +397,8 @@ class RecipientList(Document):
 			)
 			added += 1
 
+		# a bad address shows as invalid at once, not Pending until Validate contacts
+		self.flag_bad_formats()
 		return added
 
 	def contacts_for(self, channel: str, risk_policy: dict | None = None) -> list[dict]:
@@ -420,57 +474,74 @@ class RecipientList(Document):
 		Raises:
 			frappe.ValidationError: If channel is not in CHANNELS.
 		"""
+		reasons: dict[str, int] = {}
+		for contact in self.rejected_contacts(channel, risk_policy):
+			reasons[contact["reason"]] = reasons.get(contact["reason"], 0) + 1
+		return reasons
+
+	def rejected_contacts(self, channel: str, risk_policy: dict | None = None) -> list[dict]:
+		"""The contacts a channel drops, each with its name, address and reason.
+
+		Args:
+			channel: Channel name ("WhatsApp", "Email", or "SMS"). Must be in CHANNELS.
+			risk_policy: Optional dict with email risk acceptance rules.
+
+		Returns:
+			list[dict]: {"name", "address", "reason"} per dropped contact, in list order.
+
+		Raises:
+			frappe.ValidationError: If channel is not in CHANNELS.
+		"""
 		if channel not in CHANNELS:
 			frappe.throw(_("Invalid channel: {0}. Must be one of {1}.").format(channel, ", ".join(CHANNELS)))
 
 		policy = risk_policy or {}
 		accepted = set(policy.get("email_accept") or []) or None
-		reasons: dict[str, int] = {}
+		rejected: list[dict] = []
 		seen_addresses: set[str] = set()
 
-		def bump(reason: str) -> None:
-			reasons[reason] = reasons.get(reason, 0) + 1
-
 		for c in self.contacts or []:
+			reason = ""
 			if channel == "Email":
 				if not c.email_normalized:
-					bump("No email address")
+					reason = "No email address"
 				elif c.unsubscribed_email:
-					bump("Unsubscribed from email")
+					reason = "Unsubscribed from email"
 				elif not email_validator.accepts(c.email_status, accepted):
-					bump(f"Email verdict: {c.email_status or 'unchecked'}")
+					reason = f"Email verdict: {c.email_status or 'unchecked'}"
 				else:
 					email_addr = c.email_normalized.lower()
 					if email_addr in seen_addresses:
-						bump("Duplicate email address")
+						reason = "Duplicate email address"
 					else:
 						seen_addresses.add(email_addr)
-				continue
-
-			# Phone channels: WhatsApp, SMS
-			if not c.raw_phone and not c.phone_e164:
-				bump("No phone number")
-			elif c.phone_status != phone_validator.VALID:
-				bump(f"Phone {(c.phone_status or 'Pending').lower()}")
-			elif not c.phone_e164:
-				bump("No phone number")
-			elif channel == "SMS" and c.unsubscribed_sms:
-				bump("Unsubscribed from SMS")
-			elif channel == "WhatsApp" and c.unsubscribed_whatsapp:
-				bump("Unsubscribed from WhatsApp")
-			elif c.phone_type not in (
-				phone_validator.SMS_REACHABLE_TYPES
-				if channel == "SMS"
-				else phone_validator.WHATSAPP_REACHABLE_TYPES
-			):
-				bump(f"{c.phone_type or 'Unknown'} cannot receive {channel}")
+				address = c.email_normalized or c.raw_email or ""
 			else:
-				if c.phone_e164 in seen_addresses:
-					bump("Duplicate phone number")
+				# Phone channels: WhatsApp, SMS
+				if not c.raw_phone and not c.phone_e164:
+					reason = "No phone number"
+				elif c.phone_status != phone_validator.VALID:
+					reason = f"Phone {(c.phone_status or 'Pending').lower()}"
+				elif not c.phone_e164:
+					reason = "No phone number"
+				elif channel == "SMS" and c.unsubscribed_sms:
+					reason = "Unsubscribed from SMS"
+				elif channel == "WhatsApp" and c.unsubscribed_whatsapp:
+					reason = "Unsubscribed from WhatsApp"
+				elif c.phone_type not in (
+					phone_validator.SMS_REACHABLE_TYPES
+					if channel == "SMS"
+					else phone_validator.WHATSAPP_REACHABLE_TYPES
+				):
+					reason = f"{c.phone_type or 'Unknown'} cannot receive {channel}"
+				elif c.phone_e164 in seen_addresses:
+					reason = "Duplicate phone number"
 				else:
 					seen_addresses.add(c.phone_e164)
-
-		return reasons
+				address = c.phone_e164 or c.raw_phone or ""
+			if reason:
+				rejected.append({"name": c.full_name or "", "address": address, "reason": reason})
+		return rejected
 
 
 def _as_dict(contact) -> dict:

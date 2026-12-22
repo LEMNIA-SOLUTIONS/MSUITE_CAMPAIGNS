@@ -53,6 +53,8 @@ doc_events = {
 	# CRM's New Template form does not set use_html from its Content Type (see crm_ext.py).
 	"Email Template": {
 		"before_insert": "msuite_campaigns.crm_ext.set_template_html_flag",
+		# a rich text editor's curly quotes break {{ first_name or 'there' }}
+		"before_validate": "msuite_campaigns.broadcast.template_check.straighten_template_quotes",
 	},
 	# The "Email Unsubscribed" checkbox on CRM leads and deals (see crm_unsubscribe_flag.py).
 	"CRM Lead": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},

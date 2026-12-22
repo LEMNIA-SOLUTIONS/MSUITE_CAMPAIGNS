@@ -365,6 +365,13 @@
                     :label="emailBadge(contact).label"
                   />
                 </span>
+                <span
+                  v-if="contact.raw_email && contact.unsubscribed_email"
+                  class="shrink-0"
+                  :title="__('Unsubscribed from email: broadcasts skip this address.')"
+                >
+                  <Badge variant="subtle" size="sm" theme="red" :label="__('Unsubscribed')" />
+                </span>
               </span>
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ contact.phone_e164 || contact.raw_phone || '—' }}</span>

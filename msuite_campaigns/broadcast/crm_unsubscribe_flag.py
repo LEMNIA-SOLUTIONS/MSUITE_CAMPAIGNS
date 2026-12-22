@@ -134,8 +134,6 @@ def apply_record_flag(doc, method=None) -> None:
 
 def unsubscribe_email(email: str, reference_doctype: str | None = None, reference_name: str | None = None) -> None:
 	"""Unsubscribe `email` from all broadcast emails, as its unsubscribe link would."""
-	from msuite_campaigns.audience.services.contact_sync_service import record_channel_opt_out
-
 	if not unsubscribe_record(email):
 		doc = frappe.new_doc("Email Unsubscribe")
 		doc.update(
@@ -149,7 +147,17 @@ def unsubscribe_email(email: str, reference_doctype: str | None = None, referenc
 		if doc.meta.has_field("unsubscribed_at"):
 			doc.unsubscribed_at = frappe.utils.now_datetime()
 		doc.insert(ignore_permissions=True)
-	record_channel_opt_out("Email", email, reason="Unsubscribed in CRM")
+	mark_email_opted_out(email, reason="Unsubscribed in CRM")
+
+
+def mark_email_opted_out(email: str | None, reason: str = "Unsubscribed") -> None:
+	"""Tick the email opt-out on the address's Contacts and recipient lists, then its leads' checkbox."""
+	from msuite_campaigns.audience.services.contact_sync_service import record_channel_opt_out
+
+	email = (email or "").strip().lower()
+	if not email:
+		return
+	record_channel_opt_out("Email", email, reason=reason)
 	if frappe.db.table_exists("Recipient Contact"):
 		frappe.db.sql(
 			"UPDATE `tabRecipient Contact` SET unsubscribed_email = 1"
@@ -186,7 +194,14 @@ def clear_email_opt_outs(email: str) -> None:
 
 
 def on_unsubscribe_change(doc, method=None) -> None:
-	"""Email Unsubscribe after_insert / on_update / after_delete."""
+	"""Email Unsubscribe after_insert / on_update / after_delete.
+
+	A new global unsubscribe, however it was made (the link in an email, an
+	import, Desk), also marks the address's Contact and list contacts opted out.
+	"""
+	if method == "after_insert" and doc.get("global_unsubscribe"):
+		mark_email_opted_out(doc.email)
+		return
 	sync_email(doc.email)
 	before = doc.get_doc_before_save() if method == "on_update" else None
 	if before and (before.email or "").lower() != (doc.email or "").lower():
