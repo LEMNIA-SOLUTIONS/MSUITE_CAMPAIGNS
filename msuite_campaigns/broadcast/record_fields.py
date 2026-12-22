@@ -146,9 +146,24 @@ def fill_names(channel: str, rows: list[dict]) -> None:
 		names.update({k: v for k, v in _contact_names(missing).items() if k not in names})
 	for row in rows:
 		if not (row.get("recipient_name") or "").strip():
-			name = names.get(str(row.get("address") or "").strip().lower())
-			if name:
+			address = str(row.get("address") or "").strip().lower()
+			name = names.get(address)
+			if name and not is_mailbox_name(name, address):
 				row["recipient_name"] = name
+
+
+def is_mailbox_name(name: str, address: str) -> bool:
+	"""Whether a lead's name is only its address, or the part before the @.
+
+	A lead made for an address with no name was named after its mailbox
+	("kdb9gb6dh"). Greeting someone with that reads wrong, so such a name
+	counts as none and the template's default ({{ first_name or 'there' }})
+	is used instead.
+	"""
+	name = (name or "").strip().lower()
+	address = (address or "").strip().lower()
+	mailbox = address.split("@")[0]
+	return not name or "@" in name or name in (address, mailbox) or name.replace(" ", "") == mailbox
 
 
 def _lead_names(emails: set[str]) -> dict[str, str]:
