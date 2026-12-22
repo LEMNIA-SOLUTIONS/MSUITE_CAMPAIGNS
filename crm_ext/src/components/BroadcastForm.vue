@@ -24,6 +24,13 @@
       </div>
     </template>
     <template #right-header>
+      <Button
+        v-if="!isNew && editable"
+        theme="red"
+        :label="__('Delete')"
+        :disabled="Boolean(busy)"
+        @click="confirmDelete"
+      />
       <template v-if="editable">
         <Button
           :label="__('Save Draft')"
@@ -501,6 +508,7 @@
 // It loads and saves through Frappe's document API and launches through
 // msuite_campaigns' launch_broadcast.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import BroadcastReport from '@/components/BroadcastReport.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import { siteTimeNow } from '@/utils'
@@ -798,6 +806,17 @@ const router = useRouter()
 const { $dialog } = globalStore()
 
 const isNew = computed(() => props.docname === 'new')
+
+function confirmDelete() {
+  confirmDeleteRecord({
+    name: props.docname,
+    label: doc.title || props.docname,
+    method: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
+    note: 'The broadcast and its recipient report are deleted. This cannot be undone.',
+    unlinkNote: 'Messages sent by this broadcast still point at it. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
+    onDeleted: () => router.push({ name: 'Broadcasts' }),
+  })
+}
 const loading = ref(true)
 const busy = ref('')
 const sendLater = ref(false)
