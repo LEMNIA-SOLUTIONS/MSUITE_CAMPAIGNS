@@ -497,6 +497,39 @@ def filled_name_rows(rows: list[dict]) -> set[str]:
 	return result
 
 
+def without_filled_values(broadcast_doc: Any, recipient: dict) -> tuple[dict, bool]:
+	"""Copy a recipient without the values filled from records, for text anyone may read.
+
+	Unlike hide_unreadable_values this does not depend on the session user. A recipient from before
+	`filled_from` has no recorded source, so its Email name and every mapped field are removed.
+
+	Args:
+		broadcast_doc: The Broadcast, for its Reference Doctype and variables.
+		recipient: Broadcast Recipient row with channel, recipient_name, recipient_data and filled_from.
+
+	Returns:
+		tuple[dict, bool]: The copy, and whether anything was removed from it.
+	"""
+	filled_from = _parse_filled_from(recipient.get("filled_from"))
+	if filled_from is None:
+		name_filled, fields = recipient.get("channel") == "Email", mapped_fields(broadcast_doc)
+	else:
+		name_filled, fields = bool(filled_from.get("name")), filled_from.get("data") or {}
+
+	safe = dict(recipient)
+	removed = False
+	if name_filled and (recipient.get("recipient_name") or "").strip():
+		safe["recipient_name"] = ""
+		removed = True
+	raw = recipient.get("recipient_data")
+	data = _data(raw)
+	kept = {key: value for key, value in data.items() if key not in fields}
+	if len(kept) < len(data):
+		safe["recipient_data"] = kept if isinstance(raw, dict) else json.dumps(kept)
+		removed = True
+	return safe, removed
+
+
 def hide_unreadable_values(broadcast_doc: Any, rows: list[dict]) -> set[str]:
 	"""Blank unreadable recipient_name and remove unreadable recipient_data keys in place.
 
