@@ -444,3 +444,10 @@ mit
 - `clone_broadcast` clears the engine on the copy, and `pause` and `resume` read the stored engine only. They never decide it, so a running broadcast cannot change engine.
 - Known limit: the engine is read-only in the UI and `save_broadcast` ignores it, but a user with write access to `Broadcast` can still set it through the generic `/api/resource` endpoints. The value then skips the threshold and mailbox guards at send time. Fixing it needs a field permission level, which was not verified for a non-admin user.
 - The CRM Broadcast form (`crm_ext/src/components/BroadcastForm.vue`) no longer sends `delivery_engine` on new channel rows. The committed bundle in `public/crm_ext/` was patched by hand for the same two lines, because a full rebuild also pulls in source changes that were never built. The next full `yarn build` will produce a large diff.
+
+### One Channel Message per person (2026-12-23)
+- `msuite_campaigns` adds the `broadcast` field to `Channel Message`, and two indexes, when `msuite_inbox` is installed (`broadcast/channel_message_broadcast.py`, on each `bench migrate`).
+- The unique index (`broadcast`, `channel_type`, `recipient_address`) allows one message per person, broadcast and channel. Messages without a `recipient_address`, such as replies, are not limited.
+- The index (`broadcast`, `channel_type`, `status`) is for broadcast reports.
+- Without `msuite_inbox`, nothing is added and the migration continues.
+- Tests: `bench --site <site> run-tests --module msuite_campaigns.tests.test_channel_message_broadcast`.
