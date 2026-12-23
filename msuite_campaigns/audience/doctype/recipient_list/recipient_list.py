@@ -15,7 +15,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import now_datetime, validate_email_address
 
 try:
 	from msuite_campaigns.audience.doctype.audience.audience import existing_reason_from_verdict
@@ -123,6 +123,7 @@ class RecipientList(Document):
 				reachable += 1
 			if (
 				c.email_normalized
+				and validate_email_address(c.email_normalized, throw=False)
 				and email_validator.accepts(c.email_status)
 				and not c.unsubscribed_email
 			):
@@ -318,8 +319,10 @@ class RecipientList(Document):
 				continue
 
 			verdict = phone_validator.normalize(raw_phone, region)
-			email = raw_email.lower()
-			key = (verdict["e164"], email)
+			valid_email = (validate_email_address(raw_email, throw=False) or "").lower() if raw_email else ""
+			email_status = "Pending" if valid_email else (email_validator.INVALID if raw_email else "")
+			email_reason = EMAIL_STATUS_REASONS["invalid"] if (raw_email and not valid_email) else ""
+			key = (verdict["e164"], valid_email or raw_email.lower())
 
 			if key != ("", ""):
 				if key in seen:
@@ -337,9 +340,9 @@ class RecipientList(Document):
 					"phone_type": verdict["number_type"],
 					"phone_status": verdict["status"] if raw_phone else "",
 					"raw_email": raw_email,
-					"email_normalized": email,
-					"email_status": "Pending" if email else "",
-					"validation_error": labelled_reasons(verdict["reason"] if raw_phone else "", ""),
+					"email_normalized": valid_email,
+					"email_status": email_status,
+					"validation_error": labelled_reasons(verdict["reason"] if raw_phone else "", email_reason),
 					"recipient_data": json.dumps(data) if isinstance(data, dict) else (data or "{}"),
 				},
 			)
@@ -374,7 +377,11 @@ class RecipientList(Document):
 
 		for c in self.contacts or []:
 			if channel == "Email":
-				if not c.email_normalized or c.unsubscribed_email:
+				if (
+					not c.email_normalized
+					or not validate_email_address(c.email_normalized, throw=False)
+					or c.unsubscribed_email
+				):
 					continue
 				if not email_validator.accepts(c.email_status, accepted):
 					continue
