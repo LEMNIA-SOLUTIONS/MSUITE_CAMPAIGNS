@@ -351,7 +351,7 @@ def list_channels(campaign: str = "") -> dict:
 	from msuite_campaigns.broadcast.constants import CHANNELS
 	from msuite_campaigns.broadcast.permissions import permitted_channels
 	from msuite_campaigns.broadcast.planned_counts import (
-		fetch_recipient_list_counts,
+		fetch_planned_counts,
 		planned_recipient_count,
 	)
 
@@ -379,7 +379,7 @@ def list_channels(campaign: str = "") -> dict:
 				limit=50,
 			)
 			if candidate_bcs:
-				list_counts = fetch_recipient_list_counts(candidate_bcs)
+				planned_counts = fetch_planned_counts(candidate_bcs)
 				bc_names = [b["name"] for b in candidate_bcs]
 				bc_channel_rows = {}
 				if frappe.db.exists("DocType", "Broadcast Channel"):
@@ -402,7 +402,7 @@ def list_channels(campaign: str = "") -> dict:
 						continue
 
 					ch_row = bc_channel_rows[b_name]
-					rec_count = planned_recipient_count(b, ch_row, list_counts=list_counts) or b.get("total_recipients") or 0
+					rec_count = planned_recipient_count(b, ch_row, planned_counts) or b.get("total_recipients") or 0
 					ch_status = ch_row.get("status") or "Draft"
 					is_paused = 1 if ch_status == "Paused" else 0
 

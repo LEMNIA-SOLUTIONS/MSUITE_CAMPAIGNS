@@ -12,6 +12,7 @@ and Broadcast documents.
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import frappe
 from frappe import _
@@ -112,20 +113,12 @@ def materialize(
 
 			for item in individual_rows:
 				raw_addr = str(item.get("address") or "").strip()
-				if channel == "Email":
-					clean_email = raw_addr.lower()
-					if not clean_email or not validate_email_address(clean_email, throw=False):
-						bump("invalid_email")
-						skipped.append({"name": item.get("recipient_name") or "", "address": raw_addr, "reason": "Invalid email address"})
-						continue
-					norm_addr = clean_email
-				else:
-					parsed = phone_validator.normalize(raw_addr, region)
-					if not parsed.get("e164") or parsed.get("status") != phone_validator.VALID:
-						bump("invalid_phone")
-						skipped.append({"name": item.get("recipient_name") or "", "address": raw_addr, "reason": "Invalid phone number"})
-						continue
-					norm_addr = parsed["e164"]
+				norm_addr = clean_address(channel, raw_addr, region)
+				if not norm_addr:
+					bump("invalid_email" if channel == "Email" else "invalid_phone")
+					reason = "Invalid email address" if channel == "Email" else "Invalid phone number"
+					skipped.append({"name": item.get("recipient_name") or "", "address": raw_addr, "reason": reason})
+					continue
 
 				if norm_addr in seen_addresses:
 					bump("duplicate")
@@ -196,6 +189,22 @@ def materialize(
 		"dropped": dropped_count,
 		"reasons": reasons,
 	}
+
+
+def clean_address(channel: str, raw: Any, region: str) -> str | None:
+	"""Return the address of a person added by hand as a channel sends to it, or None for a bad one.
+
+	Args:
+		channel: Channel name ("WhatsApp", "Email", or "SMS").
+		raw: What someone typed.
+		region: Country of a phone number without a country code.
+	"""
+	address = str(raw or "").strip()
+	if channel == "Email":
+		address = address.lower()
+		return address if address and validate_email_address(address, throw=False) else None
+	parsed = phone_validator.normalize(address, region)
+	return parsed["e164"] if parsed.get("e164") and parsed.get("status") == phone_validator.VALID else None
 
 
 def _get_opted_out_addresses(channel: str, addresses: list[str]) -> set[str]:

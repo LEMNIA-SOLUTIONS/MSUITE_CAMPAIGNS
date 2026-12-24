@@ -5,8 +5,8 @@
 
 Validates:
 - planned_recipient_count per channel row for Draft/Scheduled broadcasts.
-- WhatsApp/SMS using valid_phone_count and Email using valid_email_count.
-- Individual source planned count is 0 when no rows are saved.
+- The count of a list is the number of people that a launch sends to, per channel.
+- People added by hand are counted with the rules of the launch preview.
 - Stored recipient counts are preserved on launched broadcasts.
 - Live recalculation when recipient list is updated after broadcast save.
 - Missing or unreadable recipient lists return 0 without raising exceptions.
@@ -38,6 +38,19 @@ from msuite_campaigns.broadcast.constants import (
 )
 
 TEST_PREFIX = "ZZTestPlanRecip "
+ALL_CHANNELS = (CHANNEL_WHATSAPP, CHANNEL_EMAIL, CHANNEL_SMS)
+
+
+def _person(number: int, **values) -> dict:
+	"""Return a list contact with a mobile number and an email address that nobody verified yet."""
+	email = f"zz-planned-{number}@example.com"
+	return {
+		"full_name": f"Person {number}",
+		"raw_phone": f"+91987654{number:04d}",
+		"raw_email": email,
+		"email_normalized": email,
+		**values,
+	}
 
 
 class TestBroadcastPlannedRecipients(IntegrationTestCase):
@@ -60,36 +73,16 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 				frappe.delete_doc("Recipient List", name, force=True, ignore_permissions=True)
 
 	def _make_recipient_list(
-		self,
-		valid_phone_count: int = 0,
-		valid_email_count: int = 0,
-		total_contacts: int = 0,
-		contacts: list[dict] | None = None,
+		self, people: int = 0, contacts: list[dict] | None = None
 	) -> "frappe.model.document.Document":
-		"""Create a test Recipient List document."""
+		"""Create a test Recipient List with the given contacts, or with a number of reachable people."""
 		doc = frappe.get_doc({
 			"doctype": "Recipient List",
 			"list_name": f"{TEST_PREFIX}RL {frappe.generate_hash(length=6)}",
-			"valid_phone_count": valid_phone_count,
-			"valid_email_count": valid_email_count,
-			"total_contacts": total_contacts or len(contacts or []),
-			"contacts": contacts or [],
+			"contacts": contacts or [_person(number) for number in range(people)],
 		})
 		doc.flags.ignore_permissions = True
 		doc.insert(ignore_links=True)
-		if valid_phone_count or valid_email_count:
-			# Directly ensure the stored counts are as specified
-			frappe.db.set_value(
-				"Recipient List",
-				doc.name,
-				{
-					"valid_phone_count": valid_phone_count,
-					"valid_email_count": valid_email_count,
-					"total_contacts": total_contacts or len(contacts or []),
-				},
-				update_modified=False,
-			)
-			doc.reload()
 		self.cleanup_recipient_lists.append(doc.name)
 		return doc
 
@@ -100,8 +93,9 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 		channels: list[dict] | None = None,
 		status: str = STATUS_DRAFT,
 		total_recipients: int = 0,
+		people: list[dict] | None = None,
 	) -> "frappe.model.document.Document":
-		"""Create a test Broadcast document."""
+		"""Create a test Broadcast document. `people` are those added by hand."""
 		if recipient_source is None:
 			recipient_source = "Recipient List" if recipient_list else "Individual"
 
@@ -131,6 +125,7 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 			"status": status,
 			"recipient_source": recipient_source,
 			"recipient_list": recipient_list,
+			"individual_recipients": json.dumps(people) if people else None,
 			"total_recipients": total_recipients,
 			"channels": formatted_channels,
 		})
@@ -139,9 +134,9 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 		self.cleanup_broadcasts.append(doc.name)
 		return doc
 
-	def test_draft_list_source_reports_valid_phone_count_for_whatsapp(self):
-		"""WhatsApp and SMS channels on draft broadcasts report valid_phone_count."""
-		rl = self._make_recipient_list(valid_phone_count=13, valid_email_count=5, total_contacts=13)
+	def test_draft_list_source_counts_people_for_whatsapp_and_sms(self):
+		"""WhatsApp and SMS channels on draft broadcasts count the people they reach."""
+		rl = self._make_recipient_list(people=3)
 		bc = self._make_broadcast(
 			recipient_source="Recipient List",
 			recipient_list=rl.name,
@@ -155,23 +150,29 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 		# get_broadcast checks
 		detail = broadcast_api.get_broadcast(bc.name)
 		channels_map = {c["channel"]: c for c in detail.get("channels", [])}
-		self.assertEqual(channels_map[CHANNEL_WHATSAPP].get("planned_recipient_count"), 13)
-		self.assertEqual(channels_map[CHANNEL_SMS].get("planned_recipient_count"), 13)
-		self.assertEqual(detail.get("planned_recipient_count"), 13)
+		self.assertEqual(channels_map[CHANNEL_WHATSAPP].get("planned_recipient_count"), 3)
+		self.assertEqual(channels_map[CHANNEL_SMS].get("planned_recipient_count"), 3)
+		self.assertEqual(detail.get("planned_recipient_count"), 3)
 
 		# list_broadcasts checks
 		list_res = broadcast_api.list_broadcasts(filters=json.dumps([["name", "=", bc.name]]))
 		self.assertEqual(list_res["total"], 1)
 		row = list_res["rows"][0]
-		self.assertEqual(row.get("planned_recipient_count"), 13)
-		self.assertEqual(row.get("recipient_count"), 13)
+		self.assertEqual(row.get("planned_recipient_count"), 3)
+		self.assertEqual(row.get("recipient_count"), 3)
 		row_channels = {c["channel"]: c for c in row.get("channels", [])}
-		self.assertEqual(row_channels[CHANNEL_WHATSAPP].get("planned_recipient_count"), 13)
-		self.assertEqual(row_channels[CHANNEL_SMS].get("planned_recipient_count"), 13)
+		self.assertEqual(row_channels[CHANNEL_WHATSAPP].get("planned_recipient_count"), 3)
+		self.assertEqual(row_channels[CHANNEL_SMS].get("planned_recipient_count"), 3)
 
-	def test_email_row_uses_valid_email_count(self):
-		"""Email channel on draft broadcast uses valid_email_count from recipient list."""
-		rl = self._make_recipient_list(valid_phone_count=13, valid_email_count=8, total_contacts=15)
+	def test_email_row_counts_people_who_are_not_verified(self):
+		"""A launch also sends to addresses that nobody verified. Valid Emails still leaves them out."""
+		rl = self._make_recipient_list(
+			contacts=[
+				_person(number, email_status=status)
+				for number, status in enumerate(("ok", "Pending", "catch_all", "invalid", "disposable"))
+			]
+		)
+		self.assertEqual(rl.valid_email_count, 1)
 		bc = self._make_broadcast(
 			recipient_source="Recipient List",
 			recipient_list=rl.name,
@@ -183,17 +184,17 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 
 		detail = broadcast_api.get_broadcast(bc.name)
 		ch = detail["channels"][0]
-		self.assertEqual(ch.get("planned_recipient_count"), 8)
-		self.assertEqual(detail.get("planned_recipient_count"), 8)
+		self.assertEqual(ch.get("planned_recipient_count"), 3)
+		self.assertEqual(detail.get("planned_recipient_count"), 3)
 
 		list_res = broadcast_api.list_broadcasts(filters=json.dumps([["name", "=", bc.name]]))
 		row = list_res["rows"][0]
-		self.assertEqual(row.get("planned_recipient_count"), 8)
-		self.assertEqual(row.get("recipient_count"), 8)
-		self.assertEqual(row["channels"][0].get("planned_recipient_count"), 8)
+		self.assertEqual(row.get("planned_recipient_count"), 3)
+		self.assertEqual(row.get("recipient_count"), 3)
+		self.assertEqual(row["channels"][0].get("planned_recipient_count"), 3)
 
-	def test_individual_source_counts_saved_rows(self):
-		"""Individual source reports 0 when no individual rows are stored before launch."""
+	def test_individual_source_without_people_is_zero(self):
+		"""Individual source reports 0 when nobody was added yet."""
 		bc = self._make_broadcast(
 			recipient_source="Individual",
 			channels=[
@@ -214,7 +215,7 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 
 	def test_launched_row_keeps_stored_count(self):
 		"""Launched broadcast channels keep their real stored recipient_count."""
-		rl = self._make_recipient_list(valid_phone_count=50, valid_email_count=40)
+		rl = self._make_recipient_list(people=2)
 		bc = self._make_broadcast(
 			recipient_source="Recipient List",
 			recipient_list=rl.name,
@@ -237,7 +238,7 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 
 	def test_list_edit_after_save_changes_planned_count(self):
 		"""Planned count follows Recipient List live when the list is edited after save."""
-		rl = self._make_recipient_list(valid_phone_count=10, valid_email_count=5)
+		rl = self._make_recipient_list(people=2)
 		bc = self._make_broadcast(
 			recipient_source="Recipient List",
 			recipient_list=rl.name,
@@ -248,19 +249,122 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 		)
 
 		detail = broadcast_api.get_broadcast(bc.name)
-		self.assertEqual(detail["channels"][0].get("planned_recipient_count"), 10)
+		self.assertEqual(detail["channels"][0].get("planned_recipient_count"), 2)
 
 		# Now edit the Recipient List directly
-		frappe.db.set_value("Recipient List", rl.name, "valid_phone_count", 17, update_modified=False)
+		rl.append("contacts", _person(7))
+		rl.save(ignore_permissions=True)
 
 		detail_updated = broadcast_api.get_broadcast(bc.name)
-		self.assertEqual(detail_updated["channels"][0].get("planned_recipient_count"), 17)
-		self.assertEqual(detail_updated.get("planned_recipient_count"), 17)
+		self.assertEqual(detail_updated["channels"][0].get("planned_recipient_count"), 3)
+		self.assertEqual(detail_updated.get("planned_recipient_count"), 3)
 
 		list_res = broadcast_api.list_broadcasts(filters=json.dumps([["name", "=", bc.name]]))
 		row = list_res["rows"][0]
-		self.assertEqual(row.get("planned_recipient_count"), 17)
-		self.assertEqual(row.get("recipient_count"), 17)
+		self.assertEqual(row.get("planned_recipient_count"), 3)
+		self.assertEqual(row.get("recipient_count"), 3)
+
+	def _planned(self, broadcast) -> dict[str, int]:
+		"""Return the planned count per channel, which must be the same on the list page and in the broadcast."""
+		detail = {
+			c["channel"]: c["planned_recipient_count"] for c in broadcast_api.get_broadcast(broadcast.name)["channels"]
+		}
+		row = broadcast_api.list_broadcasts(filters=json.dumps([["name", "=", broadcast.name]]))["rows"][0]
+		self.assertEqual({c["channel"]: c["planned_recipient_count"] for c in row["channels"]}, detail)
+		self.assertEqual(row["recipient_count"], max(detail.values()))
+		return detail
+
+	def test_count_follows_the_rules_of_a_launch(self):
+		"""Every kind of person, on every channel: the count is the number of people contacts_for returns."""
+		from msuite_campaigns.audience.doctype.recipient_list.recipient_list import count_reachable
+
+		phone = {"phone_e164": "+14155550100", "phone_status": "Valid"}
+		contacts = [
+			_person(1, email_status="ok"),
+			_person(2, email_status="Pending"),
+			_person(3, email_status=""),
+			_person(4, email_status="invalid"),
+			_person(5, email_status="disposable"),
+			_person(6, unsubscribed_email=1),
+			_person(7, unsubscribed_whatsapp=1),
+			_person(8, unsubscribed_sms=1),
+			_person(9, **phone, phone_type="VOIP"),
+			_person(10, **{**phone, "phone_e164": "+912212345678"}, phone_type="Fixed Line"),
+			_person(11, raw_phone="12"),
+			_person(12, unsubscribed_sms=1),
+			_person(1, email_normalized="ZZ-Planned-1@example.com"),
+			{"full_name": "Nobody"},
+		]
+		rl, empty = self._make_recipient_list(contacts=contacts), self._make_recipient_list()
+		# an old row can hold an address that is not one
+		frappe.db.set_value("Recipient Contact", rl.contacts[1].name, "email_normalized", "abc@")
+		rl.reload()
+
+		counts = count_reachable([rl.name, empty.name, "ZZ no such list"])
+		self.assertEqual(counts[rl.name], {channel: len(rl.contacts_for(channel)) for channel in ALL_CHANNELS})
+		self.assertEqual(counts[rl.name], {CHANNEL_WHATSAPP: 9, CHANNEL_EMAIL: 8, CHANNEL_SMS: 7})
+		self.assertEqual(set(counts), {rl.name})
+		self.assertEqual(count_reachable([]), {})
+
+		broadcast = self._make_broadcast(
+			recipient_list=rl.name, channels=[{"channel": c, "status": STATUS_DRAFT} for c in ALL_CHANNELS]
+		)
+		self.assertEqual(self._planned(broadcast), counts[rl.name])
+
+	def test_an_unsubscribe_lowers_the_count_at_once(self):
+		"""An unsubscribe writes to the contact only, and does not save the list."""
+		rl = self._make_recipient_list(people=2)
+		broadcast = self._make_broadcast(
+			recipient_list=rl.name, channels=[{"channel": CHANNEL_EMAIL, "status": STATUS_SCHEDULED}]
+		)
+		self.assertEqual(self._planned(broadcast), {CHANNEL_EMAIL: 2})
+		frappe.db.set_value("Recipient Contact", rl.contacts[0].name, "unsubscribed_email", 1)
+		self.assertEqual(self._planned(broadcast), {CHANNEL_EMAIL: 1})
+
+	def test_people_added_by_hand_are_counted_as_in_the_launch_preview(self):
+		"""A bad address, a doubled one, and one who unsubscribed are left out."""
+		from msuite_campaigns.broadcast import hub
+
+		gone = f"zz-gone-{frappe.generate_hash(length=6)}@example.com"
+		frappe.get_doc(
+			{"doctype": "Contact", "first_name": "Gone", "email_ids": [{"email_id": gone, "is_primary": 1}], "unsubscribed": 1}
+		).insert(ignore_permissions=True)
+		addresses = (
+			"zz-hand@example.com", "ZZ-Hand@example.com ", "abc@", gone, "+919876543210", "+91 98765 43210", "12", "", None
+		)
+		people = [{"address": address, "recipient_name": "Someone"} for address in addresses]
+		channels = [{"channel": c, "status": STATUS_DRAFT} for c in ALL_CHANNELS]
+		broadcast = self._make_broadcast(people=people, channels=channels)
+
+		planned = self._planned(broadcast)
+		preview = hub.preview(
+			{"recipient_source": "Individual", "individual_rows": people, "channels": list(ALL_CHANNELS)}
+		)
+		self.assertEqual(planned, {c: preview["channels"][c]["reachable"] for c in ALL_CHANNELS})
+		self.assertEqual(planned, dict.fromkeys(ALL_CHANNELS, 1))
+
+	def test_saved_people_that_cannot_be_read_count_as_nobody(self):
+		"""A page of broadcasts must open whatever one draft has saved."""
+		broadcast = self._make_broadcast(channels=[{"channel": CHANNEL_EMAIL, "status": STATUS_DRAFT}])
+		for saved in ("not json", "{}", '["text", 5, null]', '"text"', "[]", ""):
+			with self.subTest(saved=saved):
+				frappe.db.set_value("Broadcast", broadcast.name, "individual_recipients", saved)
+				self.assertEqual(self._planned(broadcast), {CHANNEL_EMAIL: 0})
+
+	def test_a_page_counts_all_lists_at_once_and_skips_finished_broadcasts(self):
+		"""A count reads every person of a list, so a page asks once, and only for lists it still needs."""
+		from msuite_campaigns.broadcast import planned_counts
+
+		lists = [self._make_recipient_list(people=number) for number in (1, 2, 3)]
+		channels = [{"channel": CHANNEL_WHATSAPP, "status": STATUS_DRAFT}]
+		drafts = [self._make_broadcast(recipient_list=rl.name, channels=channels) for rl in lists[:2]]
+		done = self._make_broadcast(recipient_list=lists[2].name, status=STATUS_COMPLETED, total_recipients=9)
+		names = [b.name for b in (*drafts, done)]
+		with patch.object(planned_counts, "count_reachable", wraps=planned_counts.count_reachable) as count:
+			rows = broadcast_api.list_broadcasts(filters=json.dumps([["name", "in", names]]))["rows"]
+		self.assertEqual({r["name"]: r["recipient_count"] for r in rows}, dict(zip(names, (1, 2, 9), strict=True)))
+		count.assert_called_once()
+		self.assertEqual(sorted(count.call_args.args[0]), sorted(rl.name for rl in lists[:2]))
 
 	def test_missing_recipient_list_returns_zero_not_error(self):
 		"""Missing or unreadable Recipient List returns 0 without raising exceptions."""
@@ -285,7 +389,6 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 	def test_draft_recipients_requires_recipient_list_read_permission(self):
 		"""Caller without read permission on Recipient List cannot access draft preview."""
 		rl = self._make_recipient_list(
-			valid_phone_count=1,
 			contacts=[{"full_name": "Secret Contact", "phone_e164": "+15551234567"}],
 		)
 		bc = self._make_broadcast(
@@ -448,7 +551,7 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 
 	def test_list_broadcasts_respects_doc_level_recipient_list_read_permission(self):
 		"""list_broadcasts planned_recipient_count evaluates to 0 when user lacks doc-level permission on recipient list."""
-		rl = self._make_recipient_list(valid_phone_count=42, valid_email_count=42)
+		rl = self._make_recipient_list(people=2)
 		bc = self._make_broadcast(
 			recipient_source="Recipient List",
 			recipient_list=rl.name,
