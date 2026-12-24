@@ -76,7 +76,7 @@
               </button>
             </div>
             <ComboboxOptions
-              class="my-1 max-h-[12rem] overflow-y-auto p-1.5 pt-0"
+              class="msuite-options my-1 max-h-[12rem] overflow-y-auto overflow-x-hidden p-1.5 pt-0"
               static
             >
               <div
@@ -132,7 +132,7 @@
             >
               <slot
                 name="footer"
-                v-bind="{ value: search?.el._value, close }"
+                v-bind="{ value: search?.el?._value, close }"
               ></slot>
             </div>
           </div>
@@ -279,8 +279,9 @@ watch(query, (q) => {
 
 watch(showOptions, (val) => {
   if (val) {
+    // The panel may be gone by the next tick (closed again, or the page moved on)
     nextTick(() => {
-      search.value.el.focus()
+      search.value?.el?.focus()
     })
   }
 })

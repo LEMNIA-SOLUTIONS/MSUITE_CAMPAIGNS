@@ -293,7 +293,7 @@ The adapter dictionary must contain the following keys:
 | `get_contacts` | `recipient_list, search="", start=0, page_length=50, status=""` | `{"rows": list[dict], "total": int}` |
 | `update_contact` | `contact_name, full_name=None, raw_phone=None, raw_email=None` | `dict` (updated contact) |
 | `delete_contact` | `contact_name` | `{"success": bool, "name": str}` |
-| `add_contacts_manual` | `recipient_list, contacts` | `{"added": int, "total_contacts": int}` |
+| `add_contacts_manual` | `recipient_list, contacts` | `{"added": int, "skipped": int, "summary": dict}`: `skipped` counts rows dropped as empty or already in the list; `summary` is the validation summary for the whole list |
 | `preview_file` | `file_url` | `{"columns": list[str], "sample_rows": list[dict], "total_rows": int}` |
 | `parse_file_rows` | `file_url, phone_column="", email_column="", name_column="", data_columns=None` | `{"rows": list[dict], "total": int}` |
 | `fetch_doctype_contacts` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0, message_activity=None` | `{"rows": list[dict], "truncated": bool}` (`0`/invalid/`>1000` clamped to `MAX_LIST_LIMIT` `1000`). `message_activity` is the filter described in "Message activity filter". |
@@ -518,7 +518,8 @@ A Recipient List that imports its people from a DocType can filter them by what 
 | `remove_clicked`, `sent_not_clicked`, `only_clicked` | The same three choices for a click on a link | No | No |
 
 - With a "Remove" choice, people who never got a message stay in the import.
-- The template, the broadcast and the two dates are optional. Each one that you set must match. If you set none, every broadcast of the channel counts.
+- The template, the broadcasts and the two dates are optional. Each one that you set must match. If you set none, every broadcast of the channel counts.
+- You can pick several broadcasts. A person counts when one of them matches: with "Only people who opened it", someone who opened any of them stays.
 - One open or one click is enough.
 - A date is the day the message was sent, not the day it was opened. Both days are included.
 - Queued, failed, bounced and skipped messages do not count as sent.
@@ -543,7 +544,7 @@ A Recipient List that imports its people from a DocType can filter them by what 
 The server checks the filter at each import. An import with a filter that cannot be followed stops with an error, because the list would then get everyone. This happens when:
 - the channel is not in the plan, has no account that can send, or the user may not see its broadcasts,
 - the list has no email field for Email, or no phone field for WhatsApp or SMS,
-- the template or broadcast was deleted, or the broadcast did not use that channel or template,
+- the template or one of the broadcasts was deleted, or a broadcast did not use that channel or template (each one is named, because a list that quietly missed it would look right),
 - a date or another value is not valid,
 - the Inbox app is not installed.
 
@@ -551,10 +552,11 @@ The server checks the filter at each import. An import with a filter that cannot
 The field `message_activity` of a Recipient List has the filter as JSON. An empty field means no filter. Only `channel` is necessary:
 
 ```json
-{"channel": "Email", "show": "only_opened", "template": "Diwali offer", "broadcast": "BC-2026-00002", "sent_from": "2026-03-01", "sent_to": "2026-03-31"}
+{"channel": "Email", "show": "only_opened", "template": "Diwali offer", "broadcasts": ["BC-2026-00002", "BC-2026-00005"], "sent_from": "2026-03-01", "sent_to": "2026-03-31"}
 ```
 
-- The field has the names of a template and a broadcast as text. A Link field would stop you from deleting a broadcast that an old list mentions.
+- The field has the names of a template and of the broadcasts as text. A Link field would stop you from deleting a broadcast that an old list mentions.
+- `broadcasts` is a list of names. Lists saved before several could be picked have one name in `broadcast`; it still works and counts as one more in `broadcasts`. The forms write only `broadcasts`.
 - `audience/services/message_activity.py` checks the setting and finds the people in `Channel Message`. `RecipientList.fetch_linked_rows()` calls it, so the CRM page, Desk and the API find the same people.
 - `count_doctype_import` returns the number that the forms show, and `fetch_doctype_contacts` takes the same JSON in `message_activity`.
 - Run `bench --site <site> migrate` to add the field.
