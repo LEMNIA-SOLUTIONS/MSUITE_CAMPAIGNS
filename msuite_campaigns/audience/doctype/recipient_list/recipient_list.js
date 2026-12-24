@@ -138,13 +138,20 @@ async function render_message_activity(frm, { focus_channel = false } = {}) {
 	if (focus_channel) group.get_field("channel").set_focus();
 }
 
-/** The saved filter as an object, {} when there is none or it cannot be read. */
+/**
+ * The saved filter as an object, {} when there is none or it cannot be read.
+ * A list saved before several broadcasts could be picked has one in `broadcast`: it joins `broadcasts`.
+ */
 function saved_message_activity(frm) {
+	let setting;
 	try {
-		return JSON.parse(frm.doc.message_activity || "{}") || {};
+		setting = JSON.parse(frm.doc.message_activity || "{}") || {};
 	} catch {
 		return {};
 	}
+	const { broadcast, ...rest } = setting;
+	const broadcasts = [...new Set([...(rest.broadcasts || []), ...(broadcast ? [broadcast] : [])])];
+	return broadcasts.length ? { ...rest, broadcasts } : rest;
 }
 
 /** The fields of the filter: the channel, and the rest for the current channel. */
@@ -168,6 +175,8 @@ function message_activity_fields(names, current, { get_template, on_change }) {
 		};
 		// a deleted template or broadcast stays visible: the import names it, and it can be taken off
 		const link = { fieldtype: "Link", only_select: 1, ignore_link_validation: 1 };
+		const find_broadcasts = (txt) =>
+			frappe.db.get_link_options("Broadcast", txt, broadcast_filters().filters);
 		fields.push(
 			{ fieldname: "show", label: __("Show"), fieldtype: "Select", options: current.show },
 			{
@@ -180,12 +189,12 @@ function message_activity_fields(names, current, { get_template, on_change }) {
 				...link,
 			},
 			{
-				fieldname: "broadcast",
-				label: __("Broadcast"),
-				options: "Broadcast",
+				fieldname: "broadcasts",
+				label: __("Broadcasts"),
+				fieldtype: "MultiSelectPills",
 				placeholder: __("Any broadcast"),
-				get_query: broadcast_filters,
-				...link,
+				description: __("A person counts when one of them matches."),
+				get_data: find_broadcasts,
 			},
 			{ fieldname: "sent_from", label: __("Sent From"), fieldtype: "Date", placeholder: __("Any date") },
 			{ fieldname: "sent_to", label: __("Sent To"), fieldtype: "Date", placeholder: __("Any date") }
@@ -197,6 +206,9 @@ function message_activity_fields(names, current, { get_template, on_change }) {
 /** Write the filter to the form after the field `changed`. The choices and links belong to one channel. */
 async function save_message_activity(frm, group, channels, changed) {
 	let values = group.get_values(true);
+	// the old single `broadcast` was read into `broadcasts` and is not written again
+	delete values.broadcast;
+	if (!values.broadcasts?.length) delete values.broadcasts;
 	if (changed === "channel") {
 		const show = channels.find((c) => c.channel === values.channel)?.show[0].value;
 		values = { channel: values.channel, show, sent_from: values.sent_from, sent_to: values.sent_to };
@@ -204,7 +216,7 @@ async function save_message_activity(frm, group, channels, changed) {
 	await frm.set_value("message_activity", values.channel ? JSON.stringify(values) : "");
 	if (changed === "channel") render_message_activity(frm, { focus_channel: true });
 	// the broadcasts to choose from depend on the template
-	if (changed === "template") group.set_value("broadcast", "");
+	if (changed === "template") group.set_value("broadcasts", []);
 }
 
 function saved_filters(raw, doctype) {

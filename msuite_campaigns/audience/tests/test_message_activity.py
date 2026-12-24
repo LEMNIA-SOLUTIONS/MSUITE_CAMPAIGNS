@@ -266,6 +266,39 @@ class TestTemplateAndBroadcast(MessageActivityCase):
 	def test_both(self):
 		self.assertEqual(self.opened(template=self.sent_twice, broadcast=self.first), ["first"])
 
+	def test_several_broadcasts(self):
+		self.assertEqual(self.opened(broadcasts=[self.first, self.third]), ["first", "third"])
+		self.assertEqual(self.opened(broadcasts=[self.second]), ["second"])
+
+	def test_several_broadcasts_and_a_template(self):
+		self.assertEqual(
+			self.opened(template=self.sent_twice, broadcasts=[self.first, self.second]), ["first", "second"]
+		)
+
+	def test_a_name_picked_twice_counts_once(self):
+		self.assertEqual(self.opened(broadcasts=[self.first, self.first]), ["first"])
+
+	def test_a_list_saved_with_one_broadcast_still_works(self):
+		"""Lists saved before several broadcasts could be picked have `broadcast`; it joins `broadcasts`."""
+		self.assertEqual(self.opened(broadcast=self.first, broadcasts=[self.third]), ["first", "third"])
+		self.assertEqual(self.opened(broadcast=self.first, broadcasts=[]), ["first"])
+
+	def test_sent_but_not_opened_over_several_broadcasts(self):
+		self.message(self.first, "Email", "second", "sent")
+		self.assertEqual(
+			self.stays(
+				"first", "second", "third", channel="Email", show="sent_not_opened",
+				broadcasts=[self.first, self.second],
+			),
+			[],
+		)
+		self.assertEqual(
+			self.stays(
+				"first", "second", "third", channel="Email", show="sent_not_opened", broadcasts=[self.first]
+			),
+			["second"],
+		)
+
 	def test_only_the_broadcasts_that_the_user_may_see_count(self):
 		user = self.user(EMAIL_USER)
 		add_user_permission("Broadcast", self.first, user, ignore_permissions=True)
@@ -275,6 +308,8 @@ class TestTemplateAndBroadcast(MessageActivityCase):
 		self.assertEqual(self.opened(template=self.other), [])
 		with self.assertRaises(frappe.PermissionError):
 			self.opened(broadcast=self.second)
+		with self.assertRaises(frappe.PermissionError):
+			self.opened(broadcasts=[self.first, self.second])
 
 	def test_a_template_that_was_never_sent(self):
 		self.assertEqual(self.opened(template=self.never_sent), [])
@@ -482,6 +517,13 @@ class TestSetting(MessageActivityCase):
 				with self.subTest(key=key, value=value):
 					self.refused({"channel": "Email", key: value}, "Message Activity")
 
+	def test_broadcasts_that_are_not_a_list_of_names(self):
+		for value in ("BC-1", ["BC-1", 2], ["BC-1", ""], [["BC-1"]], {"in": ["BC-1"]}, 1, True):
+			with self.subTest(value=value):
+				self.refused(
+					{"channel": "Email", "broadcasts": value}, "needs a list of names for 'broadcasts'"
+				)
+
 	def test_an_unknown_name(self):
 		self.refused({"channel": "Email", "brodcast": "BC-1"}, "Message Activity has no setting 'brodcast'")
 
@@ -512,6 +554,9 @@ class TestSetting(MessageActivityCase):
 		for name in ("ZZ-deleted", "' or 1=1 -- ", "%"):
 			with self.subTest(name=name):
 				self.refused({"channel": "Email", "broadcast": name}, "does not exist")
+				self.refused(
+					{"channel": "Email", "broadcasts": [self.broadcast("Email"), name]}, "does not exist"
+				)
 
 	def test_a_template_that_does_not_exist(self):
 		self.refused(
@@ -528,10 +573,24 @@ class TestSetting(MessageActivityCase):
 			f"{broadcast} did not use .*{other}",
 		)
 
+	def test_one_of_several_broadcasts_did_not_use_the_template(self):
+		"""It is named, not dropped: a list that quietly misses its people would look right."""
+		used, other = self.template("Email"), self.template("Email")
+		matching, not_matching = self.broadcast("Email", used), self.broadcast("Email", other)
+		self.refused(
+			{"channel": "Email", "template": used, "broadcasts": [matching, not_matching]},
+			f"Broadcast {not_matching} did not use .*{used}",
+		)
+		self.refused(
+			{"channel": "SMS", "broadcasts": [matching, not_matching]},
+			f"Broadcast {matching}, {not_matching} did not use SMS",
+		)
+
 	def test_a_broadcast_the_user_may_not_read(self):
 		broadcast = self.broadcast("Email")
 		with patch("frappe.has_permission", side_effect=frappe.PermissionError("hidden")):
 			self.refused({"channel": "Email", "broadcast": broadcast}, "hidden", frappe.PermissionError)
+			self.refused({"channel": "Email", "broadcasts": [broadcast]}, "hidden", frappe.PermissionError)
 
 
 class TestChannels(MessageActivityCase):
