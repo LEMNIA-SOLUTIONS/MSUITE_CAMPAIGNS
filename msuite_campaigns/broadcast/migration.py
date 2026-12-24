@@ -7,9 +7,9 @@ Handles one-time migration and continuous synchronization of:
 - Audience (+ Audience Member) -> Recipient List (+ Recipient Contact)
 - WhatsApp Recipient List (+ WhatsApp Recipient) -> Recipient List (+ Recipient Contact)
 - Email Recipient List (+ Email Recipient) -> Recipient List (+ Recipient Contact)
-- Bulk WhatsApp Message -> Broadcast (+ Broadcast Channel, Broadcast Product, Broadcast Recipient)
-- Bulk Email Message -> Broadcast (+ Broadcast Channel, Broadcast Recipient)
-- Bulk SMS Message -> Broadcast (+ Broadcast Channel, Broadcast Recipient)
+- Bulk WhatsApp Message -> Broadcast (+ Broadcast Channel, Broadcast Product, Channel Message)
+- Bulk Email Message -> Broadcast (+ Broadcast Channel, Channel Message)
+- Bulk SMS Message -> Broadcast (+ Broadcast Channel, Channel Message)
 
 Supports dry-run validation, per-batch transactional commits, resumable execution,
 collision resolution, and verification.
@@ -22,7 +22,7 @@ from typing import Any
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, now_datetime
+from frappe.utils import cint, create_batch, flt, now_datetime
 
 from msuite_campaigns.broadcast.constants import (
 	BROADCAST_STATUSES,
@@ -30,28 +30,13 @@ from msuite_campaigns.broadcast.constants import (
 	LEGACY_LIST_DOCTYPES,
 	MIGRATION_BATCH,
 	MIGRATION_VERIFY_CHUNK,
+	RECIPIENT_INSERT_BATCH,
+	RECIPIENT_NAME_LENGTH,
 	RECIPIENT_STATUSES,
 )
+from msuite_campaigns.broadcast.recipients import MESSAGE_DOCTYPE, require_message_log
+from msuite_campaigns.patches.copy_recipients_to_channel_message import copy_recipients, prepare_channel_message
 from msuite_core.services.validation.phone import normalize
-
-
-# What a legacy recipient can bring to a Broadcast Recipient, besides its address and status
-OLD_RECIPIENT_DEFAULTS: dict[str, Any] = {
-	"recipient_name": None,
-	"recipient_data": None,
-	"provider_message_id": None,
-	"sent_at": None,
-	"delivered_at": None,
-	"read_at": None,
-	"opened_at": None,
-	"clicked_at": None,
-	"error_code": None,
-	"failure_reason": None,
-	"is_retryable": 0,
-	"retry_count": 0,
-	"segments": None,
-	"credits": 0,
-}
 
 
 class NameMap(dict):
@@ -188,42 +173,65 @@ def _map_broadcast_status(doc: Any) -> tuple[str, bool]:
 	return ("Draft", False)
 
 
-def _insert_old_recipients(broadcast: str, channel: str, rows: list[dict[str, Any]]) -> int:
-	"""Add queued rows to Broadcast Recipient, one per address.
+def _add_recipients(
+	broadcast: str, channel: str, legacy_doctype: str, legacy_name: str, rows: list[dict[str, Any]]
+) -> int:
+	"""Add the people of a bulk message to its broadcast, one per address.
 
-	The patch copy_recipients_to_channel_message then moves them to Channel Message, also on
-	a site that gets the Inbox app later.
+	A message that the bulk message put in the Inbox becomes the person's record, when both have
+	the same provider id. The other people get a message in no conversation.
 
 	Args:
 		broadcast: Name of a Broadcast that has no recipients yet.
 		channel: Channel name ('WhatsApp', 'Email', or 'SMS').
-		rows: Dicts with an address and any of OLD_RECIPIENT_DEFAULTS.
+		legacy_doctype: DocType of the bulk message.
+		legacy_name: Name of the bulk message.
+		rows: Dicts with an address, a status and any other field of a recipient.
 
 	Returns:
-		int: Number of rows added.
+		int: Number of people added.
+
+	Raises:
+		frappe.ValidationError: The site has no Inbox app, which owns Channel Message.
 
 	Side effects:
-		Inserts records into tabBroadcast Recipient (no commit; caller commits).
+		Updates and inserts rows in tabChannel Message (no commit; caller commits).
 	"""
-	by_address: dict[str, dict[str, Any]] = {}
-	for row in rows:
-		address = str(row["address"] or "").strip()
-		if address:
-			by_address.setdefault(address, {**OLD_RECIPIENT_DEFAULTS, **row})
+	require_message_log()
+	frappe.db.set_value(
+		MESSAGE_DOCTYPE,
+		{"reference_doctype": legacy_doctype, "reference_name": legacy_name},
+		"broadcast",
+		broadcast,
+		update_modified=False,
+	)
 
 	now, user = now_datetime(), frappe.session.user
-	frappe.db.bulk_insert(
-		"Broadcast Recipient",
-		["name", "owner", "creation", "modified", "modified_by", "broadcast", "channel", "status", "address"]
-		+ list(OLD_RECIPIENT_DEFAULTS),
-		[
-			(frappe.generate_hash(length=10), user, now, now, user, broadcast, channel, "Queued", address)
-			+ tuple(row[field] for field in OLD_RECIPIENT_DEFAULTS)
-			for address, row in by_address.items()
-		],
-		ignore_duplicates=True,
-	)
-	return frappe.db.count("Broadcast Recipient", {"broadcast": broadcast, "channel": channel})
+	people: dict[str, frappe._dict] = {}
+	for row in rows:
+		address = str(row["address"] or "").strip()
+		if not address:
+			continue
+		person = {
+			"is_retryable": 0,
+			"retry_count": 0,
+			"credits": 0,
+			**row,
+			"name": frappe.generate_hash(length=RECIPIENT_NAME_LENGTH),
+			"owner": user,
+			"creation": now,
+			"modified": now,
+			"modified_by": user,
+			"broadcast": broadcast,
+			"channel": channel,
+			"address": address,
+		}
+		# the unique key of Channel Message ignores the case too
+		people.setdefault(address.casefold(), frappe._dict(person))
+
+	for batch in create_batch(list(people.values()), RECIPIENT_INSERT_BATCH):
+		copy_recipients(batch)
+	return len(people)
 
 
 def _migrate_single_broadcast(
@@ -249,8 +257,8 @@ def _migrate_single_broadcast(
 		Exception: Re-raises DB errors to trigger batch-level rollback.
 
 	Side effects:
-		When dry_run=False: inserts Broadcast, Broadcast Channel, Broadcast Product,
-		Broadcast Recipient records into database (no commit; batch commits).
+		When dry_run=False: inserts Broadcast, Broadcast Channel and Broadcast Product
+		records, and its recipients into Channel Message (no commit; batch commits).
 	"""
 	warnings: list[str] = []
 	if not legacy_doctype:
@@ -383,6 +391,7 @@ def _migrate_single_broadcast(
 				"recipient_data": r.recipient_data or "{}",
 				"status": st,
 				"failure_reason": r.error,
+				"is_retryable": cint(st == "Failed"),
 				"opened_at": r.opened_at if cint(r.opened) else None,
 				"clicked_at": r.clicked_at if cint(r.clicked) else None,
 			})
@@ -528,29 +537,11 @@ def _migrate_single_broadcast(
 		(old.creation, old.modified, old.owner, old.get("modified_by") or old.owner, bc.name),
 	)
 
-	inserted = 0
+	added = 0
 	if prepared_recipients:
-		inserted = _insert_old_recipients(bc.name, channel_name, prepared_recipients)
-		# Bucket addresses by target status for non-Queued rows and issue grouped updates
-		status_to_addresses: dict[str, list[str]] = {}
-		for rec in prepared_recipients:
-			target_st = rec.get("status")
-			if target_st and target_st != "Queued":
-				addr = str(rec["address"]).strip()
-				status_to_addresses.setdefault(target_st, []).append(addr)
+		added = _add_recipients(bc.name, channel_name, old_doctype, old_name, prepared_recipients)
 
-		for target_st, addresses in status_to_addresses.items():
-			for i in range(0, len(addresses), MIGRATION_BATCH):
-				chunk = addresses[i : i + MIGRATION_BATCH]
-				if not chunk:
-					continue
-				placeholders = ", ".join(["%s"] * len(chunk))
-				frappe.db.sql(
-					f"UPDATE `tabBroadcast Recipient` SET status=%s WHERE broadcast=%s AND channel=%s AND address IN ({placeholders})",
-					(target_st, bc.name, channel_name, *chunk),
-				)
-
-	return (inserted, warnings)
+	return (added, warnings)
 
 
 def run(
@@ -563,7 +554,7 @@ def run(
 	Migrates:
 	1. Recipient Lists (Audience, WhatsApp Recipient List, Email Recipient List)
 	2. Broadcasts (Bulk WhatsApp Message, Bulk Email Message, Bulk SMS Message)
-	3. Recipient rows (Broadcast Recipient)
+	3. Recipients (Channel Message)
 
 	Args:
 		dry_run: When True (default), writes NOTHING to the database and reports
@@ -587,9 +578,8 @@ def run(
 
 	Side effects:
 		When dry_run=False: inserts records into tabRecipient List, tabRecipient Contact,
-		tabBroadcast, tabBroadcast Channel, tabBroadcast Product, tabBroadcast Recipient;
-		commits transactions per batch. After a run by hand, run the patch
-		copy_recipients_to_channel_message too: broadcasts read only Channel Message.
+		tabBroadcast, tabBroadcast Channel, tabBroadcast Product, tabChannel Message;
+		commits transactions per batch.
 	"""
 	report = {
 		"recipient_lists": {dt: {"total": 0, "migrated": 0, "skipped": 0} for dt in LEGACY_LIST_DOCTYPES},
@@ -881,6 +871,8 @@ def run(
 	# =========================================================================
 	# Phase 2: Migrate Broadcasts
 	# =========================================================================
+	if not dry_run:
+		prepare_channel_message()  # commits, so not inside a batch
 	channel_configs = [
 		("Bulk WhatsApp Message", "WhatsApp"),
 		("Bulk Email Message", "Email"),

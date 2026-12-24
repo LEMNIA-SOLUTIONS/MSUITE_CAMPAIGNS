@@ -26,7 +26,6 @@ from msuite_campaigns.tests.recipient_rows import apply_by_id
 
 ADDRESS = "person@example.com"
 MESSAGE = "Channel Message"
-OLD_DOCTYPE = "Broadcast Recipient"
 
 
 class TestBroadcastMessages(IntegrationTestCase):
@@ -37,7 +36,6 @@ class TestBroadcastMessages(IntegrationTestCase):
 		super().setUp()
 		if not frappe.db.exists("DocType", MESSAGE):
 			self.skipTest("msuite_inbox is not installed")
-		self.old_rows = frappe.db.count(OLD_DOCTYPE)
 		self.broadcast = frappe.get_doc(
 			{
 				"doctype": "Broadcast",
@@ -48,10 +46,8 @@ class TestBroadcastMessages(IntegrationTestCase):
 		).insert(ignore_links=True, ignore_mandatory=True)
 
 	def tearDown(self) -> None:
-		"""Discard everything the test created; the old record is never written."""
-		old_rows = frappe.db.count(OLD_DOCTYPE)
+		"""Discard everything the test created."""
 		frappe.db.rollback()
-		self.assertEqual(old_rows, self.old_rows)
 		super().tearDown()
 
 	def _add(self, channel: str = "Email", address: str = ADDRESS, **values) -> frappe._dict:

@@ -17,6 +17,7 @@ from msuite_campaigns.broadcast.counters import (
 	refresh_counters,
 	request_counter_refresh,
 )
+from msuite_campaigns.patches import recount_unsubscribed_after_send, recount_unsubscribed_before_send
 
 TEST_PREFIX = "ZZTestBC "
 
@@ -156,6 +157,25 @@ class TestBroadcastCounters(IntegrationTestCase):
 		self.assertEqual(res["delivered_count"], 1)
 		self.assertEqual(res["unsubscribed_count"], 1)
 		self.assertEqual(res["opened_count"], 0)
+
+	def test_broadcasts_with_an_unsubscribed_person_are_counted_again(self):
+		"""One patch takes those who unsubscribed after the email was sent, the other those before."""
+		for module, sent_at, sent_count in (
+			(recount_unsubscribed_after_send, now_datetime(), 1),
+			(recount_unsubscribed_before_send, None, 0),
+		):
+			with self.subTest(patch=module.__name__):
+				b = self._make_broadcast(channel_status="Completed")
+				self._insert_recipients(
+					b.name, "WhatsApp", [{"address": "+919822200001", "status": "Unsubscribed", "sent_at": sent_at}]
+				)
+				row = {"parent": b.name, "channel": "WhatsApp"}
+				frappe.db.set_value("Broadcast Channel", row, {"sent_count": 7, "unsubscribed_count": 7})
+				module.execute()
+				self.assertEqual(
+					frappe.db.get_value("Broadcast Channel", row, ["sent_count", "unsubscribed_count"]),
+					(sent_count, sent_count),
+				)
 
 	def test_no_transition_while_queued_rows_remain(self):
 		"""When channel is In Progress but Queued/Retrying rows remain, no transition occurs."""

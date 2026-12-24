@@ -183,7 +183,7 @@ class TestBroadcastApi(IntegrationTestCase):
 		status: str = "Queued",
 		recipient_name: str = "Recipient",
 	) -> "frappe.model.document.Document":
-		"""Helper to insert a Broadcast Recipient."""
+		"""Helper to insert a recipient."""
 		rec = recipient_rows.insert(
 			broadcast=broadcast,
 			channel=channel,
@@ -319,7 +319,7 @@ class TestBroadcastApi(IntegrationTestCase):
 		self.assertIn(CHANNEL_WHATSAPP, channel_names)
 		self.assertNotIn(CHANNEL_EMAIL, channel_names)
 
-		# General recipient query filters via recipient_query_conditions
+		# Without a channel, only the recipients of permitted channels
 		wa_recipients = broadcast_api.get_broadcast_recipients(mixed.name)
 		self.assertEqual(wa_recipients["total"], 1)
 		self.assertEqual(wa_recipients["rows"][0]["channel"], CHANNEL_WHATSAPP)

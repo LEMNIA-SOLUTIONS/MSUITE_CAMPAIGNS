@@ -6,7 +6,7 @@ The Campaign module provides multi-channel marketing campaign orchestration and 
 
 #### Desk Workspace (Backend-only installs)
 - Ships the `MSuite Campaigns` Desk Workspace (`campaign/workspace/msuite_campaigns/msuite_campaigns.json`) so backend-only installs without `msuite_frontend` can navigate directly in Frappe Desk.
-- Links `Marketing Campaign`, `Campaign Calendar Event`, `Marketing Campaign Insight`, `Broadcast`, `Broadcast Recipient`, `Recipient List`, and `Performance Labels`.
+- Links `Marketing Campaign`, `Campaign Calendar Event`, `Marketing Campaign Insight`, `Broadcast`, `Recipient List`, and `Performance Labels`.
 - Visible to `System Manager`, `MSuite Admin`, `Campaign Manager`, and `Campaign User` (matching `msuite_core.services.permissions.roles`). No custom reports are shipped.
 
 #### Features & Architecture
@@ -88,7 +88,7 @@ The architecture consists of six doctypes:
 - `Broadcast`: Central campaign broadcast document. It uses `autoname: BC-.YYYY.-.#####`. It is not submittable. It replaces `Bulk WhatsApp Message`, `Bulk Email Message`, and `Bulk SMS Message`.
 - `Broadcast Channel`: Child table of `Broadcast`. It holds channel configuration and delivery metrics for one channel. Each broadcast allows at most one row per channel type.
 - `Broadcast Product`: Child table of `Broadcast`. It references product items for WhatsApp catalog and product messages.
-- `Broadcast Recipient`: The old record of one person in a broadcast. Broadcasts do not use it now. A recipient is one `Channel Message` (see "One Channel Message per person").
+- A person in a broadcast has no DocType here. The record is one `Channel Message` (see "One Channel Message per person").
 
 ##### Broadcast Fields
 
@@ -329,7 +329,7 @@ The migration module ports historical data into unified models:
 - Coexistence rule: while the legacy record of a migrated `Broadcast` still exists, campaign analytics and the campaign calendar skip that `Broadcast`. The old code still counts and shows the legacy record. The check uses `legacy_doctype` and `legacy_name` at run time. After the legacy record is deleted, the `Broadcast` counts and shows on its own.
 - In-flight rule: In-progress or paused legacy bulk messages migrate with status `Paused`. This prevents unexpected background delivery after migration.
 - `migration.run(dry_run=True, batch_size=1000)`: Migrates lists and bulk messages in transactional batches. When `dry_run=True`, it performs validation without writing changes.
-- `migration.run` writes the people to `Broadcast Recipient`. The patch `copy_recipients_to_channel_message` copies them to `Channel Message`. After a run by hand on a site that already has that patch, run the copy too (last command below).
+- `migration.run` writes the people to `Channel Message`, so the site needs `msuite_inbox`. If the message of a person is already in the Inbox, it becomes the record of that person.
 - `migration.verify() -> dict`: Compares source counts against target counts across all six legacy doctypes.
 - `legacy.resolve(legacy_doctype, legacy_name) -> str | None`: Maps legacy document names to unified `Broadcast` or `Recipient List` names.
 - `legacy.repoint_legacy_references(dry_run=False) -> dict`: Updates foreign key references on `Channel Message`, `Marketing Campaign`, and `Msuite Email Unsubscribe`.
@@ -339,7 +339,6 @@ The migration module ports historical data into unified models:
   bench --site lemnia.localhost execute msuite_campaigns.broadcast.migration.run --args "(False, 1000)"
   bench --site lemnia.localhost execute msuite_campaigns.broadcast.migration.verify
   bench --site lemnia.localhost execute msuite_campaigns.broadcast.legacy.repoint_legacy_references --args "(False,)"
-  bench --site lemnia.localhost execute msuite_campaigns.patches.copy_recipients_to_channel_message.execute
   ```
 
 #### Staged Deletion
@@ -457,7 +456,7 @@ mit
 
 ### One Channel Message per person (2026-12-23)
 
-A recipient of a broadcast is one `Channel Message`, from the launch to the report. The send and the delivery results update the same row. `Broadcast Recipient` stays in the database, but broadcasts do not read or write it. A later release deletes it.
+A recipient of a broadcast is one `Channel Message`, from the launch to the report. The send and the delivery results update the same row.
 
 #### Fields and indexes
 - `msuite_campaigns` adds the `broadcast` field to `Channel Message`, and two indexes, when `msuite_inbox` is installed (`broadcast/channel_message_broadcast.py`, on each `bench migrate`).
@@ -485,7 +484,8 @@ A recipient of a broadcast is one `Channel Message`, from the launch to the repo
 - When a Broadcast is deleted, its recipients without a conversation are deleted. Sent messages stay in the Inbox.
 
 #### Old broadcasts
-- The patch `copy_recipients_to_channel_message` copies the old recipients. It finds the message of each person by the provider ID, and then by the ID of the AWS copy. If there is no message, it adds one without a conversation. It is safe to run it again.
+- Before, a recipient was a `Broadcast Recipient`. That DocType is gone (2026-12-25). Its permission rules and its link in the workspace are gone too.
+- The patch `copy_recipients_to_channel_message` copies the old recipients from the table of that DocType. It leaves out the people of a deleted broadcast. It finds the message of each person by the provider ID, and then by the ID of the AWS copy. If there is no message, it adds one without a conversation. It is safe to run it again.
 - The patch then compares the counts per broadcast, channel and status. If a count differs, the migration stops and nothing is copied. The old table does not change.
 - If the installed `msuite_inbox` is too old, the migration stops with the error "Update the MSuite Inbox app, then migrate again."
 - If `msuite_inbox` is installed later, the copy runs at that time (`after_app_install`).
@@ -505,7 +505,7 @@ bench --site <site> run-tests --module msuite_campaigns.tests.test_channel_messa
 bench --site <site> run-tests --module msuite_campaigns.tests.test_copy_recipients_to_channel_message
 ```
 
-`msuite_campaigns/tests/recipient_rows.py` has the functions that tests use to add and read recipients.
+`msuite_campaigns/tests/recipient_rows.py` has the functions that tests use to add and read recipients. `old_recipients.py` makes the old table for a test, because a new site does not have it.
 
 ### Message activity filter on a Recipient List (2026-12-24)
 

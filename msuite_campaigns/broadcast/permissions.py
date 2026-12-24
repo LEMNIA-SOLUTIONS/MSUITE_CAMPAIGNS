@@ -1,4 +1,4 @@
-"""Permissions and query conditions for Broadcast and Broadcast Recipient (P1).
+"""Permissions and query conditions for Broadcast (P1).
 
 Implements granular per-channel permission logic, read-all role evaluation,
 query conditions for SQL filtering in get_list, and row-level checks.
@@ -54,34 +54,6 @@ def _get_doc_channels(doc) -> list[str]:
 		return list(frappe.get_all("Broadcast Channel", filters={"parent": doc_name}, pluck="channel"))
 
 	return []
-
-
-def _get_recipient_channel(doc) -> str | None:
-	"""Extract channel name from a Broadcast Recipient document or dict.
-
-	Params:
-		doc: Broadcast Recipient Document, dict, or docname str.
-
-	Returns:
-		str | None: Channel name or None if not present.
-
-	Exceptions:
-		None.
-
-	Side effects:
-		May query Broadcast Recipient table if doc is passed as docname.
-	"""
-	if not doc:
-		return None
-	if isinstance(doc, str):
-		if frappe.db.table_exists("Broadcast Recipient"):
-			return frappe.db.get_value("Broadcast Recipient", doc, "channel")
-		return None
-
-	ch = getattr(doc, "channel", None)
-	if ch is None and isinstance(doc, dict):
-		ch = doc.get("channel")
-	return ch
 
 
 def permitted_channels(user: str | None = None) -> set[str]:
@@ -176,58 +148,6 @@ def has_permission(doc, ptype: str = "read", user: str | None = None, **kwargs) 
 	return all(ch in held_manager_channels for ch in doc_channels)
 
 
-def recipient_has_permission(doc, ptype: str = "read", user: str | None = None, **kwargs) -> bool:
-	"""Evaluate permission rules for Broadcast Recipient filtered on channel column.
-
-	Read requires read-all/all-channel role OR user holds the role of the recipient's channel.
-	Create/write/delete requires admin role OR channel Manager role of the recipient's channel.
-	Campaign User and plain channel user roles are read-only.
-	Guest never has permission.
-
-	Params:
-		doc: Broadcast Recipient Document, dict, or docname.
-		ptype: Permission type ('read', 'write', 'create', 'delete', 'select', etc.).
-		user: User email or None (defaults to frappe.session.user).
-		**kwargs: Additional arguments passed by Frappe hook.
-
-	Returns:
-		bool: True if permitted, False otherwise.
-
-	Exceptions:
-		None.
-
-	Side effects:
-		May query DB for recipient channel if doc is docname.
-	"""
-	if not user:
-		user = frappe.session.user
-	if not user or user == "Guest":
-		return False
-
-	user_roles = set(frappe.get_roles(user))
-	is_admin = (user == "Administrator") or any(r in user_roles for r in BROADCAST_ADMIN_ROLES)
-	if is_admin:
-		return True
-
-	channel = _get_recipient_channel(doc)
-
-	if ptype in ("read", "select"):
-		is_read_all = any(r in user_roles for r in BROADCAST_READ_ALL_ROLES)
-		is_all_channel = any(r in user_roles for r in BROADCAST_ALL_CHANNEL_ROLES)
-		if is_read_all or is_all_channel:
-			return True
-		held_channels = {ch for ch, roles in CHANNEL_ROLES.items() if any(r in user_roles for r in roles)}
-		if not channel:
-			return bool(held_channels)
-		return channel in held_channels
-
-	# create, write, delete: require admin role or channel Manager role for the recipient's channel.
-	held_manager_channels = {ch for ch, mgr in CHANNEL_MANAGER_ROLES.items() if mgr in user_roles}
-	if not channel:
-		return bool(held_manager_channels)
-	return channel in held_manager_channels
-
-
 def broadcast_query_conditions(user: str | None = None) -> str:
 	"""Return permission_query_conditions SQL for Broadcast.
 
@@ -266,43 +186,3 @@ def broadcast_query_conditions(user: str | None = None) -> str:
 
 	quoted = ", ".join(frappe.db.escape(c) for c in sorted(permitted))
 	return f"exists (select 1 from `tabBroadcast Channel` bc where bc.parent = `tabBroadcast`.name and bc.channel in ({quoted}))"
-
-
-def recipient_query_conditions(user: str | None = None) -> str:
-	"""Return permission_query_conditions SQL for Broadcast Recipient.
-
-	Returns empty string for read-all roles, all-channel roles, or Administrator.
-	Returns channel IN clause for permitted channels.
-	Returns '1=0' for users with no channel role and Guest.
-
-	Params:
-		user: User email or None (defaults to frappe.session.user).
-
-	Returns:
-		str: SQL condition fragment.
-
-	Exceptions:
-		None.
-
-	Side effects:
-		None.
-	"""
-	if not user:
-		user = frappe.session.user
-	if not user or user == "Guest":
-		return "1=0"
-
-	user_roles = set(frappe.get_roles(user))
-	if (
-		user == "Administrator"
-		or any(r in user_roles for r in BROADCAST_READ_ALL_ROLES)
-		or any(r in user_roles for r in BROADCAST_ALL_CHANNEL_ROLES)
-	):
-		return ""
-
-	permitted = {ch for ch, roles in CHANNEL_ROLES.items() if any(r in user_roles for r in roles)}
-	if not permitted:
-		return "1=0"
-
-	quoted = ", ".join(frappe.db.escape(c) for c in sorted(permitted))
-	return f"`tabBroadcast Recipient`.channel in ({quoted})"

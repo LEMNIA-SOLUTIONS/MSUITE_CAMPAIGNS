@@ -586,7 +586,7 @@ class TestBroadcastAws(IntegrationTestCase):
 			AssertionError: If Email trigger call omits mailbox identity from manifest header.
 
 		Side effects:
-			Creates and cleans up a Broadcast and Broadcast Recipient in test transaction.
+			Creates a Broadcast and its recipient in the test transaction.
 		"""
 		from msuite_campaigns.broadcast.aws import export_and_enqueue_channel
 

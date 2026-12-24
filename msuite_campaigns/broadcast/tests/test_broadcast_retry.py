@@ -122,7 +122,7 @@ class TestBroadcastRetry(IntegrationTestCase):
 		failure_reason: str | None = None,
 		error_code: str | None = None,
 	) -> "frappe.model.document.Document":
-		"""Helper to insert a Broadcast Recipient document.
+		"""Helper to insert a recipient.
 
 		Args:
 			broadcast: Parent Broadcast document name.
@@ -135,7 +135,7 @@ class TestBroadcastRetry(IntegrationTestCase):
 			error_code: Optional provider error code.
 
 		Returns:
-			frappe.model.document.Document: Inserted Broadcast Recipient document.
+			Recipient: The inserted row.
 		"""
 		rec = recipient_rows.insert(
 			**{"broadcast": broadcast,

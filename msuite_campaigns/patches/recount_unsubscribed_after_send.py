@@ -7,19 +7,11 @@ The counters left those people out of Sent and Delivered, so a broadcast
 could show "Sent 0, Unsubscribed 1".
 """
 
-import frappe
-
 from msuite_campaigns.broadcast.counters import refresh_counters
+from msuite_campaigns.broadcast.recipients import get_recipients
 
 
 def execute():
-	pairs = frappe.db.sql(
-		"""
-		SELECT DISTINCT broadcast, channel
-		FROM `tabBroadcast Recipient`
-		WHERE status = 'Unsubscribed' AND sent_at IS NOT NULL
-		""",
-		as_dict=True,
-	)
-	for pair in pairs:
-		refresh_counters(pair.broadcast, pair.channel)
+	people = get_recipients({"status": "Unsubscribed", "sent_at": ["is", "set"]}, ("broadcast", "channel"))
+	for broadcast, channel in {(person.broadcast, person.channel) for person in people}:
+		refresh_counters(broadcast, channel)

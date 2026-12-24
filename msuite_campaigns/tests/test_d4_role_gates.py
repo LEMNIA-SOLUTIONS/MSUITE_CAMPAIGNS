@@ -8,7 +8,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from msuite_campaigns.broadcast.permissions import has_permission, recipient_has_permission
+from msuite_campaigns.broadcast.permissions import has_permission
 from msuite_core.services.permissions.roles import (
 	ADMIN,
 	CAMPAIGN_MANAGER,
@@ -35,7 +35,7 @@ def _make_user(prefix: str, roles: list[str]) -> str:
 
 
 class TestD4RoleGatesCampaigns(IntegrationTestCase):
-	"""Verify Broadcast & Broadcast Recipient permission hooks enforce Manager-only writes."""
+	"""Verify the Broadcast permission hook enforces Manager-only writes."""
 
 	def setUp(self):
 		super().setUp()
@@ -70,29 +70,3 @@ class TestD4RoleGatesCampaigns(IntegrationTestCase):
 		self.assertTrue(has_permission(doc, "read", user=self.wa_user))
 		self.assertTrue(has_permission(doc, "read", user=self.camp_user))
 		self.assertFalse(has_permission(doc, "read", user=self.no_role_user))
-
-	def test_broadcast_recipient_has_permission_write_requires_manager(self):
-		doc = frappe._dict({"doctype": "Broadcast Recipient", "channel": "WhatsApp"})
-		for ptype in ("create", "write", "delete"):
-			self.assertTrue(
-				recipient_has_permission(doc, ptype, user=self.wa_mgr), f"{ptype} failed for WA Manager"
-			)
-			self.assertTrue(
-				recipient_has_permission(doc, ptype, user=self.camp_mgr), f"{ptype} failed for Campaign Manager"
-			)
-			self.assertTrue(
-				recipient_has_permission(doc, ptype, user=self.admin_user), f"{ptype} failed for MSuite Admin"
-			)
-			self.assertFalse(
-				recipient_has_permission(doc, ptype, user=self.wa_user), f"{ptype} allowed for WA User"
-			)
-			self.assertFalse(
-				recipient_has_permission(doc, ptype, user=self.camp_user), f"{ptype} allowed for Campaign User"
-			)
-			self.assertFalse(
-				recipient_has_permission(doc, ptype, user=self.no_role_user), f"{ptype} allowed for no-role"
-			)
-
-		self.assertTrue(recipient_has_permission(doc, "read", user=self.wa_user))
-		self.assertTrue(recipient_has_permission(doc, "read", user=self.camp_user))
-		self.assertFalse(recipient_has_permission(doc, "read", user=self.no_role_user))

@@ -12,20 +12,27 @@ from frappe.modules.patch_handler import get_patches_from_app
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
-from msuite_campaigns.broadcast import migration
+from msuite_campaigns.broadcast.constants import RECIPIENT_STATUSES
 from msuite_campaigns.broadcast.recipients import RECIPIENT_FIELDS, apply_result, get_recipients
 from msuite_campaigns.patches import copy_recipients_to_channel_message as copy
+from msuite_campaigns.patches import make_failed_email_sends_retryable
 from msuite_campaigns.setup.install import after_app_install
+from msuite_campaigns.tests import old_recipients
 
 MESSAGE = "Channel Message"
-OLD = "Broadcast Recipient"
 
 
 class TestCopyRecipients(IntegrationTestCase):
 	"""One recipient before is the same recipient after. Every write is rolled back."""
 
+	@classmethod
+	def setUpClass(cls) -> None:
+		"""Make the old table, which only an older site still has."""
+		super().setUpClass()
+		old_recipients.add_table(cls)
+
 	def setUp(self) -> None:
-		"""Name a broadcast of our own; the site's old recipients are copied along with it."""
+		"""Add a broadcast of our own; the site's old recipients are copied along with it."""
 		super().setUp()
 		if not frappe.db.exists("DocType", MESSAGE):
 			self.skipTest("msuite_inbox is not installed")
@@ -34,6 +41,7 @@ class TestCopyRecipients(IntegrationTestCase):
 		self.sync_custom_fields = patcher.start()
 		self.addCleanup(patcher.stop)
 		self.broadcast = f"ZZ-COPY-{frappe.generate_hash(length=8)}"
+		frappe.db.bulk_insert("Broadcast", ["name", "title"], [(self.broadcast, "Copy test")])
 
 	def tearDown(self) -> None:
 		"""Undo the test's writes."""
@@ -42,17 +50,7 @@ class TestCopyRecipients(IntegrationTestCase):
 
 	def _old(self, **values) -> frappe._dict:
 		"""Add a recipient to the old table and return it."""
-		doc = frappe.get_doc(
-			{
-				"doctype": OLD,
-				"broadcast": self.broadcast,
-				"channel": "Email",
-				"address": f"{frappe.generate_hash(length=8)}@example.com",
-				"status": "Sent",
-				**values,
-			}
-		).insert(ignore_links=True)
-		return frappe.db.get_value(OLD, doc.name, "*", as_dict=True)
+		return old_recipients.insert(**{"broadcast": self.broadcast, **values})
 
 	def _message(self, message_id: str, **values) -> str:
 		"""Add a message as an earlier version recorded a send in the Inbox, and return its name."""
@@ -85,6 +83,7 @@ class TestCopyRecipients(IntegrationTestCase):
 			with self.subTest(channel=channel):
 				frappe.db.savepoint("one_person")
 				old = self._old(
+					owner="asha@example.com", creation=add_to_date(at, days=-3),
 					channel=channel, status="Bounced", recipient_name="Asha", recipient_data='{"city": "Pune"}',
 					filled_from='{"name": []}', provider_message_id="ses-1", error_code="550",
 					failure_reason="No such mailbox", is_retryable=1, retry_count=2, segments="3", credits=1.5,
@@ -101,18 +100,17 @@ class TestCopyRecipients(IntegrationTestCase):
 					(None, "Outbound", "Bot", "Broadcast", self.broadcast),
 				)
 				self.assertEqual((row.owner, row.creation), (old.owner, old.creation))
-				self.assertEqual(frappe.db.get_value(OLD, old.name, "*", as_dict=True), old)
+				self.assertEqual(old_recipients.get(old.name), old)
 				frappe.db.rollback(save_point="one_person")
 
 	def test_every_status_is_kept(self) -> None:
 		"""Each old status exists on a message too."""
-		statuses = frappe.get_meta(OLD).get_field("status").options.split("\n")
-		for status in statuses:
+		for status in RECIPIENT_STATUSES:
 			self._old(status=status)
 		copy.execute()
-		self.assertCountEqual([person.status for person in self._people()], statuses)
+		self.assertCountEqual([person.status for person in self._people()], RECIPIENT_STATUSES)
 		options = frappe.get_meta(MESSAGE).get_field("status").options.split("\n")
-		self.assertLessEqual({status.lower() for status in statuses}, set(options))
+		self.assertLessEqual({status.lower() for status in RECIPIENT_STATUSES}, set(options))
 
 	def test_the_message_in_the_inbox_becomes_the_recipient(self) -> None:
 		"""It is found by the provider's id, or by the id a send through AWS was recorded under."""
@@ -246,8 +244,8 @@ class TestCopyRecipients(IntegrationTestCase):
 	def test_wrong_counts_stop_the_migrate(self) -> None:
 		"""It names what differs, and Frappe rolls the patch back."""
 		self._old(status="Failed")
-		shown = patch.object(copy, "SHOWN_DIFFERENCES", frappe.db.count(OLD))
-		with shown, patch.object(copy, "insert_bare_recipients"):
+		show_all = patch.object(copy, "SHOWN_DIFFERENCES", None)
+		with show_all, patch.object(copy, "insert_bare_recipients"):
 			with self.assertRaisesRegex(frappe.ValidationError, f"{self.broadcast} Email failed: 1 -> 0"):
 				copy.execute()
 
@@ -271,26 +269,48 @@ class TestCopyRecipients(IntegrationTestCase):
 			with self.assertRaisesRegex(frappe.ValidationError, "Inbox"):
 				copy.execute()
 
-	def test_recipients_of_the_old_bulk_messages_are_copied_too(self) -> None:
-		"""The older migration writes the old table, with one row per address."""
-		at = now_datetime().replace(microsecond=0)
-		added = migration._insert_old_recipients(
-			self.broadcast,
-			"SMS",
-			[
-				{"address": " +919800000001 ", "provider_message_id": "gw-1", "sent_at": at, "segments": "2", "credits": 2.0},
-				{"address": "+919800000001"},
-				{"address": "+919800000002", "failure_reason": "DND", "is_retryable": 1, "retry_count": 1},
-				{"address": "  "},
-				{"address": None},
-			],
-		)
-		self.assertEqual(added, 2)
-		self.assertEqual(self._people(), [])
+	def test_people_of_a_deleted_broadcast_are_left_out(self) -> None:
+		"""Nobody can open their report, and a broadcast that is deleted does not delete old rows."""
+		self._old(broadcast="ZZ-DELETED")
+		kept = self._old()
 		copy.execute()
-		sent, failed = sorted(self._people(), key=lambda person: person.address)
-		self.assertEqual((sent.address, sent.sent_at, sent.segments, sent.credits), ("+919800000001", at, "2", 2.0))
-		self.assertEqual((failed.failure_reason, failed.is_retryable, failed.retry_count), ("DND", 1, 1))
+		self.assertEqual(get_recipients({"broadcast": "ZZ-DELETED"}), [])
+		self.assertEqual([person.name for person in self._people()], [kept.name])
+
+	def test_a_site_that_never_had_the_column_of_filled_values(self) -> None:
+		"""Only the DocType added it. Unknown is not empty: the text of the message stays hidden."""
+		old = self._old(filled_from="{}")
+		del old["filled_from"]
+		copy.copy_recipients([old])
+		(person,) = self._people()
+		self.assertEqual((person.name, person.filled_from), (old.name, None))
+
+	def test_a_site_without_the_old_table(self) -> None:
+		"""A new site has nobody to copy, but it needs the Broadcast field on Channel Message."""
+		table_exists = frappe.db.table_exists
+		without_old = patch.object(
+			frappe.db,
+			"table_exists",
+			side_effect=lambda doctype, **options: doctype != old_recipients.OLD_DOCTYPE
+			and table_exists(doctype, **options),
+		)
+		with without_old, patch.object(copy, "_next_recipients", return_value=[]) as next_recipients:
+			copy.execute()
+			make_failed_email_sends_retryable.execute()
+		self.sync_custom_fields.assert_called_once_with()
+		next_recipients.assert_not_called()
+
+	def test_failed_email_sends_from_before_can_be_retried(self) -> None:
+		"""An earlier patch marks them in the old table, but not an invalid address."""
+		rows = {
+			error_code: self._old(status="Failed", error_code=error_code, is_retryable=0)
+			for error_code in ("SEND_ERROR", "", None, "INVALID_ADDRESS")
+		}
+		make_failed_email_sends_retryable.execute()
+		self.assertEqual(
+			{error_code: old_recipients.get(row.name).is_retryable for error_code, row in rows.items()},
+			{"SEND_ERROR": 1, "": 1, None: 1, "INVALID_ADDRESS": 0},
+		)
 
 	def test_patch_order(self) -> None:
 		"""It comes after the patches that change the old rows, and before those that count messages."""
