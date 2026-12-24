@@ -82,6 +82,7 @@ The Recipient Lists and Broadcasts system unifies list management and multi-chan
 
 The architecture consists of six doctypes:
 - `Recipient List`: Parent document that manages recipient lists. It uses `autoname: field:list_name`. It replaces `Audience`, `WhatsApp Recipient List`, and `Email Recipient List`.
+  - **Valid Emails** (`valid_email_count`) counts only addresses with the status `ok` whose person did not unsubscribe. An email broadcast also goes to addresses that are not verified, for example `Pending` or `catch_all`. So more people can get it than this number shows. It leaves out `invalid` and `disposable` addresses.
 - `Recipient Contact`: Child table of `Recipient List`. It stores individual contact details, channel opt-out flags, and custom JSON payload data. Both `phone_e164` and `raw_phone` carry `search_index: 1` for fast SMS consent lookups.
 - `Broadcast`: Central campaign broadcast document. It uses `autoname: BC-.YYYY.-.#####`. It is not submittable. It replaces `Bulk WhatsApp Message`, `Bulk Email Message`, and `Bulk SMS Message`.
 - `Broadcast Channel`: Child table of `Broadcast`. It holds channel configuration and delivery metrics for one channel. Each broadcast allows at most one row per channel type.
