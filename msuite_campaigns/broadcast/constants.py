@@ -84,6 +84,10 @@ RECIPIENT_STATUS_RANK: dict[str, int] = {
 
 RECIPIENT_INSERT_BATCH: int = 1000
 
+# In hex characters. An insert ignores a name that exists already, and the person then gets no
+# message. With Frappe's usual 10, that can happen on a site with many broadcast messages.
+RECIPIENT_NAME_LENGTH: int = 20
+
 
 CHANNEL_ROLES: dict[str, tuple[str, ...]] = {
 	"WhatsApp": (WA_MANAGER, WA_USER),
