@@ -185,13 +185,26 @@
 
         <!-- Channels -->
         <Panel :step="2" :title="__('Channels')">
-          <template #aside>
-            <Dropdown v-if="editable && addableChannels.length" :options="addChannelOptions">
-              <Button :label="__('Add channel')">
-                <template #prefix><LucidePlus class="size-4" /></template>
-              </Button>
-            </Dropdown>
-          </template>
+          <!-- one card per channel that can still be added, side by side -->
+          <div v-if="editable && addableChannels.length" class="flex flex-col gap-3 sm:flex-row">
+            <button
+              v-for="option in addableChannels"
+              :key="option.channel"
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-outline-gray-2 px-4 py-3 text-left hover:bg-surface-gray-1"
+              :aria-label="__('Add {0}', [__(option.channel)])"
+              @click="addChannel(option)"
+            >
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-gray-3">
+                <component :is="option.icon" class="size-4 text-ink-gray-7" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-base font-medium text-ink-gray-9">{{ __(option.channel) }}</span>
+                <span class="block truncate text-sm text-ink-gray-6">{{ __(option.hint) }}</span>
+              </span>
+              <LucidePlus class="size-4 shrink-0 text-ink-gray-5" />
+            </button>
+          </div>
 
           <p
             v-if="availableChannels && !visibleChannelOptions.length"
@@ -199,11 +212,8 @@
           >
             {{ __('No channel can send yet. Check that your plan includes one, and connect its account.') }}
           </p>
-          <p
-            v-else-if="!enabledOptions().length"
-            class="rounded-lg border border-dashed border-outline-gray-2 px-4 py-3 text-base text-ink-gray-5"
-          >
-            {{ __('Add a channel to choose what people get.') }}
+          <p v-else-if="!enabledOptions().length" class="text-base text-ink-gray-5">
+            {{ editable ? __('Pick a channel above to choose what people get.') : __('No channel.') }}
           </p>
 
           <div
@@ -219,11 +229,11 @@
                 {{ __(option.channel) }}
               </span>
               <Button
-                v-if="option.channel === 'Email'"
+                v-if="PREVIEW_TEMPLATE_FIELD[option.channel]"
                 :label="__('Preview')"
-                :disabled="!rows.Email.email_template"
-                :tooltip="rows.Email.email_template ? '' : __('Pick a template first')"
-                @click="openPreview"
+                :disabled="!rows[option.channel][PREVIEW_TEMPLATE_FIELD[option.channel]]"
+                :tooltip="rows[option.channel][PREVIEW_TEMPLATE_FIELD[option.channel]] ? '' : __('Pick a template first')"
+                @click="openPreview(option.channel)"
               >
                 <template #prefix><LucideEye class="size-4" /></template>
               </Button>
@@ -464,7 +474,7 @@
 
   <!-- the email as a sample recipient will get it -->
   <EmailPreviewDialog
-    v-model:open="preview.open"
+    :open="preview.open && preview.channel === 'Email'"
     :title="__('Email preview')"
     :email="preview.email"
     :loading="preview.loading"
@@ -476,6 +486,7 @@
           : __('Pick a recipient list under Recipients to preview the email as one of them would get it.')
         : ''
     "
+    @update:open="(value) => (preview.open = value)"
   >
     <template #before>
       <div
@@ -498,6 +509,44 @@
       </div>
     </template>
   </EmailPreviewDialog>
+
+  <!-- the WhatsApp message as a sample recipient will get it -->
+  <WhatsAppPreviewDialog
+    :open="preview.open && preview.channel === 'WhatsApp'"
+    :title="__('WhatsApp preview')"
+    :message="preview.message"
+    :loading="preview.loading"
+    :error="preview.error"
+    :note="
+      preview.message && !preview.total
+        ? doc.recipient_source === 'Individual'
+          ? __('Add people under Recipients to preview the message as one of them would get it.')
+          : __('Pick a recipient list under Recipients to preview the message as one of them would get it.')
+        : ''
+    "
+    @update:open="(value) => (preview.open = value)"
+  >
+    <template #before>
+      <div
+        v-if="preview.message?.unfilled?.length"
+        class="rounded-lg border border-outline-amber-1 bg-surface-amber-1 px-4 py-3 text-base text-ink-gray-8"
+      >
+        {{ whatsappUnfilledNote(preview.message.unfilled) }}
+      </div>
+    </template>
+    <template #header-extra>
+      <p v-if="skippedNote" class="text-sm text-ink-gray-6">{{ skippedNote }}</p>
+      <div v-if="preview.total > 1" class="flex items-center justify-end gap-2 text-sm text-ink-gray-6">
+        <span>{{ __('Recipient {0} of {1}', [preview.sample + 1, preview.total]) }}</span>
+        <Button variant="ghost" :aria-label="__('Previous recipient')" @click="loadPreview(preview.sample - 1 + preview.total)">
+          <LucideChevronLeft class="size-4" />
+        </Button>
+        <Button variant="ghost" :aria-label="__('Next recipient')" @click="loadPreview(preview.sample + 1)">
+          <LucideChevronRight class="size-4" />
+        </Button>
+      </div>
+    </template>
+  </WhatsAppPreviewDialog>
   </template>
 </template>
 
@@ -511,6 +560,7 @@ import LayoutHeader from '@/components/LayoutHeader.vue'
 import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import BroadcastReport from '@/components/BroadcastReport.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
+import WhatsAppPreviewDialog from '@/components/WhatsAppPreviewDialog.vue'
 import { siteTimeNow } from '@/utils'
 import LucideChevronLeft from '~icons/lucide/chevron-left'
 import LucideEye from '~icons/lucide/eye'
@@ -530,7 +580,6 @@ import {
   Checkbox,
   DateTimePicker,
   Dialog,
-  Dropdown,
   FormControl,
   LoadingIndicator,
   TextInput,
@@ -640,7 +689,7 @@ const AVAILABLE_CHANNELS_METHOD =
 const CHANNEL_OPTIONS = [
   {
     channel: 'WhatsApp',
-    hint: 'Approved WhatsApp template message',
+    hint: 'Approved template message',
     icon: LucideMessageCircle,
     fields: [
       { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', required: true },
@@ -981,12 +1030,9 @@ async function loadAudience() {
 const addableChannels = computed(() =>
   visibleChannelOptions.value.filter((o) => !rows[o.channel].enabled),
 )
-const addChannelOptions = computed(() =>
-  addableChannels.value.map((o) => ({
-    label: __(o.channel),
-    onClick: () => (rows[o.channel].enabled = true),
-  })),
-)
+function addChannel(option) {
+  rows[option.channel].enabled = true
+}
 
 // Which "More options" areas are open, per channel.
 const openAreas = reactive({})
@@ -1477,10 +1523,22 @@ function variableProblem() {
   return ''
 }
 
-// --- email preview ---
-const preview = reactive({ open: false, loading: false, error: '', email: null, sample: 0, total: 0, skipped: {} })
+// --- preview of a channel's message, as one recipient gets it ---
+// The channels that have one, and the field of their template.
+const PREVIEW_TEMPLATE_FIELD = { Email: 'email_template', WhatsApp: 'whatsapp_template' }
+const PREVIEW_METHOD = {
+  Email: 'msuite_campaigns.broadcast.api.v1.broadcast.preview_email',
+  WhatsApp: 'msuite_campaigns.broadcast.api.v1.broadcast.preview_whatsapp',
+}
+const preview = reactive({
+  open: false, channel: 'Email', loading: false, error: '',
+  email: null, message: null, sample: 0, total: 0, skipped: {},
+})
 
-function openPreview() {
+function openPreview(channel = 'Email') {
+  preview.channel = channel
+  preview.email = null
+  preview.message = null
   preview.open = true
   loadPreview(0)
 }
@@ -1496,7 +1554,9 @@ const skippedNote = computed(() => {
   if (!entries.length) return ''
   const count = entries.reduce((n, [, c]) => n + c, 0)
   const why = entries.map(([reason, c]) => `${__(reason)}: ${c}`).join(', ')
-  return __('{0} not shown, as the email does not go to them ({1}).', [count, why])
+  return preview.channel === 'WhatsApp'
+    ? __('{0} not shown, as the message does not go to them ({1}).', [count, why])
+    : __('{0} not shown, as the email does not go to them ({1}).', [count, why])
 })
 
 function unfilledNote(names) {
@@ -1507,16 +1567,29 @@ function unfilledNote(names) {
   )
 }
 
+// WhatsApp variables are numbered or named, such as {{1}} or {{first_name}}
+function whatsappUnfilledNote(names) {
+  const list = names.map((name) => `${OPEN}${name}${CLOSE}`).join(', ')
+  return __(
+    'Not filled for this recipient, so it shows as written: {0}. Map it under Variables, or fill it from records.',
+    [list],
+  )
+}
+
 async function loadPreview(sample) {
+  const channel = preview.channel
   preview.loading = true
   preview.error = ''
   try {
-    const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.preview_email', {
+    const res = await call(PREVIEW_METHOD[channel], {
       doc: JSON.stringify(buildDoc()),
       individual_rows: JSON.stringify(doc.recipient_source === 'Individual' ? individualRows.value : []),
       sample,
     })
-    preview.email = res
+    // closed, or another channel opened, meanwhile
+    if (preview.channel !== channel) return
+    if (channel === 'WhatsApp') preview.message = res
+    else preview.email = res
     preview.sample = res.sample
     preview.total = res.total
     preview.skipped = res.skipped || {}
