@@ -73,7 +73,7 @@ MAX_BULK_DELETE_LIMIT: int = 50
 
 
 from msuite_campaigns.broadcast.planned_counts import (
-	fetch_recipient_list_counts,
+	fetch_planned_counts,
 	planned_recipient_count as _planned_recipient_count,
 )
 
@@ -271,8 +271,7 @@ def list_broadcasts(
 	channels_by_parent: dict[str, list[dict]] = {name: [] for name in broadcast_names}
 	parent_docs_map = {d["name"]: d for d in docs}
 
-	# Batched retrieval of recipient list counts for draft/scheduled broadcasts
-	list_counts = fetch_recipient_list_counts(docs)
+	planned_counts = fetch_planned_counts(docs)
 
 	if broadcast_names:
 		all_channels = frappe.get_all(
@@ -312,7 +311,7 @@ def list_broadcasts(
 				account_name = ch.get("sms_account")
 
 			parent_doc = parent_docs_map.get(ch["parent"], {})
-			planned_cnt = _planned_recipient_count(parent_doc, ch, list_counts=list_counts)
+			planned_cnt = _planned_recipient_count(parent_doc, ch, planned_counts)
 
 			channels_by_parent[ch["parent"]].append({
 				"channel": ch["channel"],
@@ -329,7 +328,7 @@ def list_broadcasts(
 	for row in docs:
 		row_channels = channels_by_parent.get(row["name"], [])
 		row["channels"] = row_channels
-		top_planned = _planned_recipient_count(row, list_counts=list_counts)
+		top_planned = _planned_recipient_count(row, counts=planned_counts)
 		row["planned_recipient_count"] = top_planned
 		stored_total = cint(row.get("total_recipients"))
 		if row.get("status") in (STATUS_DRAFT, STATUS_SCHEDULED) and stored_total == 0:
@@ -498,6 +497,7 @@ def get_broadcast(name: str) -> dict:
 		doc_dict["products"] = []
 
 	retrying_by_channel = count_retrying(name)
+	planned_counts = fetch_planned_counts([doc_dict])
 
 	for ch in doc_dict.get("channels", []):
 		ch_name = ch.get("channel")
@@ -508,9 +508,9 @@ def get_broadcast(name: str) -> dict:
 		except Exception:
 			ch["channel_metrics"] = {}
 
-		ch["planned_recipient_count"] = _planned_recipient_count(doc_dict, ch)
+		ch["planned_recipient_count"] = _planned_recipient_count(doc_dict, ch, planned_counts)
 
-	doc_dict["planned_recipient_count"] = _planned_recipient_count(doc_dict)
+	doc_dict["planned_recipient_count"] = _planned_recipient_count(doc_dict, counts=planned_counts)
 
 	return doc_dict
 

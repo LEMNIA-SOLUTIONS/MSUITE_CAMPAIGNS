@@ -14,7 +14,6 @@ from typing import Any
 
 import frappe
 from frappe import _
-from frappe.utils import validate_email_address
 
 from msuite_core.services.validation import phone as phone_validator
 
@@ -180,6 +179,8 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 	else:
 		ind_rows = payload.get("individual_rows") or []
 		total = len(ind_rows)
+		from msuite_campaigns.broadcast.materializer import clean_address
+
 		region = phone_validator.get_system_default_region()
 
 		for ch in channels:
@@ -192,19 +193,10 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 			valid_rows: list[str] = []
 
 			for item in ind_rows:
-				raw_addr = str(item.get("address") or "").strip()
-				if ch == "Email":
-					clean_email = raw_addr.lower()
-					if not clean_email or not validate_email_address(clean_email, throw=False):
-						bump("invalid_email")
-						continue
-					norm_addr = clean_email
-				else:
-					parsed = phone_validator.normalize(raw_addr, region)
-					if not parsed.get("e164") or parsed.get("status") != phone_validator.VALID:
-						bump("invalid_phone")
-						continue
-					norm_addr = parsed["e164"]
+				norm_addr = clean_address(ch, item.get("address"), region)
+				if not norm_addr:
+					bump("invalid_email" if ch == "Email" else "invalid_phone")
+					continue
 
 				if norm_addr in seen_addresses:
 					bump("duplicate")

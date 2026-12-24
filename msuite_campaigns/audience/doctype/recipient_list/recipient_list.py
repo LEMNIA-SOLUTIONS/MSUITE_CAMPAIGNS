@@ -38,7 +38,7 @@ except (ImportError, ModuleNotFoundError):
 from msuite_campaigns.audience.plan_gates import check_recipient_list_size_gate
 from msuite_campaigns.audience.services.contact_sync_service import sync_recipient_list_to_contacts
 from msuite_campaigns.audience.services.message_activity import read_message_activity
-from msuite_campaigns.broadcast.constants import CHANNELS
+from msuite_campaigns.broadcast.constants import CHANNEL_EMAIL, CHANNEL_SMS, CHANNEL_WHATSAPP, CHANNELS
 from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
 
@@ -567,6 +567,50 @@ class RecipientList(Document):
 			if reason:
 				rejected.append({"name": c.full_name or "", "address": address, "reason": reason})
 		return rejected
+
+
+def count_reachable(lists: list[str]) -> dict[str, dict[str, int]]:
+	"""Count whom a broadcast reaches, per list and channel, without loading the contacts.
+
+	It has the rules of `RecipientList.contacts_for`: change both together. Only the check of
+	the email format is simpler here. Does not check permissions.
+
+	Args:
+		lists: Names of Recipient Lists.
+
+	Returns:
+		dict: {list: {channel: people}}. A list without contacts is not in it.
+	"""
+	if not lists:
+		return {}
+	# ponytail: reads every contact of the lists, about 0.2 s for 20,000. Save the counts on
+	# the list if that gets too slow, and update them on each unsubscribe.
+	rows = frappe.db.sql(
+		"""
+		SELECT parent,
+			COUNT(DISTINCT CASE WHEN email_normalized LIKE %(email)s AND IFNULL(unsubscribed_email, 0) = 0
+				AND LOWER(IFNULL(email_status, '')) NOT IN %(refused)s THEN LOWER(email_normalized) END) AS email,
+			COUNT(DISTINCT CASE WHEN phone_status = %(valid)s AND phone_e164 != '' AND phone_type IN %(whatsapp_types)s
+				AND IFNULL(unsubscribed_whatsapp, 0) = 0 THEN phone_e164 END) AS whatsapp,
+			COUNT(DISTINCT CASE WHEN phone_status = %(valid)s AND phone_e164 != '' AND phone_type IN %(sms_types)s
+				AND IFNULL(unsubscribed_sms, 0) = 0 THEN phone_e164 END) AS sms
+		FROM `tabRecipient Contact`
+		WHERE parenttype = 'Recipient List' AND parent IN %(lists)s
+		GROUP BY parent
+		""",
+		{
+			"lists": lists,
+			"email": "%_@_%._%",
+			"refused": (email_validator.INVALID, email_validator.DISPOSABLE),
+			"valid": phone_validator.VALID,
+			"whatsapp_types": tuple(phone_validator.WHATSAPP_REACHABLE_TYPES),
+			"sms_types": tuple(phone_validator.SMS_REACHABLE_TYPES),
+		},
+		as_dict=True,
+	)
+	return {
+		row.parent: {CHANNEL_EMAIL: row.email, CHANNEL_WHATSAPP: row.whatsapp, CHANNEL_SMS: row.sms} for row in rows
+	}
 
 
 def _as_dict(contact) -> dict:
