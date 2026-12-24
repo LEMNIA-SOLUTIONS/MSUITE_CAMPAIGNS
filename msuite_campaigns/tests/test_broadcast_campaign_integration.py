@@ -11,6 +11,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.campaign.api.v1 import composer
 from msuite_campaigns.campaign.api.v1.calendar import get_calendar_events, reschedule_event
 from msuite_campaigns.campaign.api.v1.composer import (
@@ -81,7 +82,7 @@ class TestBroadcastCampaignIntegration(IntegrationTestCase):
 		if self.cleanup_broadcasts:
 			frappe.db.delete("Broadcast Channel", {"parent": ["in", self.cleanup_broadcasts]})
 			frappe.db.delete("Broadcast Product", {"parent": ["in", self.cleanup_broadcasts]})
-			frappe.db.delete("Broadcast Recipient", {"broadcast": ["in", self.cleanup_broadcasts]})
+			recipient_rows.delete({"broadcast": ["in", self.cleanup_broadcasts]})
 		for name in self.cleanup_blasts:
 			if frappe.db.exists("DocType", "Bulk WhatsApp Message") and frappe.db.exists("Bulk WhatsApp Message", name):
 				frappe.delete_doc("Bulk WhatsApp Message", name, force=True, ignore_permissions=True)
@@ -312,26 +313,23 @@ class TestBroadcastCampaignIntegration(IntegrationTestCase):
 		broadcast = self._make_broadcast(campaign=campaign.name, title="Cascade Target")
 
 		# Insert recipient rows
-		rec_doc = frappe.get_doc(
-			{
-				"doctype": "Broadcast Recipient",
-				"broadcast": broadcast.name,
+		rec_doc = recipient_rows.insert(
+			**{"broadcast": broadcast.name,
 				"channel": "WhatsApp",
 				"address": "+15550001",
 				"status": "Queued",
 			}
 		)
-		rec_doc.insert(ignore_permissions=True)
 
 		self.assertTrue(frappe.db.exists("Broadcast", broadcast.name))
-		self.assertTrue(frappe.db.exists("Broadcast Recipient", rec_doc.name))
+		self.assertTrue(recipient_rows.exists(rec_doc.name))
 
 		res = delete_campaign(campaign.name, cascade=1)
 		self.assertEqual(res.get("status"), "success")
 
 		self.assertFalse(frappe.db.exists("Marketing Campaign", campaign.name))
 		self.assertFalse(frappe.db.exists("Broadcast", broadcast.name))
-		self.assertFalse(frappe.db.exists("Broadcast Recipient", rec_doc.name))
+		self.assertFalse(recipient_rows.exists(rec_doc.name))
 
 	def test_link_unlink_permission_denied_vs_allowed(self):
 		"""link_broadcast / unlink_broadcast permission checks and linking."""
@@ -791,8 +789,7 @@ class TestBroadcastCampaignIntegration(IntegrationTestCase):
 		self.assertEqual(cloned_bc.title, "New BC With Individual Recipients")
 
 		# 3. Recipients were cloned via bulk_insert_recipients with status Queued and no provider id
-		cloned_recipients = frappe.get_all(
-			"Broadcast Recipient",
+		cloned_recipients = recipient_rows.get_all(
 			filters={"broadcast": cloned_bc.name},
 			fields=["address", "recipient_name", "status", "provider_message_id"],
 			order_by="address asc",

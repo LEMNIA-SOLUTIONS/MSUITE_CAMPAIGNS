@@ -10,6 +10,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.audience.services.contact_sync_service import record_channel_opt_out
 from msuite_campaigns.broadcast.materializer import materialize
 from msuite_campaigns.broadcast.recipients import bulk_insert_recipients
@@ -123,15 +124,13 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		self.assertEqual(res["dropped"], 2)
 		self.assertIn("Unsubscribed from WhatsApp", res["reasons"])
 
-		recipients = frappe.get_all(
-			"Broadcast Recipient",
+		recipients = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
-			fields=["address", "recipient_name", "source_contact"],
+			fields=["address", "recipient_name"],
 		)
 		self.assertEqual(len(recipients), 1)
 		self.assertEqual(recipients[0].address, "+919876543210")
 		self.assertEqual(recipients[0].recipient_name, "Valid Contact")
-		self.assertTrue(bool(recipients[0].source_contact))
 
 	def test_individual_source_normalises_phone_and_deduplicates(self):
 		"""Individual phone numbers are normalised to E.164 and deduplicated."""
@@ -146,8 +145,7 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		self.assertEqual(res["dropped"], 1)
 		self.assertEqual(res["reasons"].get("duplicate"), 1)
 
-		recipients = frappe.get_all(
-			"Broadcast Recipient",
+		recipients = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
 			fields=["address", "recipient_name"],
 		)
@@ -201,14 +199,14 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		res1 = materialize(b.name, "WhatsApp", individual_rows=rows)
 		self.assertEqual(res1["queued"], 2)
 
-		total_in_db_1 = frappe.db.count("Broadcast Recipient", {"broadcast": b.name, "channel": "WhatsApp"})
+		total_in_db_1 = recipient_rows.count({"broadcast": b.name, "channel": "WhatsApp"})
 		self.assertEqual(total_in_db_1, 2)
 
 		# Run again
 		res2 = materialize(b.name, "WhatsApp", individual_rows=rows)
 		self.assertEqual(res2["queued"], 2)
 
-		total_in_db_2 = frappe.db.count("Broadcast Recipient", {"broadcast": b.name, "channel": "WhatsApp"})
+		total_in_db_2 = recipient_rows.count({"broadcast": b.name, "channel": "WhatsApp"})
 		self.assertEqual(total_in_db_2, 2)
 
 		ch_count = frappe.db.get_value(
@@ -233,8 +231,7 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		res = materialize(b.name, "Email")
 		self.assertEqual(res["queued"], 1)
 
-		rec = frappe.get_all(
-			"Broadcast Recipient",
+		rec = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "Email"},
 			fields=["address"],
 		)

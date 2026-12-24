@@ -20,7 +20,16 @@ from msuite_campaigns.broadcast.constants import (
 	SEND_TIMEOUT,
 	SENDABLE_RECIPIENT_STATUSES,
 )
-from msuite_campaigns.broadcast.recipients import apply_delivery_status
+from msuite_campaigns.broadcast.recipients import (
+	ALLOWED_DELIVERY_STATUS_FIELDS,
+	claim_for_send,
+	commit_progress,
+	get_recipient,
+	get_recipients,
+	lock_recipient,
+	skip_cancelled_recipients,
+	update_recipient,
+)
 
 MAX_FAILURE_REASON_LENGTH: int = 500
 
@@ -52,13 +61,7 @@ def enqueue_broadcast_channel(broadcast: str, channel: str) -> int:
 		if last_name:
 			filters.append(["name", ">", last_name])
 
-		rows = frappe.get_all(
-			"Broadcast Recipient",
-			filters=filters,
-			fields=["name"],
-			order_by="name asc",
-			limit=SEND_CHUNK_SIZE,
-		)
+		rows = get_recipients(filters, ["name"], limit=SEND_CHUNK_SIZE)
 
 		if not rows:
 			break
@@ -103,11 +106,13 @@ def run_chunk(broadcast: str, channel: str, first_name: str, last_name: str) -> 
 		frappe.ValidationError: If channel adapter or channel row is not found.
 
 	Side effects:
-		Executes send_one on channel adapter, updates recipient statuses in DB.
+		Executes send_one on channel adapter, updates recipient statuses in DB and
+		commits after each recipient.
 	"""
 	if not _is_channel_active(broadcast, channel):
 		from msuite_campaigns.broadcast.counters import request_counter_refresh
 
+		skip_cancelled_recipients(broadcast, channel)
 		request_counter_refresh(broadcast, channel)
 		return {"sent": 0, "failed": 0, "stopped": True}
 
@@ -129,17 +134,14 @@ def run_chunk(broadcast: str, channel: str, first_name: str, last_name: str) -> 
 	if not channel_row:
 		frappe.throw(_("Channel '{0}' not found on Broadcast '{1}'.").format(channel, broadcast))
 
-	recipients = frappe.get_all(
-		"Broadcast Recipient",
-		filters=[
+	recipients = get_recipients(
+		[
 			["broadcast", "=", broadcast],
 			["channel", "=", channel],
 			["name", ">=", first_name],
 			["name", "<=", last_name],
 			["status", "in", list(SENDABLE_RECIPIENT_STATUSES)],
-		],
-		fields=["*"],
-		order_by="name asc",
+		]
 	)
 
 	sent = 0
@@ -147,85 +149,61 @@ def run_chunk(broadcast: str, channel: str, first_name: str, last_name: str) -> 
 	stopped = False
 
 	for r in recipients:
+		if not claim_for_send(r["name"]):
+			continue
 		if not _is_channel_active(broadcast, channel):
 			stopped = True
 			break
 
 		try:
-			send_res = send_one_fn(broadcast_doc, channel_row, r)
-			if isinstance(send_res, dict):
-				status = send_res.get("status") or "Sent"
-				pm_id = send_res.get("provider_message_id") or r.get("provider_message_id")
-				if not pm_id:
-					pm_id = r["name"]
-				if pm_id != r.get("provider_message_id"):
-					frappe.db.set_value(
-						"Broadcast Recipient",
-						r["name"],
-						"provider_message_id",
-						pm_id,
-						update_modified=False,
-					)
-				extra_fields = {
-					k: v
-					for k, v in send_res.items()
-					if k
-					in (
-						"sent_at",
-						"delivered_at",
-						"read_at",
-						"opened_at",
-						"clicked_at",
-						"error_code",
-						"failure_reason",
-						"is_retryable",
-						"retry_count",
-						"credits",
-						"segments",
-					)
-					and v is not None
-				}
-				apply_delivery_status(
-					broadcast,
-					channel,
-					pm_id,
-					status,
-					**extra_fields,
-				)
-				if status == "Sent":
-					sent += 1
-				else:
-					failed += 1
-			else:
-				sent += 1
+			result = send_one_fn(broadcast_doc, channel_row, r)
 		except Exception as exc:
-			failed += 1
-			pm_id = r.get("provider_message_id")
-			if not pm_id:
-				pm_id = r["name"]
-				frappe.db.set_value(
-					"Broadcast Recipient",
-					r["name"],
-					"provider_message_id",
-					pm_id,
-					update_modified=False,
-				)
-
-			err_msg = str(exc)[:MAX_FAILURE_REASON_LENGTH]
 			# An error the adapter did not answer for: Retry failed sends it again
-			apply_delivery_status(
-				broadcast,
-				channel,
-				pm_id,
-				"Failed",
-				failure_reason=err_msg,
-				is_retryable=True,
-			)
+			result = {
+				"status": "Failed",
+				"failure_reason": str(exc)[:MAX_FAILURE_REASON_LENGTH],
+				"is_retryable": True,
+			}
+		if _save_result(r["name"], result) in ("Failed", "Unsubscribed"):
+			failed += 1
+		else:
+			sent += 1
+		# Keeps what was sent if the job stops here, and frees the row for its delivery results
+		commit_progress()
 
 	from msuite_campaigns.broadcast.counters import request_counter_refresh
 
+	skip_cancelled_recipients(broadcast, channel)
 	request_counter_refresh(broadcast, channel)
 	return {"sent": sent, "failed": failed, "stopped": stopped}
+
+
+def _save_result(recipient: str, result: dict | None) -> str:
+	"""Store what a channel adapter answered for one recipient.
+
+	Args:
+		recipient: The recipient's name.
+		result: The answer of `send_one`; a missing one counts as sent.
+
+	Returns:
+		str: The recipient's status. The one it has when the adapter already saved the
+			send (`save_sent`), whatever went wrong after that.
+
+	Side effects:
+		Updates the recipient (no commit; caller commits).
+	"""
+	result = result or {}
+	status = result.get("status") or "Sent"
+	# An adapter may have freed the row before it answers that the send failed. Then another job
+	# may have sent it since: lock it again to see that. A sent one is still locked by this job.
+	row = get_recipient({"name": recipient}, ("status",)) if status == "Sent" else lock_recipient(recipient)
+	if not row:
+		return status  # deleted during the send
+	if row.status not in SENDABLE_RECIPIENT_STATUSES:
+		return row.status
+	fields = {k: v for k, v in result.items() if k in ALLOWED_DELIVERY_STATUS_FIELDS and v is not None}
+	update_recipient(recipient, status, result.get("provider_message_id"), **fields)
+	return status
 
 
 def _is_channel_active(broadcast: str, channel: str) -> bool:

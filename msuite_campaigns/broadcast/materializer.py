@@ -5,7 +5,7 @@
 
 Extracts recipients from a Recipient List or Individual contact list, validates
 channel reachability, filters out opt-outs and invalid addresses, and bulk-inserts
-rows into `tabBroadcast Recipient`. Refreshes recipient counts on Broadcast Channel
+rows into `tabChannel Message`. Refreshes recipient counts on Broadcast Channel
 and Broadcast documents.
 """
 
@@ -17,7 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import validate_email_address
 
-from msuite_campaigns.broadcast.recipients import bulk_insert_recipients
+from msuite_campaigns.broadcast.recipients import bulk_insert_recipients, count_recipients
 from msuite_core.services.validation import phone as phone_validator
 
 
@@ -45,7 +45,7 @@ def materialize(
 		frappe.ValidationError: If channel is not configured on the Broadcast or source is invalid.
 
 	Side effects:
-		Inserts recipient rows into tabBroadcast Recipient (no commit; caller commits).
+		Inserts recipient rows into tabChannel Message (no commit; caller commits).
 		Updates recipient_count on tabBroadcast Channel and total_recipients on tabBroadcast.
 	"""
 	broadcast_doc = frappe.get_doc("Broadcast", broadcast)
@@ -169,7 +169,7 @@ def materialize(
 				row["filled_from"] = "{}"
 		bulk_insert_recipients(broadcast, channel, rows_to_insert)
 
-	db_recipient_count = frappe.db.count("Broadcast Recipient", {"broadcast": broadcast, "channel": channel})
+	db_recipient_count = count_recipients({"broadcast": broadcast, "channel": channel})
 
 	channel_row_name = frappe.db.get_value("Broadcast Channel", {"parent": broadcast, "channel": channel}, "name")
 	if channel_row_name:

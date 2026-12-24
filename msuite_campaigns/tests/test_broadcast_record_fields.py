@@ -13,6 +13,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast import materializer, record_fields
 from msuite_campaigns.broadcast.api.v1 import broadcast as bc_api
 from msuite_campaigns.broadcast.record_fields import (
@@ -453,8 +454,7 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		recs = {
 			r["address"]: r
-			for r in frappe.get_all(
-				"Broadcast Recipient",
+			for r in recipient_rows.get_all(
 				filters={"broadcast": b.name},
 				fields=["address", "recipient_name", "recipient_data", "filled_from"],
 			)
@@ -500,13 +500,12 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 		)
 		rec_by_addr = {
 			r["address"]: r["name"]
-			for r in frappe.get_all(
-				"Broadcast Recipient",
+			for r in recipient_rows.get_all(
 				filters={"broadcast": b.name},
 				fields=["name", "address"],
 			)
 		}
-		frappe.db.set_value("Broadcast Recipient", rec_by_addr[unsub_hidden], "status", "Unsubscribed")
+		recipient_rows.set_value(rec_by_addr[unsub_hidden], "status", "Unsubscribed")
 
 		email_mgr = self._make_email_manager_limited_to(own_lead.name, "vis")
 		campaign_usr = _get_or_create_user(f"rf-cu-vis-{_RUN}@example.com", "Campaign User")
@@ -555,22 +554,10 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 			self.assertNotIn("filled_from", calls[0][1])
 			self.assertEqual(calls[0][1]["recipient_name"], "VisibleBeta")
 
-		gl = frappe.get_list(
-			"Broadcast Recipient",
-			filters={"broadcast": b.name},
-			fields=["name", "address", "recipient_name", "recipient_data", "filled_from"],
-		)
-		for row in gl:
-			self.assertIn("address", row)
-			self.assertNotIn("recipient_name", row)
-			self.assertNotIn("recipient_data", row)
-			self.assertNotIn("filled_from", row)
-
-		rec_doc = frappe.get_doc("Broadcast Recipient", rec_by_addr[own_email])
-		rec_doc.apply_fieldlevel_read_permissions()
-		self.assertIsNone(rec_doc.get("recipient_name"))
-		self.assertIsNone(rec_doc.get("recipient_data"))
-		self.assertIsNone(rec_doc.get("filled_from"))
+		# The report is the only way in: the role cannot read the messages themselves
+		self.assertFalse(frappe.has_permission("Channel Message", "read"))
+		with self.assertRaises(frappe.PermissionError):
+			frappe.get_list("Channel Message", filters={"broadcast": b.name})
 
 		# 2. Campaign User with no CRM read
 		real_hp = frappe.has_permission
@@ -609,12 +596,12 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 				sent_priv = bc_api.get_sent_email(b.name, rec_by_addr[hidden_email])
 				self.assertFalse(sent_priv["hidden"])
 			gl_priv = frappe.get_list(
-				"Broadcast Recipient",
-				filters={"broadcast": b.name, "address": hidden_email},
+				"Channel Message",
+				filters={"broadcast": b.name, "recipient_address": hidden_email},
 				fields=["name", "recipient_name", "recipient_data"],
 			)
 			self.assertEqual(gl_priv[0]["recipient_name"], "HiddenAlpha")
-			priv_doc = frappe.get_doc("Broadcast Recipient", rec_by_addr[hidden_email])
+			priv_doc = frappe.get_doc("Channel Message", rec_by_addr[hidden_email])
 			priv_doc.apply_fieldlevel_read_permissions()
 			self.assertEqual(priv_doc.get("recipient_name"), "HiddenAlpha")
 			self.assertEqual(json.loads(priv_doc.get("recipient_data")), {"organization": "Walue Technologies"})
@@ -667,17 +654,15 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 		for i in range(7):
 			hidden = i not in (3, 6)
 			lead = hidden_lead if hidden else own_lead
-			frappe.get_doc(
-				{
-					"doctype": "Broadcast Recipient",
-					"broadcast": b.name,
+			recipient_rows.insert(
+				**{"broadcast": b.name,
 					"channel": "Email",
 					"address": f"deep{i}-{_RUN}@example.com",
 					"recipient_name": f"DeepName {'Hidden' if hidden else 'Visible'} {i}",
 					"filled_from": json.dumps({"name": ["CRM Lead", lead.name, ["first_name"]]}),
 					"status": "Queued",
 				}
-			).insert(ignore_permissions=True)
+			)
 		frappe.set_user(self._make_email_manager_limited_to(own_lead.name, "deep"))
 
 		for batch_size in (1, 2, 7, 8):
@@ -896,7 +881,7 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 
 		def _fake_permitted(doctype, *args, **kwargs):
 			"""Return permitted fields with CRM Lead.organization omitted."""
-			if doctype == "Broadcast Recipient":
+			if doctype == "Channel Message":
 				return ["name", "address"]
 			if doctype == "CRM Lead":
 				return ["name", "email", "first_name"]
@@ -962,14 +947,12 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 			],
 		)
 		# Simulate legacy rows (NULL filled_from) on the last two recipients
-		frappe.db.set_value(
-			"Broadcast Recipient",
+		recipient_rows.set_value(
 			{"broadcast": b.name, "address": legacy_lead_email},
 			"filled_from",
 			None,
 		)
-		frappe.db.set_value(
-			"Broadcast Recipient",
+		recipient_rows.set_value(
 			{"broadcast": b.name, "address": legacy_typed_email},
 			"filled_from",
 			None,
@@ -1008,14 +991,13 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 				{"address": legacy_email, "recipient_name": "Leg"},
 			],
 		)
-		frappe.db.set_value(
-			"Broadcast Recipient",
+		recipient_rows.set_value(
 			{"broadcast": b.name, "address": legacy_email},
 			"filled_from",
 			None,
 		)
-		orig_ff = frappe.db.get_value(
-			"Broadcast Recipient", {"broadcast": b.name, "address": lead_email}, "filled_from"
+		orig_ff = recipient_rows.get_value(
+			{"broadcast": b.name, "address": lead_email}, "filled_from"
 		)
 
 		with patch.object(frappe.db, "commit"):
@@ -1025,8 +1007,7 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 		self.assertTrue(cloned_b)
 		cloned_recs = {
 			r["address"]: r["filled_from"]
-			for r in frappe.get_all(
-				"Broadcast Recipient",
+			for r in recipient_rows.get_all(
 				filters={"broadcast": cloned_b},
 				fields=["address", "filled_from"],
 			)
@@ -1052,7 +1033,7 @@ class TestBroadcastRecordFields(IntegrationTestCase):
 		materializer.materialize(
 			b.name, "Email", individual_rows=[{"address": self.leads["a"][0], "recipient_name": ""}]
 		)
-		rec_name = frappe.db.get_value("Broadcast Recipient", {"broadcast": b.name, "channel": "Email"}, "name")
+		rec_name = recipient_rows.get_value({"broadcast": b.name, "channel": "Email"}, "name")
 		wa_user = _get_or_create_user(f"rf-wa-only-{_RUN}@example.com", "WhatsApp User")
 
 		frappe.set_user(wa_user)

@@ -17,7 +17,11 @@ from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 
 from msuite_campaigns.broadcast.constants import ALLOWED_TRANSITIONS
-from msuite_campaigns.broadcast.recipients import requeue_failed_recipient, requeue_failed_recipients
+from msuite_campaigns.broadcast.recipients import (
+	get_recipient,
+	requeue_failed_recipient,
+	requeue_failed_recipients,
+)
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 from msuite_core.services.plans.plan_enforcer import check_broadcast_launch
 
@@ -436,7 +440,7 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 		frappe.ValidationError: If channel is absent or transition is illegal.
 
 	Side effects:
-		Row-locks tabBroadcast, updates tabBroadcast Recipient rows,
+		Row-locks tabBroadcast, updates tabChannel Message rows,
 		tabBroadcast Channel and tabBroadcast in DB.
 		No commit inside.
 	"""
@@ -476,7 +480,8 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 		Broadcast. No commit inside.
 	"""
 	doc = frappe.get_doc("Broadcast", broadcast, for_update=True)
-	channel = frappe.db.get_value("Broadcast Recipient", {"name": recipient, "broadcast": broadcast}, "channel")
+	found = get_recipient({"name": recipient, "broadcast": broadcast}, ["channel"])
+	channel = found.channel if found else None
 	row = doc.channel_row(channel) if channel else None
 	if not row:
 		frappe.throw(_("Recipient {0} is not on this broadcast.").format(recipient), frappe.ValidationError)

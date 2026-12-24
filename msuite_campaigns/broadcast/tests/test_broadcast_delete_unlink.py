@@ -14,6 +14,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from msuite_campaigns.broadcast.api.v1.broadcast import delete_broadcasts
+from msuite_campaigns.tests import recipient_rows
 
 
 class TestBroadcastDeleteUnlink(IntegrationTestCase):
@@ -84,3 +85,21 @@ class TestBroadcastDeleteUnlink(IntegrationTestCase):
 			frappe.db.get_value("Channel Message", message, ["broadcast", "reference_doctype", "reference_name"]),
 			(None, None, None),
 		)
+
+	def test_recipients_in_no_chat_go_with_the_broadcast(self) -> None:
+		"""A refused delete keeps everyone; one with unlink keeps only the message in a chat."""
+		name = self._broadcast()
+		sent, unsent = (
+			recipient_rows.insert(broadcast=name, channel="WhatsApp", address=address, **values).name
+			for address, values in (
+				("+919800000001", {"status": "Sent", "conversation": "ZZ-CONV"}),
+				("+919800000002", {}),
+			)
+		)
+
+		self.assertTrue(delete_broadcasts(json.dumps([name]))["failed"][0]["linked"])
+		self.assertEqual(recipient_rows.count({"broadcast": name}), 2)
+
+		self.assertEqual(delete_broadcasts(json.dumps([name]), unlink=1)["deleted"], [name])
+		left = frappe.get_all("Channel Message", filters={"name": ["in", [sent, unsent]]}, pluck="name")
+		self.assertEqual(left, [sent])
