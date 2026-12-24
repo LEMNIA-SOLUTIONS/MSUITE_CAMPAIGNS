@@ -13,6 +13,7 @@
   "reference_doctype",
   "recipient_source",
   "recipient_list",
+  "individual_recipients",
   "section_schedule",
   "schedule_mode",
   "scheduled_time",
@@ -83,6 +84,14 @@
    "fieldtype": "Link",
    "label": "Recipient List",
    "options": "Recipient List"
+  },
+  {
+   "depends_on": "eval:doc.recipient_source=='Individual'",
+   "description": "The people added by hand to a draft, as JSON: kept until launch.",
+   "fieldname": "individual_recipients",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "People Added by Hand"
   },
   {
    "fieldname": "section_schedule",
@@ -194,7 +203,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-15 12:00:00.000000",
+ "modified": "2026-12-24 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Broadcast",
  "name": "Broadcast",
@@ -311,6 +320,7 @@
    "role": "MSuite Viewer"
   }
  ],
+ "search_fields": "title",
  "sort_field": "modified",
  "sort_order": "DESC",
  "track_changes": 1

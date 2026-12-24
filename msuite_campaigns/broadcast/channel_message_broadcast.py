@@ -30,9 +30,24 @@ _FIELD = {
 
 
 def sync_custom_fields() -> None:
-	"""Create or update the Broadcast field when the Inbox app is installed."""
-	if frappe.db.exists("DocType", DOCTYPE):
-		create_custom_fields({DOCTYPE: [_FIELD]}, ignore_validate=True)
+	"""Create or update the Broadcast field and its indexes when the Inbox app is installed.
+
+	The unique index allows one message per person, broadcast and channel. Messages
+	without a recipient address (replies, one-to-one messages) are not limited by it.
+
+	Side effects:
+		Changes the Channel Message table. Adding an index commits the transaction.
+	"""
+	if not frappe.db.exists("DocType", DOCTYPE):
+		return
+	create_custom_fields({DOCTYPE: [_FIELD]}, ignore_validate=True)
+	if frappe.db.has_column(DOCTYPE, "recipient_address"):  # an older Inbox app does not have it
+		frappe.db.add_unique(
+			DOCTYPE,
+			[FIELD, "channel_type", "recipient_address"],
+			constraint_name="unique_broadcast_channel_recipient",
+		)
+		frappe.db.add_index(DOCTYPE, [FIELD, "channel_type", "status"])
 
 
 def set_broadcast(doc: Any, method: str | None = None) -> None:

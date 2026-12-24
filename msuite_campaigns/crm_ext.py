@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 
 import frappe
 
@@ -18,6 +19,8 @@ SCRIPT = "crm_ext.js"
 STYLESHEET = "crm_ext.css"
 # Marks a page the tags were already added to.
 MARKER = "data-msuite-crm-ext"
+# The first stylesheet or style block of the page.
+FIRST_STYLE = re.compile(r"<link\b[^>]*\brel=[\"']?stylesheet|<style\b", re.IGNORECASE)
 
 _version_cache: dict[str, tuple[float, str]] = {}
 
@@ -60,10 +63,19 @@ def is_crm_page(request, response) -> bool:
 
 
 def with_tags(html: str, version: str) -> str:
-	"""The page with the stylesheet in its head and the script at the end of its body."""
+	"""The page with the stylesheet in its head and the script at the end of its body.
+
+	The stylesheet goes before CRM's own stylesheets. It repeats utility classes
+	that CRM also has (such as `inline-flex`), and of two equal rules the later
+	one wins: loaded after CRM, these copies beat CRM's resets, such as the
+	`[all:unset]` on its list rows, and moved the rows of Call Logs.
+	"""
 	css = f'<link {MARKER} rel="stylesheet" href="{ASSET_URL}/{STYLESHEET}?v={version}">'
 	js = f'<script {MARKER} type="module" src="{ASSET_URL}/{SCRIPT}?v={version}"></script>'
-	html = html.replace("</head>", f"{css}</head>", 1)
+	head_end = html.find("</head>")
+	first = FIRST_STYLE.search(html, 0, head_end)
+	at = first.start() if first else head_end
+	html = html[:at] + css + html[at:]
 	head, _, tail = html.rpartition("</body>")
 	return f"{head}{js}</body>{tail}"
 

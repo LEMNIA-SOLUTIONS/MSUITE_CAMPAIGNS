@@ -24,6 +24,7 @@ from msuite_campaigns.broadcast.constants import (
 	STATUS_DRAFT,
 	STATUS_SCHEDULED,
 )
+from msuite_campaigns.broadcast.recipients import delete_unsent_recipients
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 
 # Required fields per channel (fieldname, label lookup key)
@@ -234,6 +235,7 @@ class Broadcast(Document):
 		self._validate_foreign_channel_fields()
 		self._validate_recipient_source()
 		self._validate_products()
+		self._validate_record_source()
 		self._compile_template_variables()
 		self._validate_schedule_mode()
 		self._validate_scheduled_time()
@@ -248,7 +250,9 @@ class Broadcast(Document):
 			(row.get("status") or STATUS_DRAFT) == STATUS_DRAFT for row in self.channels or []
 		)
 
-	def check_ready_to_launch(self) -> None:
+	def check_ready_to_launch(
+		self, individual_rows: list[dict] | None = None, allow_blank_variables: bool = False
+	) -> None:
 		"""Refuse a launch while the draft is missing what sending needs.
 
 		Raises:
@@ -280,18 +284,32 @@ class Broadcast(Document):
 			if callable(validate_channel):
 				validate_channel(self, row)
 
-		self.check_email_variables_filled()
+		self.check_email_variables_filled(individual_rows, allow_blank=allow_blank_variables)
 
-	def check_email_variables_filled(self) -> None:
-		"""Refuse a launch when the email template uses a variable nothing fills.
+	def check_email_variables_filled(
+		self, individual_rows: list[dict] | None = None, allow_blank: bool = False
+	) -> None:
+		"""Warn before a launch whose emails would have an empty variable.
 
-		Frappe leaves such a variable in the email as literal `{{ name }}` text.
+		A variable is required when the template uses it at least once without a
+		default (`{{ x or 'y' }}`, `| default`, `{% if x %}` are defaults). It is
+		empty for a recipient when nothing gives it a value: no fixed text, no
+		value in the mapped field of their record, no non-empty column of that
+		name in their data.
+
+		Args:
+			individual_rows: The people typed in, for a broadcast sent to them.
+			allow_blank: The person launching saw the warning and goes ahead.
 
 		Raises:
-			frappe.ValidationError: Naming each unfilled variable and how many recipients it is empty for.
+			template_check.BlankTemplateVariables: Naming each empty variable and how
+				many of the recipients it is empty for.
 		"""
 		from msuite_campaigns.broadcast import template_check
+		from msuite_campaigns.broadcast.record_fields import fill_from_records, fill_names
 
+		if allow_blank:
+			return
 		row = next(
 			(
 				r
@@ -302,33 +320,56 @@ class Broadcast(Document):
 		)
 		if not row:
 			return
-		used = template_check.template_variables(row.email_template, row.subject_override)
-		if not used - template_check.BUILTIN_VARIABLES:
+		required = template_check.required_variables(row.email_template, row.subject_override)
+		required.discard("email_address")
+		if not required:
 			return
 
-		recipients: list = []
-		if self.recipient_source == "Recipient List" and self.recipient_list:
-			rec_list = frappe.get_doc("Recipient List", self.recipient_list)
-			recipients = [c["recipient_data"] for c in rec_list.contacts_for("Email")]
-		missing = template_check.unfilled_variables(used, template_check.mapped_variables(row), recipients)
+		recipients = self._email_recipients(individual_rows)
+		if not recipients:
+			return
+		fill_from_records(self, "Email", recipients, check_permissions=True)
+		fill_names("Email", recipients, check_permissions=True)
+		missing = template_check.empty_recipients(required, template_check.variable_mapping(row), recipients)
 		if not missing:
 			return
 
-		total = len(recipients) or 1
+		total = len(recipients)
 		lines = "".join(
-			"<li>{0}</li>".format(
-				_("{0}: empty for {1} of {2} recipients").format(f"{{{{ {name} }}}}", count, total)
+			"<li>{0} ({1})</li>".format(
+				_("{0}: empty for {1} of {2} recipients").format(f"{{{{ {name} }}}}", len(who), total),
+				frappe.utils.escape_html(_named(who)),
 			)
-			for name, count in missing.items()
+			for name, who in missing.items()
 		)
 		frappe.throw(
-			_("The email template uses variables that nothing fills, so they would go out as written:")
+			_("Some emails would have an empty value where the template uses a variable:")
 			+ f"<ul>{lines}</ul>"
 			+ _(
-				"Fill each one under Template variables, or upload the recipient list with a column of the same name."
-			),
+				"Fill each one under Template variables, give it a default in the template "
+				"(such as {0}), or launch anyway."
+			).format("{{ company or 'your team' }}"),
+			exc=template_check.BlankTemplateVariables,
 			title=_("Template variables not filled"),
 		)
+
+	def _email_recipients(self, individual_rows: list[dict] | None) -> list[dict]:
+		"""The people the email goes to, with their name and data, before launch."""
+		if self.recipient_source == "Recipient List" and self.recipient_list:
+			rec_list = frappe.get_doc("Recipient List", self.recipient_list)
+			return [
+				{"address": c["email"], "recipient_name": c.get("full_name") or "", "recipient_data": c["recipient_data"]}
+				for c in rec_list.contacts_for("Email")
+			]
+		return [
+			{
+				"address": (r.get("address") or r.get("email") or "").strip(),
+				"recipient_name": r.get("recipient_name") or "",
+				"recipient_data": r.get("recipient_data") or "{}",
+			}
+			for r in individual_rows or []
+			if (r.get("address") or r.get("email") or "").strip()
+		]
 
 	def _validate_locked_rows(self) -> None:
 		"""Ensure locked channel rows (not Draft or Scheduled) cannot be removed or rescheduled.
@@ -499,6 +540,29 @@ class Broadcast(Document):
 				p_label = self.meta.get_label("products") or "Products"
 				frappe.throw(_("{0} are only allowed when a WhatsApp channel is present.").format(p_label))
 
+	def _validate_record_source(self) -> None:
+		"""Validate Reference Doctype and mapped field read permissions on Broadcast save."""
+		from msuite_campaigns.broadcast.record_fields import (
+			check_mapped_fields_readable,
+			check_record_doctype,
+			mapped_fields,
+		)
+
+		fields = mapped_fields(self)
+		if not fields:
+			return
+
+		before = self.get_doc_before_save()
+		changed = (
+			not before
+			or before.get("reference_doctype") != self.reference_doctype
+			or mapped_fields(before) != fields
+		)
+		if changed or self.is_draft():
+			check_record_doctype(self.reference_doctype)
+		if changed:
+			check_mapped_fields_readable(self)
+
 	def _compile_template_variables(self) -> None:
 		"""Write the Template Variables table into each channel row's `template_variables` JSON.
 
@@ -658,17 +722,18 @@ class Broadcast(Document):
 		return None
 
 	def on_trash(self) -> None:
-		"""Delete associated Broadcast Recipient rows in batches.
+		"""Delete the recipients that are in no conversation; sent messages stay in the Inbox.
 
-		Deletes recipients belonging to this broadcast in chunks of
-		RECIPIENT_INSERT_BATCH to prevent locking or memory pressure.
+		Also deletes the old Broadcast Recipient rows, which link to the broadcast.
+		Both go in chunks of RECIPIENT_INSERT_BATCH to prevent locking or memory pressure.
 
 		Raises:
 			None.
 
 		Side effects:
-			Deletes rows from tabBroadcast Recipient.
+			Deletes rows from tabChannel Message and tabBroadcast Recipient.
 		"""
+		delete_unsent_recipients(self.name)
 		while True:
 			recipient_names = frappe.get_all(
 				"Broadcast Recipient",
@@ -679,3 +744,14 @@ class Broadcast(Document):
 			if not recipient_names:
 				break
 			frappe.db.delete("Broadcast Recipient", {"name": ["in", recipient_names]})
+
+
+# How many recipients a launch warning names for each empty variable
+NAMED_IN_WARNING = 5
+
+
+def _named(who: list[str]) -> str:
+	"""The first few recipients, and how many more: "a@x.com, b@y.com and 3 more"."""
+	shown = ", ".join(who[:NAMED_IN_WARNING])
+	rest = len(who) - NAMED_IN_WARNING
+	return _("{0} and {1} more").format(shown, rest) if rest > 0 else shown

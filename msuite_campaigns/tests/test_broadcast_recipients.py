@@ -1,7 +1,7 @@
 # Copyright (c) 2026, MSuite and contributors
 # For license information, please see license.txt
 
-"""Tests for Broadcast Recipient doctype and recipient service utilities."""
+"""Tests for the recipient functions on Channel Message."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.constants import (
 	CHANNELS,
 	RECIPIENT_INSERT_BATCH,
@@ -19,13 +20,13 @@ from msuite_campaigns.broadcast.constants import (
 )
 from msuite_campaigns.broadcast.recipients import (
 	ALLOWED_DELIVERY_STATUS_FIELDS,
-	apply_delivery_status,
 	bulk_insert_recipients,
+	update_recipient,
 )
 
 
 class TestBroadcastRecipients(IntegrationTestCase):
-	"""Test suite for Broadcast Recipient doctype and recipients.py utilities."""
+	"""Test suite for the indexes and the recipients.py utilities."""
 
 	def setUp(self):
 		super().setUp()
@@ -60,7 +61,7 @@ class TestBroadcastRecipients(IntegrationTestCase):
 
 	def test_indexes_exist(self):
 		"""Verify unique key on (broadcast, channel, address) and index on (broadcast, channel, status)."""
-		indices = frappe.db.sql("SHOW INDEX FROM `tabBroadcast Recipient`", as_dict=True)
+		indices = frappe.db.sql("SHOW INDEX FROM `tabChannel Message`", as_dict=True)
 		index_columns: dict[str, list[str]] = {}
 		index_unique: dict[str, bool] = {}
 
@@ -73,7 +74,7 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		# Check unique constraint on (broadcast, channel, address)
 		found_unique = False
 		for key_name, cols in index_columns.items():
-			if cols == ["broadcast", "channel", "address"] and index_unique[key_name]:
+			if cols == ["broadcast", "channel_type", "recipient_address"] and index_unique[key_name]:
 				found_unique = True
 				break
 		self.assertTrue(found_unique, "Composite unique constraint on (broadcast, channel, address) not found")
@@ -81,14 +82,18 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		# Check index on (broadcast, channel, status)
 		found_composite_idx = False
 		for key_name, cols in index_columns.items():
-			if cols == ["broadcast", "channel", "status"]:
+			if cols == ["broadcast", "channel_type", "status"]:
 				found_composite_idx = True
 				break
 		self.assertTrue(found_composite_idx, "Composite index on (broadcast, channel, status) not found")
 
 		# Check index on provider_message_id
-		found_provider_idx = any("provider_message_id" in cols for cols in index_columns.values())
-		self.assertTrue(found_provider_idx, "Index on provider_message_id not found")
+		found_provider_idx = any(cols[0] == "platform_message_id" for cols in index_columns.values())
+		self.assertTrue(found_provider_idx, "Index on platform_message_id not found")
+
+		# STOP replies and bounces search by the address alone
+		found_address_idx = any(cols[0] == "recipient_address" for cols in index_columns.values())
+		self.assertTrue(found_address_idx, "Index on recipient_address not found")
 
 	def test_duplicate_address_in_list_inserted_once(self):
 		"""In-list duplicate addresses are inserted only once."""
@@ -101,8 +106,7 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		inserted = bulk_insert_recipients(b.name, "WhatsApp", rows)
 		self.assertEqual(inserted, 2)
 
-		recipients = frappe.get_all(
-			"Broadcast Recipient",
+		recipients = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
 			fields=["address", "recipient_name"],
 		)
@@ -135,8 +139,7 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		inserted = bulk_insert_recipients(b.name, "Email", rows)
 		self.assertEqual(inserted, 1)
 
-		rec = frappe.get_all(
-			"Broadcast Recipient",
+		rec = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "Email"},
 			fields=["address"],
 		)
@@ -188,10 +191,9 @@ class TestBroadcastRecipients(IntegrationTestCase):
 
 		now = now_datetime()
 		# Delivered arrives first
-		applied_del = apply_delivery_status(b.name, "WhatsApp", pm_id, "Delivered", delivered_at=now)
+		applied_del = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Delivered", delivered_at=now)
 		self.assertTrue(applied_del)
-		rec = frappe.db.get_value(
-			"Broadcast Recipient",
+		rec = recipient_rows.get_value(
 			{"broadcast": b.name, "channel": "WhatsApp", "provider_message_id": pm_id},
 			["status", "delivered_at", "sent_at"],
 			as_dict=True,
@@ -200,12 +202,11 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		self.assertIsNotNone(rec.delivered_at)
 
 		# Later Sent arrives (lower rank 2 vs 3)
-		applied_sent = apply_delivery_status(b.name, "WhatsApp", pm_id, "Sent", sent_at=now)
+		applied_sent = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Sent", sent_at=now)
 		self.assertFalse(applied_sent)
 
 		# State has not regressed
-		rec_after = frappe.db.get_value(
-			"Broadcast Recipient",
+		rec_after = recipient_rows.get_value(
 			{"broadcast": b.name, "channel": "WhatsApp", "provider_message_id": pm_id},
 			["status", "delivered_at"],
 			as_dict=True,
@@ -224,15 +225,14 @@ class TestBroadcastRecipients(IntegrationTestCase):
 
 		now = now_datetime()
 		# Update to Read (rank 4)
-		applied_read = apply_delivery_status(b.name, "WhatsApp", pm_id, "Read", read_at=now)
+		applied_read = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Read", read_at=now)
 		self.assertTrue(applied_read)
 
 		# Delivered arrives (rank 3 < 4)
-		applied_del = apply_delivery_status(b.name, "WhatsApp", pm_id, "Delivered", delivered_at=now)
+		applied_del = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Delivered", delivered_at=now)
 		self.assertFalse(applied_del)
 
-		rec = frappe.db.get_value(
-			"Broadcast Recipient",
+		rec = recipient_rows.get_value(
 			{"broadcast": b.name, "channel": "WhatsApp", "provider_message_id": pm_id},
 			"status",
 		)
@@ -248,7 +248,7 @@ class TestBroadcastRecipients(IntegrationTestCase):
 			[{"address": "+919876543212", "provider_message_id": pm_id}],
 		)
 
-		applied_failed = apply_delivery_status(
+		applied_failed = recipient_rows.apply_by_id(
 			b.name,
 			"SMS",
 			pm_id,
@@ -259,11 +259,10 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		)
 		self.assertTrue(applied_failed)
 
-		applied_sent = apply_delivery_status(b.name, "SMS", pm_id, "Sent")
+		applied_sent = recipient_rows.apply_by_id(b.name, "SMS", pm_id, "Sent")
 		self.assertFalse(applied_sent)
 
-		rec = frappe.db.get_value(
-			"Broadcast Recipient",
+		rec = recipient_rows.get_value(
 			{"broadcast": b.name, "channel": "SMS", "provider_message_id": pm_id},
 			["status", "error_code", "failure_reason"],
 			as_dict=True,
@@ -282,8 +281,8 @@ class TestBroadcastRecipients(IntegrationTestCase):
 			[{"address": "+919876543213", "provider_message_id": pm_id}],
 		)
 
-		apply_delivery_status(b.name, "WhatsApp", pm_id, "Sent")
-		applied_failed = apply_delivery_status(
+		recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Sent")
+		applied_failed = recipient_rows.apply_by_id(
 			b.name,
 			"WhatsApp",
 			pm_id,
@@ -293,8 +292,7 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		)
 		self.assertTrue(applied_failed)
 
-		rec = frappe.db.get_value(
-			"Broadcast Recipient",
+		rec = recipient_rows.get_value(
 			{"broadcast": b.name, "channel": "WhatsApp", "provider_message_id": pm_id},
 			["status", "error_code"],
 			as_dict=True,
@@ -302,11 +300,17 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		self.assertEqual(rec.status, "Failed")
 		self.assertEqual(rec.error_code, "131026")
 
-	def test_unknown_provider_message_id_returns_false(self):
-		"""Unknown provider_message_id returns False without raising."""
-		b = self._make_broadcast()
-		result = apply_delivery_status(b.name, "WhatsApp", "unknown_id_999", "Delivered")
-		self.assertFalse(result)
+	def test_unknown_recipient_returns_false(self):
+		"""An unknown or blank name returns False without raising."""
+		for name in ("unknown_id_999", "", None):
+			with self.subTest(name=name):
+				self.assertFalse(update_recipient(name, "Delivered", "wamid.1"))
+
+	def test_unknown_status_raises(self):
+		"""Only the recipient status words are taken."""
+		for status in ("sent", "Opened", ""):
+			with self.subTest(status=status), self.assertRaises(frappe.ValidationError):
+				update_recipient("unknown_id_999", status)
 
 	def test_two_sequential_identical_updates_second_returns_false(self):
 		"""Consecutive identical status updates: first True, second False."""
@@ -318,10 +322,10 @@ class TestBroadcastRecipients(IntegrationTestCase):
 			[{"address": "+919876543214", "provider_message_id": pm_id}],
 		)
 
-		first = apply_delivery_status(b.name, "WhatsApp", pm_id, "Sent")
+		first = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Sent")
 		self.assertTrue(first)
 
-		second = apply_delivery_status(b.name, "WhatsApp", pm_id, "Sent")
+		second = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Sent")
 		self.assertFalse(second)
 
 	def test_engagement_first_wins(self):
@@ -338,23 +342,22 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		t2 = add_days(t1, 1)
 
 		# First open applies
-		r1 = apply_delivery_status(b.name, "Email", pm_id, None, opened_at=t1)
+		r1 = recipient_rows.apply_by_id(b.name, "Email", pm_id, None, opened_at=t1)
 		self.assertTrue(r1)
 
 		# Second open ignored (first wins)
-		r2 = apply_delivery_status(b.name, "Email", pm_id, None, opened_at=t2)
+		r2 = recipient_rows.apply_by_id(b.name, "Email", pm_id, None, opened_at=t2)
 		self.assertFalse(r2)
 
 		# First click applies
-		r3 = apply_delivery_status(b.name, "Email", pm_id, None, clicked_at=t1)
+		r3 = recipient_rows.apply_by_id(b.name, "Email", pm_id, None, clicked_at=t1)
 		self.assertTrue(r3)
 
 		# Second click ignored
-		r4 = apply_delivery_status(b.name, "Email", pm_id, None, clicked_at=t2)
+		r4 = recipient_rows.apply_by_id(b.name, "Email", pm_id, None, clicked_at=t2)
 		self.assertFalse(r4)
 
-		rec = frappe.db.get_value(
-			"Broadcast Recipient",
+		rec = recipient_rows.get_value(
 			{"broadcast": b.name, "channel": "Email", "provider_message_id": pm_id},
 			["opened_at", "clicked_at"],
 			as_dict=True,
@@ -364,15 +367,8 @@ class TestBroadcastRecipients(IntegrationTestCase):
 
 	def test_disallowed_field_raises(self):
 		"""Passing a disallowed field name raises frappe.ValidationError."""
-		b = self._make_broadcast()
 		with self.assertRaises(frappe.ValidationError):
-			apply_delivery_status(
-				b.name,
-				"WhatsApp",
-				"msg_wa_005",
-				"Sent",
-				malicious_column="drop_table",
-			)
+			update_recipient("unknown_id_999", "Sent", malicious_column="drop_table")
 
 	def test_broadcast_on_trash_removes_only_own_recipients(self):
 		"""Deleting a Broadcast removes only its own recipients in batches."""
@@ -391,11 +387,11 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		)
 
 		self.assertEqual(
-			frappe.db.count("Broadcast Recipient", {"broadcast": b1.name}),
+			recipient_rows.count({"broadcast": b1.name}),
 			15,
 		)
 		self.assertEqual(
-			frappe.db.count("Broadcast Recipient", {"broadcast": b2.name}),
+			recipient_rows.count({"broadcast": b2.name}),
 			10,
 		)
 
@@ -403,11 +399,11 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		self.cleanup_broadcasts.remove(b1.name)
 
 		self.assertEqual(
-			frappe.db.count("Broadcast Recipient", {"broadcast": b1.name}),
+			recipient_rows.count({"broadcast": b1.name}),
 			0,
 		)
 		self.assertEqual(
-			frappe.db.count("Broadcast Recipient", {"broadcast": b2.name}),
+			recipient_rows.count({"broadcast": b2.name}),
 			10,
 		)
 
@@ -421,6 +417,8 @@ class TestBroadcastRecipients(IntegrationTestCase):
 			[{"address": "+919876543299", "provider_message_id": pm_id}],
 		)
 
+		name = recipient_rows.exists({"broadcast": b.name})
+
 		# Spy on frappe.db.sql to inspect query and ensure no SELECT before UPDATE
 		queries_executed: list[str] = []
 		original_sql = frappe.db.sql
@@ -432,17 +430,20 @@ class TestBroadcastRecipients(IntegrationTestCase):
 
 		frappe.db.sql = sql_spy
 		try:
-			applied = apply_delivery_status(b.name, "WhatsApp", pm_id, "Sent")
+			applied = update_recipient(name, "Sent")
 		finally:
 			frappe.db.sql = original_sql
 
 		self.assertTrue(applied)
-		# Ensure no SELECT queries were run inside apply_delivery_status
-		select_queries = [q for q in queries_executed if q.startswith("SELECT")]
-		self.assertEqual(select_queries, [], "apply_delivery_status must not run SELECT before UPDATE")
+		# Ensure no SELECT queries were run before the UPDATE
+		update_queries = [q for q in queries_executed if q.startswith("UPDATE")]
+		before_update = queries_executed[: queries_executed.index(update_queries[0])]
+		select_queries = [q for q in before_update if q.startswith("SELECT")]
+		self.assertEqual(select_queries, [], "update_recipient must not run SELECT before UPDATE")
 
 		# Ensure UPDATE contains the rank guard
-		update_queries = [q for q in queries_executed if q.startswith("UPDATE")]
 		self.assertEqual(len(update_queries), 1)
 		self.assertIn("CASE `STATUS`", update_queries[0])
+		# by the primary key, so that it locks no other recipient
+		self.assertIn("WHERE `NAME` = %(RECIPIENT)S", update_queries[0])
 		self.assertIn("<", update_queries[0])

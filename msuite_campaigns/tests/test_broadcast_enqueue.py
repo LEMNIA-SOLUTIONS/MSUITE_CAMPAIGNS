@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.constants import (
 	SEND_CHUNK_SIZE,
 	SEND_QUEUE,
@@ -102,8 +103,7 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		]
 		bulk_insert_recipients(b.name, "WhatsApp", rows)
 
-		recs = frappe.get_all(
-			"Broadcast Recipient",
+		recs = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
 			fields=["name", "address"],
 			order_by="name asc",
@@ -113,8 +113,8 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		rec_by_addr = {r.address: r.name for r in recs}
 
 		# Mark +919822200002 as Sent (non-sendable) and +919822200003 as Retrying (sendable)
-		frappe.db.set_value("Broadcast Recipient", rec_by_addr["+919822200002"], "status", "Sent", update_modified=False)
-		frappe.db.set_value("Broadcast Recipient", rec_by_addr["+919822200003"], "status", "Retrying", update_modified=False)
+		recipient_rows.set_value(rec_by_addr["+919822200002"], "status", "Sent", update_modified=False)
+		recipient_rows.set_value(rec_by_addr["+919822200003"], "status", "Retrying", update_modified=False)
 
 		send_calls = []
 
@@ -140,8 +140,7 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		rows = [{"address": "+919833300001"}, {"address": "+919833300002"}]
 		bulk_insert_recipients(b.name, "WhatsApp", rows)
 
-		recs = frappe.get_all(
-			"Broadcast Recipient",
+		recs = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
 			fields=["name"],
 			order_by="name asc",
@@ -162,13 +161,12 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		fake_send.assert_not_called()
 
 	def test_one_failing_recipient_marked_failed_and_does_not_stop_chunk(self):
-		"""One failing recipient is marked Failed via apply_delivery_status without stopping the chunk."""
+		"""One failing recipient is marked Failed without stopping the chunk."""
 		b = self._make_broadcast()
 		rows = [{"address": "+919844400001"}, {"address": "+919844400002"}]
 		bulk_insert_recipients(b.name, "WhatsApp", rows)
 
-		recs = frappe.get_all(
-			"Broadcast Recipient",
+		recs = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
 			fields=["name", "address"],
 			order_by="name asc",
@@ -194,17 +192,18 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		self.assertFalse(res["stopped"])
 
 		# Verify DB status for the failed recipient (+919844400001)
-		failed_rec = frappe.db.get_value(
-			"Broadcast Recipient",
+		failed_rec = recipient_rows.get_value(
 			rec_by_addr["+919844400001"],
-			["status", "failure_reason"],
+			["status", "failure_reason", "is_retryable"],
 			as_dict=True,
 		)
 		self.assertEqual(failed_rec.status, "Failed")
 		self.assertIn("WhatsApp API 500", failed_rec.failure_reason)
+		# Retry failed sends it again, so it shows as Retrying
+		self.assertEqual(failed_rec.is_retryable, 1)
 
 		# Verify DB status for the successful recipient (+919844400002)
-		succ_rec = frappe.db.get_value("Broadcast Recipient", rec_by_addr["+919844400002"], "status")
+		succ_rec = recipient_rows.get_value(rec_by_addr["+919844400002"], "status")
 		self.assertEqual(succ_rec, "Sent")
 
 	def test_no_adapter_raises_clear_error(self):
@@ -212,7 +211,7 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		b = self._make_broadcast()
 		rows = [{"address": "+919855500001"}]
 		bulk_insert_recipients(b.name, "WhatsApp", rows)
-		rec = frappe.get_all("Broadcast Recipient", filters={"broadcast": b.name}, fields=["name"])[0]
+		rec = recipient_rows.get_all(filters={"broadcast": b.name}, fields=["name"])[0]
 
 		with patch(
 			"msuite_campaigns.broadcast.adapters.get_channel_adapter",
@@ -235,7 +234,7 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 		"""run_chunk calls counters.request_counter_refresh before returning and when stopped."""
 		b = self._make_broadcast()
 		bulk_insert_recipients(b.name, "WhatsApp", [{"address": "+919811100020"}])
-		rec = frappe.get_all("Broadcast Recipient", filters={"broadcast": b.name}, fields=["name"])[0]
+		rec = recipient_rows.get_all(filters={"broadcast": b.name}, fields=["name"])[0]
 
 		mock_adapter = {
 			"channel": "WhatsApp",
@@ -270,8 +269,7 @@ class TestBroadcastEnqueue(IntegrationTestCase):
 			"WhatsApp",
 			[{"address": "+919811100031"}, {"address": "+919811100032"}],
 		)
-		recs = frappe.get_all(
-			"Broadcast Recipient",
+		recs = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
 			fields=["name"],
 			order_by="name asc",

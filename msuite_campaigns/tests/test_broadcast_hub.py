@@ -13,6 +13,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.hub import (
 	cancel,
 	launch,
@@ -128,7 +129,7 @@ class TestBroadcastHub(IntegrationTestCase):
 			]
 		)
 
-		recs_before = frappe.db.count("Broadcast Recipient")
+		recs_before = recipient_rows.count()
 
 		# Preview for Recipient List source
 		payload_list = {
@@ -161,7 +162,7 @@ class TestBroadcastHub(IntegrationTestCase):
 		self.assertEqual(res_ind["channels"]["Email"]["reachable"], 1)
 		self.assertEqual(res_ind["channels"]["Email"]["dropped"], 2)
 
-		recs_after = frappe.db.count("Broadcast Recipient")
+		recs_after = recipient_rows.count()
 		self.assertEqual(recs_before, recs_after)
 
 	def test_launch_two_channels_where_one_validate_fails(self):
@@ -330,6 +331,10 @@ class TestBroadcastHub(IntegrationTestCase):
 			"Queued",
 			update_modified=False,
 		)
+		# Step 1 stored the decided engine; clear it so step 2 is decided again.
+		frappe.db.set_value(
+			"Broadcast Channel", {"parent": b.name, "channel": "WhatsApp"}, "delivery_engine", None
+		)
 
 		# 2. AWS engine path via stub module
 		stub_aws = types.ModuleType("msuite_campaigns.broadcast.aws")
@@ -421,15 +426,14 @@ class TestBroadcastHub(IntegrationTestCase):
 		bulk_insert_recipients(b.name, "WhatsApp", rec_rows)
 
 		# Simulate 100 already sent
-		recs = frappe.get_all(
-			"Broadcast Recipient",
+		recs = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": "WhatsApp"},
 			fields=["name"],
 			order_by="name asc",
 			limit=100,
 		)
 		for r in recs:
-			frappe.db.set_value("Broadcast Recipient", r.name, "status", "Sent", update_modified=False)
+			recipient_rows.set_value(r.name, "status", "Sent", update_modified=False)
 
 		frappe.db.set_value(
 			"Broadcast Channel",

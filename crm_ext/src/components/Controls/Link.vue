@@ -219,15 +219,8 @@ function clearValue(close) {
   close()
 }
 
-const labelClasses = computed(() => {
-  return [
-    {
-      sm: 'text-base',
-      md: 'text-base',
-    }[attrs.size || 'sm'],
-    'text-ink-gray-5',
-  ]
-})
+// the label of a frappe-ui FormControl, so both controls look the same next to each other
+const labelClasses = 'text-sm leading-tighter text-ink-gray-6'
 
 defineExpose({ reload })
 </script>
