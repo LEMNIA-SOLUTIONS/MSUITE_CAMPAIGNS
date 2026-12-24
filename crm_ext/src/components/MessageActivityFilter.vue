@@ -30,17 +30,37 @@
           :filters="current.template_filters"
           :label="__('Template')"
           :placeholder="__('Any template')"
-          @update:modelValue="(template) => set({ template, broadcast: '' })"
+          @update:modelValue="(template) => set({ template, broadcast: '', broadcasts: [] })"
         />
-        <Link
-          :key="`broadcast-${current.channel}`"
-          :modelValue="modelValue.broadcast"
-          doctype="Broadcast"
-          :filters="broadcastFilters"
-          :label="__('Broadcast')"
-          :placeholder="__('Any broadcast')"
-          @update:modelValue="(broadcast) => set({ broadcast })"
-        />
+        <div class="flex flex-col gap-1.5">
+          <!-- picks one more each time; the key empties it again after a pick -->
+          <Link
+            :key="`broadcast-${current.channel}-${broadcasts.length}`"
+            modelValue=""
+            doctype="Broadcast"
+            :filters="broadcastFilters"
+            :label="__('Broadcasts')"
+            :placeholder="broadcasts.length ? __('Add another broadcast') : __('Any broadcast')"
+            @update:modelValue="addBroadcast"
+          />
+          <div v-if="broadcasts.length" class="flex flex-wrap gap-1.5">
+            <span
+              v-for="name in broadcasts"
+              :key="name"
+              class="inline-flex items-center gap-1 rounded bg-surface-gray-2 py-0.5 pl-2 pr-1 text-sm text-ink-gray-8"
+            >
+              {{ name }}
+              <button
+                type="button"
+                class="inline-flex h-4 w-4 items-center justify-center rounded text-ink-gray-5 hover:text-ink-gray-8"
+                :aria-label="__('Remove {0}', [name])"
+                @click="removeBroadcast(name)"
+              >
+                <span class="lucide-x h-3 w-3" aria-hidden="true" />
+              </button>
+            </span>
+          </div>
+        </div>
         <FormControl
           :modelValue="modelValue.sent_from"
           type="date"
@@ -92,13 +112,29 @@ const channelOptions = computed(() => {
   return [{ label: __('Any'), value: '' }, ...names.map((name) => ({ label: __(name), value: name }))]
 })
 
+// The chosen broadcasts. A list saved before several could be picked has one in `broadcast`.
+const broadcasts = computed(() => {
+  const { broadcast, broadcasts: names } = props.modelValue
+  return [...new Set([...(names || []), ...(broadcast ? [broadcast] : [])])]
+})
+
 const broadcastFilters = computed(() => {
   const { template_field, broadcast_filters } = current.value
   const { template } = props.modelValue
-  return template
-    ? [...broadcast_filters, ['Broadcast Channel', template_field, '=', template]]
-    : broadcast_filters
+  const filters = [...broadcast_filters]
+  if (template) filters.push(['Broadcast Channel', template_field, '=', template])
+  // a broadcast that is already chosen is not offered again
+  if (broadcasts.value.length) filters.push(['Broadcast', 'name', 'not in', broadcasts.value])
+  return filters
 })
+
+function addBroadcast(name) {
+  if (name && !broadcasts.value.includes(name)) set({ broadcast: '', broadcasts: [...broadcasts.value, name] })
+}
+
+function removeBroadcast(name) {
+  set({ broadcast: '', broadcasts: broadcasts.value.filter((b) => b !== name) })
+}
 
 /** Change some of the values and keep the others. */
 function set(values) {

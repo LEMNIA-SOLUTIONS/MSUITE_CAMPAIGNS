@@ -92,6 +92,23 @@ class TestImport(ImportCase):
 				self.assertEqual(saved.import_from_linked_doctype(), len(expected))
 				self.assertEqual(self.names(frappe.get_doc("Recipient List", saved.name).contacts), expected)
 
+	def test_several_broadcasts_in_the_preview_the_count_and_a_saved_list(self):
+		other = self.broadcast("Email")
+		self.message(other, "Email", "dan")
+		for activity, expected in (
+			({**ONLY_OPENED, "broadcasts": [self.email, other]}, ["bob", "dan", "eve"]),
+			({**ONLY_OPENED, "broadcasts": [other]}, ["dan"]),
+			({**REMOVE_OPENED, "broadcasts": [other]}, ["ann", "bob", "cat", "eve"]),
+		):
+			with self.subTest(activity=activity):
+				form = self.form(activity, list_name=f"{self.key} {frappe.generate_hash(length=6)}")
+				self.assertEqual(
+					self.names(api.preview_doctype_import(json.dumps(form))["contacts"]), expected
+				)
+				self.assertEqual(api.count_doctype_import(json.dumps(form)), len(expected))
+				saved = frappe.get_doc(form).insert()
+				self.assertEqual(saved.import_from_linked_doctype(), len(expected))
+
 	def test_the_import_limit_counts_the_people_who_stay(self):
 		for limit, expected in (
 			(1, ["ann"]),
