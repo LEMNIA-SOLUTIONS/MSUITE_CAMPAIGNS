@@ -24,6 +24,7 @@ from msuite_campaigns.broadcast.constants import (
 	STATUS_DRAFT,
 	STATUS_SCHEDULED,
 )
+from msuite_campaigns.broadcast.recipients import delete_unsent_recipients
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 
 # Required fields per channel (fieldname, label lookup key)
@@ -721,17 +722,18 @@ class Broadcast(Document):
 		return None
 
 	def on_trash(self) -> None:
-		"""Delete associated Broadcast Recipient rows in batches.
+		"""Delete the recipients that are in no conversation; sent messages stay in the Inbox.
 
-		Deletes recipients belonging to this broadcast in chunks of
-		RECIPIENT_INSERT_BATCH to prevent locking or memory pressure.
+		Also deletes the old Broadcast Recipient rows, which link to the broadcast.
+		Both go in chunks of RECIPIENT_INSERT_BATCH to prevent locking or memory pressure.
 
 		Raises:
 			None.
 
 		Side effects:
-			Deletes rows from tabBroadcast Recipient.
+			Deletes rows from tabChannel Message and tabBroadcast Recipient.
 		"""
+		delete_unsent_recipients(self.name)
 		while True:
 			recipient_names = frappe.get_all(
 				"Broadcast Recipient",

@@ -17,6 +17,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast import template_check
 from msuite_campaigns.broadcast.api.v1 import broadcast as api
 from msuite_campaigns.broadcast.api.v1 import unsubscribes
@@ -68,7 +69,7 @@ class TestBroadcastQAE2E(IntegrationTestCase):
 	def tearDownClass(cls):
 		frappe.db.rollback()
 		for doctype, field in (
-			("Broadcast Recipient", "broadcast"),
+			("Channel Message", "broadcast"),
 		):
 			frappe.db.sql(
 				f"DELETE FROM `tab{doctype}` WHERE `{field}` IN (SELECT name FROM `tabBroadcast` WHERE title LIKE %s)",
@@ -246,7 +247,7 @@ class TestBroadcastQAE2E(IntegrationTestCase):
 		self._launch(b.name)
 		# the template changes after the send
 		frappe.db.set_value("Email Template", b.channels[0].email_template, "response_html", "<p>version two</p>")
-		row = frappe.get_all("Broadcast Recipient", {"broadcast": b.name}, ["name"], limit=1)[0]
+		row = recipient_rows.get_all({"broadcast": b.name}, ["name"], limit=1)[0]
 		shown = api.get_sent_email(b.name, row.name)
 		self.assertFalse(shown["rebuilt"])
 		self.assertIn("version one", shown["html"])
@@ -378,12 +379,12 @@ class TestBroadcastQAE2E(IntegrationTestCase):
 			"msuite_campaigns.broadcast.aws.should_use_aws", return_value=False
 		), patch("msuite_email.msuite_email.providers.inbox_channel._send_smtp", side_effect=flaky):
 			api.launch_broadcast(b.name)
-			failed = frappe.get_all("Broadcast Recipient", {"broadcast": b.name, "status": "Failed"}, ["name", "is_retryable"])
+			failed = recipient_rows.get_all({"broadcast": b.name, "status": "Failed"}, ["name", "is_retryable"])
 			self.assertEqual(len(failed), 1)
 			self.assertEqual(failed[0].is_retryable, 1)
 			api.retry_broadcast_recipient(b.name, failed[0].name)
 
-		self.assertEqual(frappe.db.get_value("Broadcast Recipient", failed[0].name, "status"), "Sent")
+		self.assertEqual(recipient_rows.get_value(failed[0].name, "status"), "Sent")
 		self.assertEqual(len(self.sent), 3)
 
 	def test_brd_029_the_confirm_box_warns_before_launch(self):

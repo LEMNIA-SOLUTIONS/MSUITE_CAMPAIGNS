@@ -11,6 +11,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.constants import (
 	ALLOWED_TRANSITIONS,
 	CHANNEL_STATUSES,
@@ -79,10 +80,8 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 		retry_count: int = 0,
 	) -> "frappe.model.document.Document":
 		"""Helper to insert a Broadcast Recipient row."""
-		rec = frappe.get_doc(
-			{
-				"doctype": "Broadcast Recipient",
-				"broadcast": broadcast,
+		rec = recipient_rows.insert(
+			**{"broadcast": broadcast,
 				"channel": channel,
 				"address": address,
 				"status": status,
@@ -90,7 +89,6 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 				"retry_count": retry_count,
 			}
 		)
-		rec.insert(ignore_links=True)
 		return rec
 
 	def test_rollup_status_table(self):
@@ -442,24 +440,39 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 		self.assertEqual(rec3.status, "Sent")
 
 	def test_failed_email_sends_from_before_are_retried(self):
-		"""The patch lets Retry failed send emails that failed to send; an invalid address stays Failed."""
+		"""The patch marks old emails that failed to send as retryable, but not an invalid address.
+
+		It runs on the old Broadcast Recipient rows, before they are copied to Channel Message.
+		"""
 		from msuite_campaigns.patches.make_failed_email_sends_retryable import execute
 
 		doc = self._make_broadcast(channels=[{"channel": "Email", "status": "Draft"}])
-		send_error = self._make_recipient(doc.name, "Email", "a@example.com", is_retryable=0)
-		no_code = self._make_recipient(doc.name, "Email", "b@example.com", is_retryable=0)
-		invalid = self._make_recipient(doc.name, "Email", "c@example.com", is_retryable=0)
-		frappe.db.set_value("Broadcast Recipient", send_error.name, "error_code", "SEND_ERROR")
-		frappe.db.set_value("Broadcast Recipient", invalid.name, "error_code", "INVALID_ADDRESS")
+		rows = {
+			error_code: frappe.get_doc(
+				{
+					"doctype": "Broadcast Recipient",
+					"broadcast": doc.name,
+					"channel": "Email",
+					"address": address,
+					"status": "Failed",
+					"is_retryable": 0,
+					"error_code": error_code,
+				}
+			).insert(ignore_permissions=True)
+			for error_code, address in (
+				("SEND_ERROR", "a@example.com"),
+				("", "b@example.com"),
+				("INVALID_ADDRESS", "c@example.com"),
+			)
+		}
 
 		execute()
-		self.assertEqual(requeue_failed_recipients(doc.name, "Email"), 2)
-		statuses = {
-			r.name: frappe.db.get_value("Broadcast Recipient", r.name, "status")
-			for r in (send_error, no_code, invalid)
-		}
 		self.assertEqual(
-			statuses, {send_error.name: "Retrying", no_code.name: "Retrying", invalid.name: "Failed"}
+			{
+				error_code: frappe.db.get_value("Broadcast Recipient", row.name, "is_retryable")
+				for error_code, row in rows.items()
+			},
+			{"SEND_ERROR": 1, "": 1, "INVALID_ADDRESS": 0},
 		)
 
 	def _wa_channel(self, status: str) -> dict:
@@ -481,8 +494,8 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 		res = retry_recipient(doc.name, picked.name)
 
 		self.assertEqual(res, {"WhatsApp": "Queued"})
-		self.assertEqual(frappe.db.get_value("Broadcast Recipient", picked.name, "status"), "Retrying")
-		self.assertEqual(frappe.db.get_value("Broadcast Recipient", other.name, "status"), "Failed")
+		self.assertEqual(recipient_rows.get_value(picked.name, "status"), "Retrying")
+		self.assertEqual(recipient_rows.get_value(other.name, "status"), "Failed")
 
 	def test_retry_one_recipient_refuses_what_cannot_be_sent(self):
 		"""An invalid address, a row that did not fail, or a channel still sending are refused."""
@@ -490,7 +503,7 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 
 		doc = self._make_broadcast(channels=[self._wa_channel("Partially Failed")])
 		invalid = self._make_recipient(doc.name, "WhatsApp", "+1555000001")
-		frappe.db.set_value("Broadcast Recipient", invalid.name, "error_code", "INVALID_ADDRESS")
+		recipient_rows.set_value(invalid.name, "error_code", "INVALID_ADDRESS")
 		sent = self._make_recipient(doc.name, "WhatsApp", "+1555000002", status="Sent")
 		for rec in (invalid, sent):
 			with self.assertRaises(frappe.ValidationError):
@@ -500,7 +513,7 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 		failed = self._make_recipient(sending.name, "WhatsApp", "+1555000003")
 		with self.assertRaises(frappe.ValidationError):
 			retry_recipient(sending.name, failed.name)
-		self.assertEqual(frappe.db.get_value("Broadcast Recipient", failed.name, "status"), "Failed")
+		self.assertEqual(recipient_rows.get_value(failed.name, "status"), "Failed")
 
 	def test_requeue_failed_recipients_bypasses_rank_guard(self):
 		"""requeue_failed_recipients sets status=Retrying and increments retry_count directly."""

@@ -9,14 +9,14 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import now_datetime
+from frappe.utils import CallbackManager, now_datetime
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.constants import CHANNEL_STATUSES
 from msuite_campaigns.broadcast.counters import (
 	refresh_counters,
 	request_counter_refresh,
 )
-from msuite_campaigns.broadcast.recipients import RECIPIENT_BULK_INSERT_COLUMNS
 
 TEST_PREFIX = "ZZTestBC "
 
@@ -65,46 +65,8 @@ class TestBroadcastCounters(IntegrationTestCase):
 		return doc
 
 	def _insert_recipients(self, broadcast: str, channel: str, rows: list[dict]):
-		now_val = now_datetime()
-		current_user = frappe.session.user or "Administrator"
-		values = []
 		for r in rows:
-			values.append(
-				(
-					frappe.generate_hash(length=10),
-					current_user,
-					now_val,
-					now_val,
-					current_user,
-					0,
-					broadcast,
-					channel,
-					r.get("address", "+919800000000"),
-					r.get("recipient_name"),
-					"{}",
-					r.get("status", "Queued"),
-					r.get("error_code"),
-					r.get("failure_reason"),
-					r.get("is_retryable", 0),
-					r.get("retry_count", 0),
-					r.get("provider_message_id", frappe.generate_hash(length=10)),
-					r.get("sent_at"),
-					r.get("delivered_at"),
-					r.get("read_at"),
-					r.get("opened_at"),
-					r.get("clicked_at"),
-					None,
-					0.0,
-					None,
-					None,
-				)
-			)
-		frappe.db.bulk_insert(
-			"Broadcast Recipient",
-			list(RECIPIENT_BULK_INSERT_COLUMNS),
-			values,
-			ignore_duplicates=True,
-		)
+			recipient_rows.insert(broadcast=broadcast, channel=channel, **r)
 
 	def test_grouped_counts(self):
 		"""refresh_counters computes all counter fields correctly in one grouped SQL."""
@@ -135,8 +97,8 @@ class TestBroadcastCounters(IntegrationTestCase):
 		self.assertEqual(res["failed_count"], 1)
 		# bounced_count = Bounced(1) = 1
 		self.assertEqual(res["bounced_count"], 1)
-		# opened_count = 2 (rows 2 and 3)
-		self.assertEqual(res["opened_count"], 2)
+		# opened_count = 0: only an email is opened, a WhatsApp message is read
+		self.assertEqual(res["opened_count"], 0)
 		# clicked_count = 1 (row 3)
 		self.assertEqual(res["clicked_count"], 1)
 		# unsubscribed_count = 0: row 6 was skipped before sending (no sent_at)
@@ -154,6 +116,23 @@ class TestBroadcastCounters(IntegrationTestCase):
 		for k, v in res.items():
 			if k in ch_row:
 				self.assertEqual(ch_row[k], v, f"Mismatch on field {k}")
+
+	def test_opened_emails_are_counted_by_their_read_time(self):
+		"""An opened email counts as opened, whatever its status is now, and not as read."""
+		b = self._make_broadcast(channel_status="In Progress")
+		frappe.db.set_value("Broadcast Channel", b.channels[0].name, "channel", "Email")
+		now = now_datetime()
+		self._insert_recipients(
+			b.name,
+			"Email",
+			[
+				{"address": "a@example.com", "status": "Delivered", "sent_at": now, "opened_at": now},
+				{"address": "b@example.com", "status": "Unsubscribed", "sent_at": now, "opened_at": now},
+				{"address": "c@example.com", "status": "Delivered", "sent_at": now},
+			],
+		)
+		res = refresh_counters(b.name, "Email")
+		self.assertEqual((res["opened_count"], res["read_count"]), (2, 0))
 
 	def test_unsubscribed_after_sending_counts_as_sent_and_delivered(self):
 		"""Unsubscribing from the email proves it arrived; a pre-send skip does not.
@@ -194,8 +173,7 @@ class TestBroadcastCounters(IntegrationTestCase):
 		self.assertEqual(ch_status, "In Progress")
 
 		# Check with Retrying
-		frappe.db.set_value(
-			"Broadcast Recipient",
+		recipient_rows.set_value(
 			{"broadcast": b.name, "address": "+919822200002"},
 			"status",
 			"Retrying",
@@ -289,6 +267,20 @@ class TestBroadcastCounters(IntegrationTestCase):
 			self.assertTrue(kwargs.get("deduplicate"))
 			self.assertEqual(kwargs.get("broadcast"), b.name)
 			self.assertEqual(kwargs.get("channel"), "WhatsApp")
+
+	def test_a_result_after_a_commit_or_rollback_asks_for_a_new_refresh(self):
+		"""A webhook commits between two results, so the first refresh may run before the second result."""
+		for queue in ("after_commit", "after_rollback"):
+			with (
+				self.subTest(queue=queue),
+				patch("frappe.enqueue") as mock_enqueue,
+				patch.object(frappe.db, queue, CallbackManager()) as callbacks,
+			):
+				request_counter_refresh(f"ZZ-{queue}", "Email")
+				callbacks.run()
+				request_counter_refresh(f"ZZ-{queue}", "Email")
+				request_counter_refresh(f"ZZ-{queue}", "Email")
+				self.assertEqual(mock_enqueue.call_count, 2)
 
 	def test_request_counter_refresh_passes_enqueue_after_commit(self):
 		"""request_counter_refresh passes enqueue_after_commit=True to frappe.enqueue."""

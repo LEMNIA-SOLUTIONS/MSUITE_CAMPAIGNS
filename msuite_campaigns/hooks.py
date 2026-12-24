@@ -8,6 +8,7 @@ app_license = "mit"
 required_apps = ["frappe", "msuite_core"]
 
 before_install = "msuite_campaigns.install.before_install"
+after_app_install = "msuite_campaigns.setup.install.after_app_install"
 after_migrate = "msuite_campaigns.setup.install.after_migrate"
 
 # Adds the Recipient List and Broadcast pages to Frappe CRM's /crm page (see crm_ext.py).

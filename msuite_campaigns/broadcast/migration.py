@@ -32,8 +32,26 @@ from msuite_campaigns.broadcast.constants import (
 	MIGRATION_VERIFY_CHUNK,
 	RECIPIENT_STATUSES,
 )
-from msuite_campaigns.broadcast.recipients import bulk_insert_recipients
 from msuite_core.services.validation.phone import normalize
+
+
+# What a legacy recipient can bring to a Broadcast Recipient, besides its address and status
+OLD_RECIPIENT_DEFAULTS: dict[str, Any] = {
+	"recipient_name": None,
+	"recipient_data": None,
+	"provider_message_id": None,
+	"sent_at": None,
+	"delivered_at": None,
+	"read_at": None,
+	"opened_at": None,
+	"clicked_at": None,
+	"error_code": None,
+	"failure_reason": None,
+	"is_retryable": 0,
+	"retry_count": 0,
+	"segments": None,
+	"credits": 0,
+}
 
 
 class NameMap(dict):
@@ -168,6 +186,44 @@ def _map_broadcast_status(doc: Any) -> tuple[str, bool]:
 		return (raw_status, False)
 
 	return ("Draft", False)
+
+
+def _insert_old_recipients(broadcast: str, channel: str, rows: list[dict[str, Any]]) -> int:
+	"""Add queued rows to Broadcast Recipient, one per address.
+
+	The patch copy_recipients_to_channel_message then moves them to Channel Message, also on
+	a site that gets the Inbox app later.
+
+	Args:
+		broadcast: Name of a Broadcast that has no recipients yet.
+		channel: Channel name ('WhatsApp', 'Email', or 'SMS').
+		rows: Dicts with an address and any of OLD_RECIPIENT_DEFAULTS.
+
+	Returns:
+		int: Number of rows added.
+
+	Side effects:
+		Inserts records into tabBroadcast Recipient (no commit; caller commits).
+	"""
+	by_address: dict[str, dict[str, Any]] = {}
+	for row in rows:
+		address = str(row["address"] or "").strip()
+		if address:
+			by_address.setdefault(address, {**OLD_RECIPIENT_DEFAULTS, **row})
+
+	now, user = now_datetime(), frappe.session.user
+	frappe.db.bulk_insert(
+		"Broadcast Recipient",
+		["name", "owner", "creation", "modified", "modified_by", "broadcast", "channel", "status", "address"]
+		+ list(OLD_RECIPIENT_DEFAULTS),
+		[
+			(frappe.generate_hash(length=10), user, now, now, user, broadcast, channel, "Queued", address)
+			+ tuple(row[field] for field in OLD_RECIPIENT_DEFAULTS)
+			for address, row in by_address.items()
+		],
+		ignore_duplicates=True,
+	)
+	return frappe.db.count("Broadcast Recipient", {"broadcast": broadcast, "channel": channel})
 
 
 def _migrate_single_broadcast(
@@ -472,10 +528,9 @@ def _migrate_single_broadcast(
 		(old.creation, old.modified, old.owner, old.get("modified_by") or old.owner, bc.name),
 	)
 
-	# Ingest recipient rows through bulk_insert_recipients helper
 	inserted = 0
 	if prepared_recipients:
-		inserted = bulk_insert_recipients(bc.name, channel_name, prepared_recipients)
+		inserted = _insert_old_recipients(bc.name, channel_name, prepared_recipients)
 		# Bucket addresses by target status for non-Queued rows and issue grouped updates
 		status_to_addresses: dict[str, list[str]] = {}
 		for rec in prepared_recipients:
@@ -533,7 +588,8 @@ def run(
 	Side effects:
 		When dry_run=False: inserts records into tabRecipient List, tabRecipient Contact,
 		tabBroadcast, tabBroadcast Channel, tabBroadcast Product, tabBroadcast Recipient;
-		commits transactions per batch.
+		commits transactions per batch. After a run by hand, run the patch
+		copy_recipients_to_channel_message too: broadcasts read only Channel Message.
 	"""
 	report = {
 		"recipient_lists": {dt: {"total": 0, "migrated": 0, "skipped": 0} for dt in LEGACY_LIST_DOCTYPES},

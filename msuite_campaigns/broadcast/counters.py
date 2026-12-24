@@ -24,6 +24,7 @@ from msuite_campaigns.broadcast.constants import (
 	STATUS_PARTIALLY_FAILED,
 	STATUS_QUEUED,
 )
+from msuite_campaigns.broadcast.recipients import has_message_log
 
 _PENDING_KEY = "_pending_counter_refreshes"
 
@@ -31,7 +32,7 @@ _PENDING_KEY = "_pending_counter_refreshes"
 def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 	"""Recompute counters for a channel row and advance completed channels.
 
-	Runs a single grouped SQL query over `tabBroadcast Recipient` to compute
+	Runs a single grouped SQL query over `tabChannel Message` to compute
 	recipient, sent, delivered, read, failed, bounced, opened, clicked,
 	unsubscribed, and retry counts.
 
@@ -76,16 +77,17 @@ def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 			SUM(CASE WHEN status = 'Read' THEN 1 ELSE 0 END) AS read_count,
 			SUM(CASE WHEN status = 'Failed' THEN 1 ELSE 0 END) AS failed_count,
 			SUM(CASE WHEN status = 'Bounced' THEN 1 ELSE 0 END) AS bounced_count,
-			SUM(CASE WHEN opened_at IS NOT NULL THEN 1 ELSE 0 END) AS opened_count,
+			SUM(CASE WHEN channel_type = 'Email' AND read_at IS NOT NULL THEN 1 ELSE 0 END) AS opened_count,
 			SUM(CASE WHEN clicked_at IS NOT NULL THEN 1 ELSE 0 END) AS clicked_count,
 			SUM(CASE WHEN status = 'Unsubscribed' AND sent_at IS NOT NULL THEN 1 ELSE 0 END)
 				AS unsubscribed_count,
 			COALESCE(SUM(retry_count), 0) AS retry_count,
 			SUM(CASE WHEN status = 'Retrying' THEN 1 ELSE 0 END) AS retrying_count,
 			SUM(CASE WHEN status IN %(pending_statuses)s THEN 1 ELSE 0 END) AS queued_count
-		FROM `tabBroadcast Recipient`
+		FROM `tabChannel Message`
 		WHERE `broadcast` = %(broadcast)s
-		  AND `channel` = %(channel)s
+		  AND `channel_type` = %(channel)s
+		  AND `recipient_address` IS NOT NULL
 	"""
 	raw_counts = frappe.db.sql(
 		sql,
@@ -95,7 +97,7 @@ def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 			"pending_statuses": PENDING_RECIPIENT_STATUSES,
 		},
 		as_dict=True,
-	)
+	) if has_message_log() else []
 	row_data = raw_counts[0] if raw_counts else {}
 
 	counts = {
@@ -188,6 +190,9 @@ def request_counter_refresh(broadcast: str, channel: str) -> None:
 		return
 
 	pending.add(job_id)
+	# A result after this commit needs its own refresh: this one may have run by then
+	for callbacks in (frappe.db.after_commit, frappe.db.after_rollback):
+		callbacks.add(lambda: pending.discard(job_id))
 
 	frappe.enqueue(
 		refresh_counters,

@@ -17,6 +17,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime, today
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.api.v1 import broadcast as broadcast_api
 from msuite_campaigns.broadcast.constants import (
 	CHANNEL_EMAIL,
@@ -85,18 +86,21 @@ class TestBroadcastApi(IntegrationTestCase):
 				"account_name": cls.wa_account,
 				"phone_number": "+1234567890",
 				"status": "Active",
+				"token": "test-token",
 			}).insert(ignore_permissions=True, ignore_links=True)
 
 		cls.wa_template = "perm_test_template-en"
 		if not frappe.db.exists("WhatsApp Templates", cls.wa_template):
+			# straight to the table: the document creates the template at Meta first
 			frappe.get_doc({
 				"doctype": "WhatsApp Templates",
+				"name": cls.wa_template,
 				"template_name": cls.wa_template,
 				"whatsapp_account": cls.wa_account,
 				"category": "MARKETING",
 				"status": "APPROVED",
 				"language": "en",
-			}).insert(ignore_permissions=True, ignore_links=True)
+			}).db_insert()
 
 		cls.email_account = "Test Email Account"
 		if not frappe.db.exists("Email Account", cls.email_account):
@@ -180,15 +184,13 @@ class TestBroadcastApi(IntegrationTestCase):
 		recipient_name: str = "Recipient",
 	) -> "frappe.model.document.Document":
 		"""Helper to insert a Broadcast Recipient."""
-		rec = frappe.get_doc({
-			"doctype": "Broadcast Recipient",
-			"broadcast": broadcast,
-			"channel": channel,
-			"address": address,
-			"status": status,
-			"recipient_name": recipient_name,
-		})
-		rec.insert(ignore_permissions=True, ignore_links=True)
+		rec = recipient_rows.insert(
+			broadcast=broadcast,
+			channel=channel,
+			address=address,
+			status=status,
+			recipient_name=recipient_name,
+		)
 		return rec
 
 	def test_guest_rejected_from_all_methods(self):
@@ -344,6 +346,47 @@ class TestBroadcastApi(IntegrationTestCase):
 
 		cm_recipients = broadcast_api.get_broadcast_recipients(mixed.name)
 		self.assertEqual(cm_recipients["total"], 2)
+
+	def test_each_role_sees_its_channels_in_the_report_and_no_inbox_message(self):
+		"""The people are Channel Messages now. A role that cannot open the Inbox still cannot, and has its report."""
+		every_channel = {CHANNEL_WHATSAPP, CHANNEL_EMAIL, CHANNEL_SMS}
+		b = self._create_broadcast(
+			"Report Roles",
+			channels=[
+				{"channel": CHANNEL_WHATSAPP, "whatsapp_account": self.wa_account, "whatsapp_template": self.wa_template},
+				{"channel": CHANNEL_EMAIL, "email_account": self.email_account, "email_template": self.email_template},
+				{"channel": CHANNEL_SMS, "sms_account": "none", "sms_template": "none"},
+			],
+		)
+		people = {
+			channel: self._create_recipient(b.name, channel, f"report-{channel}@example.com").name
+			for channel in every_channel
+		}
+		for role, channels in {
+			CAMPAIGN_MANAGER: every_channel,
+			"Campaign User": every_channel,
+			"WhatsApp Manager": {CHANNEL_WHATSAPP},
+			WA_USER: {CHANNEL_WHATSAPP},
+			"Email Manager": {CHANNEL_EMAIL},
+			EMAIL_USER: {CHANNEL_EMAIL},
+			"SMS Manager": {CHANNEL_SMS},
+			"SMS User": {CHANNEL_SMS},
+		}.items():
+			with self.subTest(role=role):
+				frappe.set_user("Administrator")
+				frappe.set_user(_user(role))
+				for export in (0, 1):
+					report = broadcast_api.get_broadcast_recipients(b.name, export=export)
+					self.assertEqual({row["name"] for row in report["rows"]}, {people[c] for c in channels})
+					self.assertEqual(report["total"], len(channels))
+				self.assertRaises(frappe.PermissionError, frappe.get_list, "Channel Message")
+				for name in people.values():
+					self.assertFalse(frappe.has_permission("Channel Message", "read", doc=name))
+
+		frappe.set_user("Administrator")
+		frappe.set_user(_user("Inbox Agent"))
+		self.assertRaises(frappe.PermissionError, broadcast_api.get_broadcast_recipients, b.name)
+		self.assertEqual(frappe.get_list("Channel Message", {"name": ["in", list(people.values())]}), [])
 
 	def test_list_broadcasts_filters_and_search(self):
 		"""Validate search by title, status filter, template substring, and date ranges."""
@@ -771,7 +814,7 @@ class TestBroadcastApi(IntegrationTestCase):
 					f"limit_page_length=0 with pluck='name' is forbidden."
 				)
 			# 2. Assert queries without pagination have aggregate fields or group_by
-			if doctype in ("Broadcast", "Broadcast Recipient"):
+			if doctype in ("Broadcast", "Channel Message"):
 				fields = kwargs.get("fields") or []
 				is_aggregate = any("count" in str(f).lower() for f in fields)
 				has_group_by = bool(kwargs.get("group_by"))

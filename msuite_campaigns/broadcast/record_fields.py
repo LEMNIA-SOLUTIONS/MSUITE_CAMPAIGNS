@@ -24,6 +24,7 @@ from frappe.model import get_permitted_fields
 from frappe.share import get_shared
 
 from msuite_campaigns.broadcast.constants import RECORD_FILL_DOCTYPES
+from msuite_campaigns.broadcast.recipients import MESSAGE_DOCTYPE, has_message_log
 
 FILL_FIELD = "Field"
 # Where a recipient's name is looked up, in this order: {doctype: (email field, name fields)}
@@ -505,7 +506,7 @@ def without_filled_values(broadcast_doc: Any, recipient: dict) -> tuple[dict, bo
 
 	Args:
 		broadcast_doc: The Broadcast, for its Reference Doctype and variables.
-		recipient: Broadcast Recipient row with channel, recipient_name, recipient_data and filled_from.
+		recipient: Recipient row with channel, recipient_name, recipient_data and filled_from.
 
 	Returns:
 		tuple[dict, bool]: The copy, and whether anything was removed from it.
@@ -530,18 +531,23 @@ def without_filled_values(broadcast_doc: Any, recipient: dict) -> tuple[dict, bo
 	return safe, removed
 
 
+def can_read_all_values() -> bool:
+	"""Return whether the session user may read every recipient's name and values."""
+	return has_message_log() and "recipient_data" in get_permitted_fields(MESSAGE_DOCTYPE, permission_type="read")
+
+
 def hide_unreadable_values(broadcast_doc: Any, rows: list[dict]) -> set[str]:
 	"""Blank unreadable recipient_name and remove unreadable recipient_data keys in place.
 
 	Pops `filled_from` from every row. For users with level 1 read access on
-	Broadcast Recipient, nothing is hidden. Otherwise checks record and field
+	Channel Message, nothing is hidden. Otherwise checks record and field
 	read permissions in batches (failing closed for legacy rows) and returns the
 	names of rows where something was hidden.
 	"""
 	if not rows:
 		return set()
 
-	if "recipient_data" in get_permitted_fields("Broadcast Recipient", permission_type="read"):
+	if can_read_all_values():
 		for row in rows:
 			row.pop("filled_from", None)
 		return set()

@@ -86,7 +86,7 @@ The architecture consists of six doctypes:
 - `Broadcast`: Central campaign broadcast document. It uses `autoname: BC-.YYYY.-.#####`. It is not submittable. It replaces `Bulk WhatsApp Message`, `Bulk Email Message`, and `Bulk SMS Message`.
 - `Broadcast Channel`: Child table of `Broadcast`. It holds channel configuration and delivery metrics for one channel. Each broadcast allows at most one row per channel type.
 - `Broadcast Product`: Child table of `Broadcast`. It references product items for WhatsApp catalog and product messages.
-- `Broadcast Recipient`: Standalone recipient dispatch log. It uses hash names. It is not submittable. It has a unique constraint on `(broadcast, channel, address)` and indexes on `provider_message_id` and `(broadcast, channel, status)`.
+- `Broadcast Recipient`: The old record of one person in a broadcast. Broadcasts do not use it now. A recipient is one `Channel Message` (see "One Channel Message per person").
 
 ##### Broadcast Fields
 
@@ -200,7 +200,7 @@ The parent `Broadcast.status` is derived from child `Broadcast Channel` rows usi
 
 Message delivery executes in seven stages:
 1. **Save / Launch Request**: The user saves a `Broadcast` in `Draft` or `Scheduled` status via `api.v1.broadcast.save_broadcast`, or launches it via `api.v1.broadcast.launch_broadcast`. These whitelisted API methods enforce permission checks (`write` permission on `Broadcast`). When launching, execution delegates to `hub.launch`.
-2. **Materialize**: Inside `hub.launch`, each channel executes with savepoint isolation. The hub validates the channel using the adapter's optional `validate_channel` function. It calls `materializer.materialize(broadcast, channel)` to load recipient contacts, normalize phone numbers and emails, exclude opted-out contacts, and write `Broadcast Recipient` rows in batches of 1000 with status `Queued`.
+2. **Materialize**: Inside `hub.launch`, each channel executes with savepoint isolation. The hub validates the channel using the adapter's optional `validate_channel` function. It calls `materializer.materialize(broadcast, channel)` to load recipient contacts, normalize phone numbers and emails, exclude opted-out contacts, and add one `Channel Message` per person in batches of 1000, with status `Queued` and no conversation. Then the hub puts these messages in the Inbox of the sender account. It creates that Inbox when the channel has none.
 3. **Launch**: `hub.launch` calls `lifecycle.launch(broadcast, channel)`, which also runs `plan_enforcer.check_broadcast_launch` to enforce plan limits and channel monthly quotas. Each channel uses its effective time (`Broadcast.effective_time(row)`: the parent `scheduled_time` in `Same for all channels` mode, the row's own `scheduled_time` in `Per channel` mode). If it is in the future, the channel transitions to `Scheduled`. Otherwise (empty or past), the channel transitions to `Queued` and updates the parent status.
 4. **Start Channel**: When a channel transitions to `Queued`, `hub.launch` calls `hub.start_channel(broadcast, channel)`. `hub.start_channel` advances channel status from `Queued` to `In Progress` via `lifecycle.transition_channel`. It routes delivery based on whether AWS delivery is enabled: it calls `aws.export_and_enqueue_channel` if AWS is configured and eligible, or `enqueue.enqueue_broadcast_channel` for the Standard engine.
    - **Delivery Engine Selection Rule**: The server decides this, not the client (the field is read-only and not in `WRITABLE_CHANNEL_FIELDS`). A blank row is decided once and stored. AWS execution plane is used **only** when all four conditions are met:
@@ -210,9 +210,9 @@ Message delivery executes in seven stages:
      4. **Provider Connection**: Client workspace has `provider_url` and `api_key` configured in `MSuite Settings`.
      Otherwise, execution automatically routes to the **Frappe Standard** queue (`enqueue.enqueue_broadcast_channel`).
 5. **Standard Enqueue or AWS Hand-off**:
-   - For `Standard`: `enqueue.enqueue_broadcast_channel` splits recipients into chunks of 500 and queues background jobs that run `enqueue.run_chunk`. Each chunk checks that the channel is still active, calls the adapter's `send_one` for each recipient, and applies the returned status through `recipients.apply_delivery_status`. An exception in `send_one` marks only that recipient `Failed`.
-   - For `AWS`: `aws.export_and_enqueue_channel` builds one manifest line per queued recipient with the adapter's `manifest_header` and `manifest_row`. It requests an upload URL from the provider and uploads the manifest. It then calls the adapter's `sync_secret`, asks the provider to trigger the AWS campaign (`aws_pipeline.client.trigger_campaign`), and finally calls the adapter's `record_outbound`. AWS sends do not write per-recipient status back to the database. Counters come from DynamoDB through `rollup.channel_metrics`.
-6. **Webhooks**: Gateways deliver status webhooks for sent, delivered, read, bounced, and failed events. The webhook looks up `Broadcast Recipient` by `provider_message_id`. It calls `recipients.apply_delivery_status` with monotonic status rank validation.
+   - For `Standard`: `enqueue.enqueue_broadcast_channel` splits recipients into chunks of 500 and queues background jobs that run `enqueue.run_chunk`. For each recipient, the chunk locks the message, checks that the channel is still active, calls the adapter's `send_one`, saves the result, and commits. An exception in `send_one` marks only that recipient `Failed`.
+   - For `AWS`: `aws.export_and_enqueue_channel` builds one manifest line per queued recipient with the adapter's `manifest_header` and `manifest_row`. It requests an upload URL from the provider and uploads the manifest. It then calls the adapter's `sync_secret`, asks the provider to trigger the AWS campaign (`aws_pipeline.client.trigger_campaign`), and queues the job `aws.record_outbound`. The job calls the adapter's `record_outbound` for each recipient, which puts the message in its Inbox conversation. One job does 1,000 recipients and queues the next job. The status of each person comes from the email send results and SES events, and from the WhatsApp webhooks. AWS reports no result per person for SMS, so those recipients stay `Queued`. Counters come from DynamoDB through `rollup.channel_metrics`.
+6. **Webhooks**: Gateways deliver status webhooks for sent, delivered, read, bounced, and failed events. The webhook finds the recipient by `provider_message_id` with `recipients.get_recipient` and calls `recipients.apply_result`. A status never moves backwards.
 7. **Counters**: Webhook and worker events call `counters.request_counter_refresh(broadcast, channel)`. This queues a debounced refresh job. The job executes one grouped SQL query to update channel counter columns. When all recipients reach terminal statuses, the job transitions the channel to `Completed`, `Partially Failed`, or `Failed`.
 8. **Completion and failure**: `enqueue.run_chunk` requests a counter refresh when it ends, so a Standard channel completes even when the gateway sends no status webhooks. If the hand-off in `hub.start_channel` raises an error, the channel moves from `In Progress` to `Failed` and `launch_error` holds the message. Background jobs start after the database commit (`enqueue_after_commit`).
 
@@ -225,11 +225,11 @@ broadcast_channel_adapters = ["<app_module>.broadcast_channel.ADAPTER"]
 
 The adapter dictionary must contain the following keys:
 - `channel`: Channel name string (`WhatsApp`, `Email`, or `SMS`).
-- `send_one`: Function `(broadcast_doc, channel_row, recipient: dict) -> dict`. Sends one message. Returns `{"status": "Sent" | "Failed", "provider_message_id": str | None, "error_code": str | None, "failure_reason": str | None, "is_retryable": bool}`. Must not mutate database status directly.
+- `send_one`: Function `(broadcast_doc, channel_row, recipient: dict) -> dict`. Sends one message. Returns `{"status": "Sent" | "Failed", "provider_message_id": str | None, "error_code": str | None, "failure_reason": str | None, "is_retryable": bool}`. As soon as the provider accepts the message, `send_one` must call `recipients.save_sent`, because a message that is not saved as sent is sent again. Work after that (the Inbox, CRM records, counters) goes through `recipients.run_bookkeeping`, which logs an error and does not raise it. `send_one` does not save any other status.
 - `manifest_header`: Function `(broadcast_doc, channel_row) -> dict`. Returns AWS manifest header dictionary with `bulk_doctype: "Broadcast"` and `bulk_doc_name: broadcast_doc.name`. The Email adapter also adds `mailbox`, `mailbox_provider`, and `mailbox_auth`, which `trigger_campaign` forwards to the provider for the mailbox daily-cap check and token routing.
 - `manifest_row`: Function `(broadcast_doc, channel_row, recipient: dict) -> dict`. Formats one recipient dictionary for AWS workers.
 - `sync_secret`: Optional function `(broadcast_doc, channel_row) -> None`. Synchronizes credentials to AWS Secrets Manager. For Email, `smtp_password` accounts push `{host, port, security, username, password}`, `client_oauth` accounts push `{host, port, security, username, "auth": "oauth"}` (no password), and `msuite_oauth` accounts push nothing (provider holds their tokens).
-- `record_outbound`: Optional function `(broadcast_doc, channel_row) -> None`. Creates outbound `Channel Message` rows using keyset pagination.
+- `record_outbound`: Optional function `(broadcast_doc, channel_row, recipient: dict) -> None`. Puts the message that AWS sends to one person in its Inbox conversation. It does not change the status. It raises its errors, and the job `aws.record_outbound` logs them.
 - `validate_channel`: Optional function `(broadcast_doc, channel_row) -> None`. Validates account connections and template status. Raises `frappe.ValidationError` if invalid.
 
 #### Permissions and Plan Gates
@@ -237,25 +237,26 @@ The adapter dictionary must contain the following keys:
 ##### Permission Rules (P1)
 - **Create, edit and launch**: A user needs `System Manager`, `MSuite Admin`, `Campaign Manager`, or the manager role of every channel on the broadcast (`WhatsApp Manager` for WhatsApp, `Email Manager` for Email, `SMS Manager` for SMS). `Campaign User` and the plain channel user roles (`WhatsApp User`, `Email User`, `SMS User`) are read-only and cannot create, edit, launch, or delete.
 - **Delete**: A user needs an administrator role (`System Manager`, `MSuite Admin`, `Campaign Manager`) or the manager role of every channel on the broadcast (`WhatsApp Manager`, `Email Manager`, `SMS Manager`). `Campaign User` and the plain channel user roles cannot delete.
-- **Read and Inspect**: Viewing a broadcast requires `System Manager`, `MSuite Admin`, `Campaign Manager`, `MSuite Viewer`, `Campaign User` (all channels), or at least one matching channel role (`WhatsApp User`/`WhatsApp Manager`, `Email User`/`Email Manager`, `SMS User`/`SMS Manager`). Users with partial roles only see channel rows and recipient logs that match their permissions. The system applies SQL filters via `permission_query_conditions`.
+- **Read and Inspect**: Viewing a broadcast requires `System Manager`, `MSuite Admin`, `Campaign Manager`, `MSuite Viewer`, `Campaign User` (all channels), or at least one matching channel role (`WhatsApp User`/`WhatsApp Manager`, `Email User`/`Email Manager`, `SMS User`/`SMS Manager`). Users with partial roles only see channel rows and recipients that match their permissions. The system applies SQL filters via `permission_query_conditions`. `get_broadcast_recipients` checks the Broadcast and its channels, not `Channel Message`. The Campaign, Email, WhatsApp and SMS roles have no access to `Channel Message`, because that access also opens the Inbox chats.
 - **Template Variable Record Sources (`record_fields`)**:
   - Allowed `reference_doctype` values for field-mapped template variables are restricted to `RECORD_FILL_DOCTYPES`: `CRM Lead`, `CRM Deal`, `Contact`, and `CRM Organization`.
   - Saving a `Broadcast` with field-mapped template variables checks `check_record_doctype` when the mapping or `reference_doctype` changes or the broadcast is still a draft, and checks `check_mapped_fields_readable` (DocType read plus `frappe.model.get_permitted_fields`) when the mapping or `reference_doctype` changes.
-  - `preview_email` and `Broadcast.check_email_variables_filled` (used by `launch_warnings` and launch) call `fill_from_records` and `fill_names` with `check_permissions=True` (using `frappe.get_list` and permitted fields, skipping unreadable records/doctypes/fields); `materializer.py` stays `check_permissions=False` (`frappe.get_all`) so actual sends fill every recipient, and records each filled source (`doctype`, `record_name`, `fields`) in `Broadcast Recipient.filled_from` (`"{}"` when nothing was filled; `NULL` on legacy rows).
-  - **Hiding unreadable filled values (server-side)**: `Broadcast Recipient.recipient_name`, `recipient_data`, and `filled_from` are at `permlevel` 1 (readable and writable only by `System Manager` and `MSuite Admin`). All hiding runs on the server via `record_fields.hide_unreadable_values`:
+  - `preview_email` and `Broadcast.check_email_variables_filled` (used by `launch_warnings` and launch) call `fill_from_records` and `fill_names` with `check_permissions=True` (using `frappe.get_list` and permitted fields, skipping unreadable records/doctypes/fields); `materializer.py` stays `check_permissions=False` (`frappe.get_all`) so actual sends fill every recipient, and records each filled source (`doctype`, `record_name`, `fields`) in `Channel Message.filled_from` (`"{}"` when nothing was filled; `NULL` on legacy rows).
+  - **Hiding unreadable filled values (server-side)**: `Channel Message.recipient_name`, `recipient_data`, and `filled_from` are at `permlevel` 1 (readable and writable only by `System Manager` and `MSuite Admin`). All hiding runs on the server via `record_fields.hide_unreadable_values`:
     - For users with `permlevel` 1 read access, nothing is hidden; for all other users, `get_broadcast_recipients` (page, export, and search) and `get_broadcast_skipped` ("Already unsubscribed" rows) blank `recipient_name` and remove `recipient_data` keys whose source record (including deleted records) or field the session user cannot read, while keeping list-supplied and typed values visible. Searching by `recipient_name` without `permlevel` 1 read matches only unhidden names. Every matching name is checked, in batches of `RECIPIENT_READ_BATCH`.
     - `record_fields.without_filled_values` returns a recipient without the values filled from records. The Email and WhatsApp apps use it for the text they store in the Inbox.
     - Only *read* permission counts: a role with just *select* (link pickers) sees values only from records shared with the user. The preview and launch warnings use the same rule.
     - Legacy rows (`filled_from` `NULL`, blank, or malformed) fail closed: Email `recipient_name` is hidden if any `CRM Lead` (`email`) or `Contact` (`email_id`) has that address and the user cannot read the record or its name fields; mapped `recipient_data` keys are removed if any matching `reference_doctype` record (also one no longer in `RECORD_FILL_DOCTYPES`) has that address and the user cannot read the record or the mapped field, or if that DocType no longer exists.
     - `clone_broadcast` (`_people_added_by_hand`) never copies a record-filled name (or legacy Email name matching a `CRM Lead` or `Contact`) into `individual_recipients` for any user including `Administrator`, keeping only typed names.
     - **Sent email behaviour**: `get_sent_email` also requires `"Email"` in `permitted_channels()`, runs `hide_unreadable_values` on a copy of the row, and when anything is hidden does not call the email adapter and returns `hidden: True` with empty `subject`, `html`, `from_email`, `from_name`, `rebuilt: False`, and the `to` address plus delivery status fields; the UI dialog (`EmailPreviewDialog` / `BroadcastReport`) shows the delivery steps, `To`, and an access notice instead of `From`, `Subject`, and the iframe.
-    - **Desk list behaviour change**: Roles other than `System Manager` and `MSuite Admin` no longer see `recipient_name` (or `recipient_data`/`filled_from`) in Desk list/report/form views of `Broadcast Recipient`, only addresses.
-    - **Customised permissions note**: A site with customised `Broadcast Recipient` permissions (`Custom DocPerm`) must add the `permlevel` 1 read+write rows for `System Manager` and `MSuite Admin` itself.
+    - **Desk**: Only `System Manager` and `MSuite Admin` see a recipient without a conversation in the `Channel Message` list. Other roles use the report API.
+    - **Customised permissions note**: A site with customised `Channel Message` permissions (`Custom DocPerm`) must add the `permlevel` 1 read+write rows for `System Manager` and `MSuite Admin` itself.
   - **Behaviour change**: Desk drafts using another record type can no longer be saved or launched; already-launched broadcasts with an older `reference_doctype` can still be saved for status updates when `reference_doctype` and mapped fields are unchanged.
 
 ##### Plan Gates
 - `check_broadcast`: Validates that the subscription plan includes the `bulk_messaging` feature before saving a broadcast.
-- `check_broadcast_launch`: Evaluates monthly quota before starting channel delivery. It calls `usage_for_channel(channel, period="month")`. It counts `Broadcast Channel` rows created in the current month. If the count exceeds the limit, it raises `PlanLimitError`.
+- `check_broadcast_launch`: Checks the plan limit before a channel starts. For WhatsApp and SMS, it adds the recipients of this launch to the messages sent in the current month. For Email, it compares the recipients with the limit per send. Over the limit, it raises `frappe.ValidationError`.
+- The plan gate on `Channel Message` checks the monthly WhatsApp limit again for each message at send. A message over the limit is not sent and becomes `Failed`.
 
 #### Whitelisted API
 
@@ -268,9 +269,9 @@ The adapter dictionary must contain the following keys:
 | `get_broadcast` | `name` | `dict` (Broadcast document with child rows. Each channel row that the user may see carries `channel_metrics`, `planned_recipient_count`, and live `retrying_count`. Top level includes `planned_recipient_count`.) |
 | `save_broadcast` | `doc, launch=0, individual_rows="[]", name=""` | `{"name": str, "status": str, "results": dict}`. Only user-editable fields are accepted. Status, counters and timestamps are set by the system. A new broadcast always starts as `Draft`. |
 | `launch_broadcast` | `name, individual_rows="[]"` | `dict[str, str]` (per-channel status) |
-| `pause_broadcast` | `name, channel=""` | `dict[str, str]` (per-channel status via `hub.pause`). A channel that uses the AWS engine cannot be paused after the hand-off to AWS. |
+| `pause_broadcast` | `name, channel=""` | `dict[str, str]` (per-channel status via `hub.pause`). It commits. A channel that uses the AWS engine cannot be paused after the hand-off to AWS. |
 | `resume_broadcast` | `name, channel=""` | `dict[str, str]` (per-channel status via `hub.resume`). A resumed Standard channel sends the recipients that are still `Queued` or `Retrying`. |
-| `cancel_broadcast` | `name, channel=""` | `dict[str, str]` (per-channel status via `hub.cancel`). |
+| `cancel_broadcast` | `name, channel=""` | `dict[str, str]` (per-channel status via `hub.cancel`). It commits. The recipients that still wait become `Skipped`. |
 | `retry_failed_broadcast` | `name, channel=""` | `dict[str, str]` (per-channel status via `hub.retry`). Flips retryable Failed recipients to `Retrying`, clears old failure reason and error code, and begins delivery via `start_channel`. |
 | `delete_broadcasts` | `names` (JSON list string) | `{"deleted": list[str], "failed": list[dict]}` |
 | `get_broadcast_progress` | `name` | `dict[str, dict]` (channel progress, percentages, and live `retrying_count`) |
@@ -322,6 +323,7 @@ The migration module ports historical data into unified models:
 - Coexistence rule: while the legacy record of a migrated `Broadcast` still exists, campaign analytics and the campaign calendar skip that `Broadcast`. The old code still counts and shows the legacy record. The check uses `legacy_doctype` and `legacy_name` at run time. After the legacy record is deleted, the `Broadcast` counts and shows on its own.
 - In-flight rule: In-progress or paused legacy bulk messages migrate with status `Paused`. This prevents unexpected background delivery after migration.
 - `migration.run(dry_run=True, batch_size=1000)`: Migrates lists and bulk messages in transactional batches. When `dry_run=True`, it performs validation without writing changes.
+- `migration.run` writes the people to `Broadcast Recipient`. The patch `copy_recipients_to_channel_message` copies them to `Channel Message`. After a run by hand on a site that already has that patch, run the copy too (last command below).
 - `migration.verify() -> dict`: Compares source counts against target counts across all six legacy doctypes.
 - `legacy.resolve(legacy_doctype, legacy_name) -> str | None`: Maps legacy document names to unified `Broadcast` or `Recipient List` names.
 - `legacy.repoint_legacy_references(dry_run=False) -> dict`: Updates foreign key references on `Channel Message`, `Marketing Campaign`, and `Msuite Email Unsubscribe`.
@@ -331,6 +333,7 @@ The migration module ports historical data into unified models:
   bench --site lemnia.localhost execute msuite_campaigns.broadcast.migration.run --args "(False, 1000)"
   bench --site lemnia.localhost execute msuite_campaigns.broadcast.migration.verify
   bench --site lemnia.localhost execute msuite_campaigns.broadcast.legacy.repoint_legacy_references --args "(False,)"
+  bench --site lemnia.localhost execute msuite_campaigns.patches.copy_recipients_to_channel_message.execute
   ```
 
 #### Staged Deletion
@@ -354,10 +357,11 @@ The unified broadcast system provides one configuration flag:
 #### Known Limits
 
 - Memory capacity: The materializer loads recipient lists into memory during chunking. Lists up to 50,000 contacts operate within standard limits. Lists over 100,000 contacts require increased worker memory.
-- Database write overhead: `record_outbound` generates outbound `Channel Message` rows using keyset pagination. This step has O(N) database write complexity.
+- Inbox records of an AWS send: `aws.record_outbound` fills in one message at a time and commits each one. A chat can show the message of a large broadcast some time after AWS sent it.
+- Cancel on the AWS engine: AWS still sends the messages that it already has. Their recipients are shown as `Skipped`, and later results for them are ignored.
 - WhatsApp list-type blast migration: Historical WhatsApp list blasts without `Channel Message` rows migrate delivery counters only. Individual recipient logs cannot be reconstructed without message rows.
 - Broadcast completion and counter refresh: `refresh_counters` advances channels in `Queued` or `In Progress` to terminal completion (`Completed`, `Partially Failed`, `Failed`) once all recipients reach final delivery status, stepping through `In Progress` where direct lifecycle transition is not allowed. Computes live `retrying_count` for active retry rows without storing an unbacked DB column.
-- Retry execution and status clearing: `requeue_failed_recipients` flips retryable `Failed` recipient rows to `Retrying`, clears `failure_reason` and `error_code`, and increments `retry_count`. API endpoints (`retry_failed_broadcast`, `resume_broadcast`, `pause_broadcast`, `cancel_broadcast`) delegate to `broadcast.hub` to ensure delivery jobs are queued.
+- Retry execution and status clearing: `requeue_failed_recipients` flips retryable `Failed` recipient rows to `Retrying`, clears `failure_reason` and `error_code`, and increments `retry_count`. It also removes the provider ID of the failed try, so a late result of that try does not count for the new one. API endpoints (`retry_failed_broadcast`, `resume_broadcast`, `pause_broadcast`, `cancel_broadcast`) delegate to `broadcast.hub` to ensure delivery jobs are queued.
 - Stale Queued channel resolution: `fail_stale_queued_channels()` marks Queued channels with zero recipients modified older than `STALE_QUEUED_MINUTES` (30 min) as `Failed` with launch error "No recipients were queued".
 
 #### Tests
@@ -444,3 +448,55 @@ mit
 - `clone_broadcast` clears the engine on the copy, and `pause` and `resume` read the stored engine only. They never decide it, so a running broadcast cannot change engine.
 - Known limit: the engine is read-only in the UI and `save_broadcast` ignores it, but a user with write access to `Broadcast` can still set it through the generic `/api/resource` endpoints. The value then skips the threshold and mailbox guards at send time. Fixing it needs a field permission level, which was not verified for a non-admin user.
 - The CRM Broadcast form (`crm_ext/src/components/BroadcastForm.vue`) no longer sends `delivery_engine` on new channel rows. The committed bundle in `public/crm_ext/` was patched by hand for the same two lines, because a full rebuild also pulls in source changes that were never built. The next full `yarn build` will produce a large diff.
+
+### One Channel Message per person (2026-12-23)
+
+A recipient of a broadcast is one `Channel Message`, from the launch to the report. The send and the delivery results update the same row. `Broadcast Recipient` stays in the database, but broadcasts do not read or write it. A later release deletes it.
+
+#### Fields and indexes
+- `msuite_campaigns` adds the `broadcast` field to `Channel Message`, and two indexes, when `msuite_inbox` is installed (`broadcast/channel_message_broadcast.py`, on each `bench migrate`).
+- The unique index (`broadcast`, `channel_type`, `recipient_address`) allows one message per person, broadcast and channel. Messages without a `recipient_address`, such as replies, are not limited.
+- The index (`broadcast`, `channel_type`, `status`) is for broadcast reports.
+- Without `msuite_inbox`, nothing is added and the migration continues. A launch then stops with the error "Install the MSuite Inbox app to send a broadcast."
+
+#### Use the recipients in code
+- Read and write recipients only with `broadcast/recipients.py`. Its functions use the recipient names of the report API: `channel`, `address`, `provider_message_id`, `opened_at`, and statuses such as `Queued`.
+- `get_recipients`, `get_recipient` and `count_recipients` do not check permissions. The caller checks the Broadcast and its channel.
+- A webhook calls `apply_result`. It commits the work so far, locks the row, updates it, and queues a refresh of the counts. Do not call it inside a savepoint.
+- `opened_at` is the `read_at` of an Email message.
+- MariaDB can stop a job because another job changed the same row. `run_again_on_clash` then runs the step again. `run_bookkeeping` does the same for the work after a send, and it logs an error instead of raising it.
+
+#### Send
+- A job handles one recipient at a time: it locks the row, sends the message, saves the result, and commits. A second job for the same recipient waits, and then skips the message.
+- An adapter calls `save_sent` directly after the provider accepts a message. An error after that does not make the message `Failed`, because a retry would send it a second time.
+- If a job is killed after the provider accepts a message and before the result is saved, that one message is sent again.
+- A sent message has a conversation. A message that is not sent has none, and the Inbox does not show it.
+- Cancel first saves the status of the channel. Then it marks the recipients that wait as `Skipped`. It does not wait for a message that a job is sending. The job saves the result of that message, and stops at the next recipient.
+- Pause and Cancel commit. If they clash with a running send, they try again.
+
+#### Delete
+- When a chat or one of its broadcast messages is deleted, the person stays in the report. The text and the attachments are deleted.
+- When a Broadcast is deleted, its recipients without a conversation are deleted. Sent messages stay in the Inbox.
+
+#### Old broadcasts
+- The patch `copy_recipients_to_channel_message` copies the old recipients. It finds the message of each person by the provider ID, and then by the ID of the AWS copy. If there is no message, it adds one without a conversation. It is safe to run it again.
+- The patch then compares the counts per broadcast, channel and status. If a count differs, the migration stops and nothing is copied. The old table does not change.
+- If the installed `msuite_inbox` is too old, the migration stops with the error "Update the MSuite Inbox app, then migrate again."
+- If `msuite_inbox` is installed later, the copy runs at that time (`after_app_install`).
+
+To update a site:
+1. Wait until no broadcast is running.
+2. Make a backup.
+3. Update `msuite_core`, `msuite_campaigns`, `msuite_inbox`, `msuite_email`, `msuite_whatsapp` and `msuite_sms` together.
+4. Run `bench --site <site> migrate`.
+5. Restart the workers.
+
+#### Tests
+```bash
+bench --site <site> run-tests --module msuite_campaigns.tests.test_broadcast_messages
+bench --site <site> run-tests --module msuite_campaigns.tests.test_broadcast_recipients
+bench --site <site> run-tests --module msuite_campaigns.tests.test_channel_message_broadcast
+bench --site <site> run-tests --module msuite_campaigns.tests.test_copy_recipients_to_channel_message
+```
+
+`msuite_campaigns/tests/recipient_rows.py` has the functions that tests use to add and read recipients.

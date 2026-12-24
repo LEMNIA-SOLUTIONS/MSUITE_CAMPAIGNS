@@ -21,6 +21,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.constants import (
 	ERROR_NO_RECIPIENTS_QUEUED,
 	STALE_QUEUED_MINUTES,
@@ -31,7 +32,6 @@ from msuite_campaigns.broadcast.constants import (
 	STATUS_QUEUED,
 )
 from msuite_campaigns.broadcast.counters import refresh_counters
-from msuite_campaigns.broadcast.recipients import RECIPIENT_BULK_INSERT_COLUMNS
 from msuite_campaigns.broadcast.scheduler import fail_stale_queued_channels
 from msuite_core.integrations.provider import call_provider_relay
 
@@ -114,46 +114,8 @@ class TestBroadcastCompletion(IntegrationTestCase):
 		Returns:
 			None.
 		"""
-		now_val = now_datetime()
-		current_user = frappe.session.user or "Administrator"
-		values = []
 		for r in rows:
-			values.append(
-				(
-					frappe.generate_hash(length=10),
-					current_user,
-					now_val,
-					now_val,
-					current_user,
-					0,
-					broadcast,
-					channel,
-					r.get("address", "+919800000000"),
-					r.get("recipient_name"),
-					"{}",
-					r.get("status", "Queued"),
-					r.get("error_code"),
-					r.get("failure_reason"),
-					r.get("is_retryable", 0),
-					r.get("retry_count", 0),
-					r.get("provider_message_id", frappe.generate_hash(length=10)),
-					r.get("sent_at"),
-					r.get("delivered_at"),
-					r.get("read_at"),
-					r.get("opened_at"),
-					r.get("clicked_at"),
-					None,
-					0.0,
-					None,
-					None,
-				)
-			)
-		frappe.db.bulk_insert(
-			"Broadcast Recipient",
-			list(RECIPIENT_BULK_INSERT_COLUMNS),
-			values,
-			ignore_duplicates=True,
-		)
+			recipient_rows.insert(broadcast=broadcast, channel=channel, **r)
 
 	@patch("msuite_core.integrations.provider.get_decrypted_password", return_value="test_secret")
 	@patch("msuite_core.integrations.provider.frappe.get_single")
