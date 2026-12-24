@@ -148,6 +148,7 @@ def get_campaigns_access() -> dict:
 	Returns:
 		dict: {"allowed": bool}
 	"""
+	# perm: no data, only whether the site's plan includes Campaigns
 	from msuite_core.services.plans.plan_enforcer import is_product_enabled
 
 	return {"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT))}
