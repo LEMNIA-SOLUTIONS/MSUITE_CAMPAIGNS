@@ -150,7 +150,7 @@ def _message_values(recipient: frappe._dict, message: frappe._dict) -> dict:
 	values["read_at"] = recipient.opened_at or recipient.read_at
 	if recipient.channel == CHANNEL_WHATSAPP:
 		# Webhooks saved these in UTC on the recipient, and in the time of the site on the message
-		values.update({f: message[f] or values[f] for f in ("delivered_at", "read_at")})
+		values.update({f: message.get(f) or values[f] for f in ("delivered_at", "read_at")})
 	if not recipient.provider_message_id or recipient.status in SENDABLE_RECIPIENT_STATUSES:
 		# As for a new broadcast: until the provider gives an id, results find the message by its name
 		values["platform_message_id"] = message.name
