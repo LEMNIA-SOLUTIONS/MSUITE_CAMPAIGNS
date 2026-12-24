@@ -8,3 +8,9 @@ html[data-msuite-page] [data-slot='sidebar-item'][data-state='active']:not([data
   box-shadow: none;
   color: var(--ink-gray-6, oklch(43.9% 0 0));
 }
+
+/* Option lists scroll with the theme's scrollbars, not light ones on a dark
+   page (CRM sets data-theme on <html>). */
+html[data-theme='dark'] .msuite-options {
+  color-scheme: dark;
+}
