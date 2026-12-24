@@ -16,6 +16,7 @@ from msuite_campaigns.broadcast.constants import (
 	CHANNEL_EMAIL,
 	CHANNELS,
 	RECIPIENT_INSERT_BATCH,
+	RECIPIENT_NAME_LENGTH,
 	RECIPIENT_STATUS_RANK,
 	SENDABLE_RECIPIENT_STATUSES,
 	STATUS_CANCELLED,
@@ -467,8 +468,11 @@ def skip_cancelled_recipients(broadcast: str, channel: str) -> None:
 		Commits the work so far, then updates tabChannel Message and commits in batches
 		(no commit in tests).
 	"""
+	if not has_message_log():
+		return
+	commit_progress()  # else a job reads the status again that it saw before the cancel
 	status = frappe.db.get_value("Broadcast Channel", {"parent": broadcast, "channel": channel}, "status")
-	if status != STATUS_CANCELLED or not has_message_log():
+	if status != STATUS_CANCELLED:
 		return
 	while True:
 		commit_progress()  # a new transaction, see `lock_recipient`
@@ -600,7 +604,7 @@ def bulk_insert_recipients(broadcast: str, channel: str, rows: list[dict[str, An
 					row.get("provider_message_id") or name,
 				)
 				for row in batch
-				for name in [frappe.generate_hash(length=10)]
+				for name in [frappe.generate_hash(length=RECIPIENT_NAME_LENGTH)]
 			],
 			ignore_duplicates=True,
 		)

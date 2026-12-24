@@ -12,6 +12,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from msuite_campaigns.broadcast import aws, enqueue, hub, lifecycle, recipients
+from msuite_campaigns.broadcast.constants import RECIPIENT_NAME_LENGTH
 from msuite_campaigns.broadcast.counters import refresh_counters
 from msuite_campaigns.broadcast.recipients import (
 	bulk_insert_recipients,
@@ -64,10 +65,31 @@ class TestBroadcastMessages(IntegrationTestCase):
 			"Broadcast Channel", {"parent": self.broadcast.name, "channel": channel}, "status", status
 		)
 
+	def _commit_for_a_second_connection(self) -> None:
+		"""Commit the broadcast for a second connection, which is the send job. It is deleted after the test."""
+
+		def clean_up() -> None:
+			"""Delete what this test committed, on the connection the other tests use."""
+			frappe.local.db = self._primary_connection
+			frappe.db.sql("SET SESSION innodb_lock_wait_timeout = DEFAULT")
+			frappe.db.delete(MESSAGE, {"broadcast": self.broadcast.name})
+			frappe.db.delete("Broadcast Channel", {"parent": self.broadcast.name})
+			frappe.db.delete("Broadcast", {"name": self.broadcast.name})
+			frappe.db.commit()
+
+		self.addCleanup(clean_up)
+		frappe.db.commit()
+		frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 1")
+
 	def _statuses(self, channel: str = "Email") -> list[str]:
 		"""Return the status of each recipient of a channel, sorted by name."""
 		rows = get_recipients({"broadcast": self.broadcast.name, "channel": channel}, order_by="name asc")
 		return [row.status for row in rows]
+
+	def test_a_name_does_not_repeat_on_a_large_site(self) -> None:
+		"""The insert ignores a name that exists already, so that person would get nothing."""
+		self.assertEqual(len(self._add().name), RECIPIENT_NAME_LENGTH)
+		self.assertGreaterEqual(RECIPIENT_NAME_LENGTH, 20)
 
 	def test_insert_adds_a_queued_message_without_a_conversation(self) -> None:
 		"""The stored row is an outbound message of the broadcast that nobody got yet."""
@@ -285,19 +307,7 @@ class TestBroadcastMessages(IntegrationTestCase):
 	def test_cancel_does_not_wait_for_a_message_that_is_being_sent(self) -> None:
 		"""Waiting ends in a deadlock with the send job, and a message that left shows as Failed."""
 		names = sorted(self._add(address=f"{i}@example.com").name for i in range(2))
-
-		def clean_up() -> None:
-			"""Delete what this test committed, on the connection the other tests use."""
-			frappe.local.db = self._primary_connection
-			frappe.db.sql("SET SESSION innodb_lock_wait_timeout = DEFAULT")
-			frappe.db.delete(MESSAGE, {"broadcast": self.broadcast.name})
-			frappe.db.delete("Broadcast Channel", {"parent": self.broadcast.name})
-			frappe.db.delete("Broadcast", {"name": self.broadcast.name})
-			frappe.db.commit()
-
-		self.addCleanup(clean_up)
-		frappe.db.commit()  # for the second connection, which is the send job
-		frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 1")
+		self._commit_for_a_second_connection()
 		with self.secondary_connection():
 			self.assertTrue(recipients.claim_for_send(names[0]))
 		with self.primary_connection(), patch("msuite_campaigns.broadcast.counters.request_counter_refresh"):
@@ -309,6 +319,26 @@ class TestBroadcastMessages(IntegrationTestCase):
 			frappe.db.commit()
 		with self.primary_connection():
 			self.assertEqual(self._statuses(), ["Sent", "Skipped"])
+
+	def test_cancel_right_after_a_pause_leaves_nobody_waiting(self) -> None:
+		"""Cancel steps over the message that a job has locked, and that job has seen only the pause."""
+		name = self._add().name
+		self._start("Email", "Paused")
+		self._commit_for_a_second_connection()
+		with self.secondary_connection():
+			self.assertTrue(recipients.claim_for_send(name))
+			self.assertFalse(enqueue._is_channel_active(self.broadcast.name, "Email"))
+		with self.primary_connection(), patch("msuite_campaigns.broadcast.counters.request_counter_refresh"):
+			hub.cancel(self.broadcast.name, "Email")
+			self.assertEqual(self._statuses(), ["Queued"])
+			frappe.db.commit()
+		with self.secondary_connection(), patch.object(
+			recipients, "commit_progress", side_effect=lambda: frappe.db.commit()
+		):
+			recipients.skip_cancelled_recipients(self.broadcast.name, "Email")
+			frappe.db.commit()
+		with self.primary_connection():
+			self.assertEqual(self._statuses(), ["Skipped"])
 
 	def test_pause_and_cancel_are_not_refused_while_sends_are_counted(self) -> None:
 		"""SMS counts each send on the row that the click locks, and MariaDB then refuses the click."""
