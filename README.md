@@ -278,6 +278,8 @@ The adapter dictionary must contain the following keys:
 | `get_broadcast_recipients` | `name, channel="", status="", search="", start=0, length=50, export=0` | `{"rows": list[dict], "total": int, "truncated": bool}` |
 | `get_broadcast_draft_recipients` | `name, search="", start=0, page_length=20` | `{"rows": list[dict], "total": int}` (preview contacts from linked Recipient List for Draft/Scheduled broadcasts). |
 | `clone_broadcast` | `name` | `dict` (new Draft Broadcast document). The user needs create access to every channel on the source broadcast. |
+| `get_available_channels` | None | `{"channels": list[str]}` (the channels a new broadcast can use, see "Which channels can send"). |
+| `sending_email_accounts` | the arguments of a Frappe link query | `list[list[str]]` (name and address of each email account that can send, for "Send from"). |
 
 ##### `msuite_campaigns.audience.api.v1.recipient_list`
 
@@ -294,8 +296,10 @@ The adapter dictionary must contain the following keys:
 | `add_contacts_manual` | `recipient_list, contacts` | `{"added": int, "total_contacts": int}` |
 | `preview_file` | `file_url` | `{"columns": list[str], "sample_rows": list[dict], "total_rows": int}` |
 | `parse_file_rows` | `file_url, phone_column="", email_column="", name_column="", data_columns=None` | `{"rows": list[dict], "total": int}` |
-| `fetch_doctype_contacts` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0` | `{"rows": list[dict], "truncated": bool}` (`0`/invalid/`>1000` clamped to `MAX_LIST_LIMIT` `1000`) |
-| `fetch_doctype_members` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0` | `{"rows": list[dict], "truncated": bool}` |
+| `fetch_doctype_contacts` | `doctype_to_import, phone_field, email_field="", name_field="", filters=None, limit=0, message_activity=None` | `{"rows": list[dict], "truncated": bool}` (`0`/invalid/`>1000` clamped to `MAX_LIST_LIMIT` `1000`). `message_activity` is the filter described in "Message activity filter". |
+| `fetch_doctype_members` | the same as `fetch_doctype_contacts` | `{"rows": list[dict], "truncated": bool}` |
+| `count_doctype_import` | `doc` (the form state of a list, saved or not) | `int` (the records that an import finds now, after all filters) |
+| `get_message_activity_channels` | None | `list[dict]` (what a form needs to draw the filter: each channel with its Show choices and the filters of its pickers) |
 | `import_contacts` | `recipient_list, file_url, phone_column="", email_column="", name_column="", data_columns=None, validate_now=1` | `{"imported": int, "total_contacts": int, "validation": dict}` |
 | `import_from_doctype` | `recipient_list, doctype_to_import, phone_field, email_field="", name_field=""` | `{"imported": int, "total_contacts": int}` |
 | `validate_recipient_list` | `recipient_list, force=0` | `dict` (validation summary) |
@@ -500,3 +504,71 @@ bench --site <site> run-tests --module msuite_campaigns.tests.test_copy_recipien
 ```
 
 `msuite_campaigns/tests/recipient_rows.py` has the functions that tests use to add and read recipients.
+
+### Message activity filter on a Recipient List (2026-12-24)
+
+A Recipient List that imports its people from a DocType can filter them by what they did with your broadcasts. For example, it can leave out the people who opened an email, or add only the people who read a WhatsApp message. The filter is on the CRM page and on the Desk form, below the record filters. The API has it too, so it works without a frontend.
+
+#### Rules
+| Show | Email | WhatsApp | SMS |
+|---|---|---|---|
+| `remove_opened` (default) | Remove people who opened it | Remove people who read it | Remove people it was delivered to |
+| `sent_not_opened` | Sent but not opened | Sent but not read | Sent but not delivered |
+| `only_opened` | Only people who opened it | Only people who read it | Only people it was delivered to |
+| `remove_clicked`, `sent_not_clicked`, `only_clicked` | The same three choices for a click on a link | No | No |
+
+- With a "Remove" choice, people who never got a message stay in the import.
+- The template, the broadcast and the two dates are optional. Each one that you set must match. If you set none, every broadcast of the channel counts.
+- One open or one click is enough.
+- A date is the day the message was sent, not the day it was opened. Both days are included.
+- Queued, failed, bounced and skipped messages do not count as sent.
+- Only broadcasts count. One-to-one chats and emails do not. A broadcast that you may not read does not count.
+- The filter runs when you add people. A later open does not change a saved list.
+- The import limit counts the people who stay. The search stops when the limit is reached.
+
+#### Which channels can send
+`broadcast/accounts.py` has one rule for the filter, the broadcast forms and the "Send from" list of a broadcast. A channel can send when its app is installed, the plan includes it with bulk sending, and it has an account that can send:
+
+| Channel | An account can send when |
+|---|---|
+| WhatsApp | the `WhatsApp Account` is `Active` and does not need a new login (`needs_reauth`) |
+| Email | a mailbox that was connected through MSuite is `Active`, or another `Email Account` has outgoing email turned on |
+| SMS | the `SMS Account` is `Active` |
+
+- The filter offers a channel only to a user who may see its broadcasts.
+- If no channel can send, the forms hide the filter. Without the Inbox app the filter offers no channel, because the messages are in `Channel Message`.
+- A new broadcast offers only the channels that can send. A saved broadcast keeps its channel, and the launch checks its account.
+
+#### Errors
+The server checks the filter at each import. An import with a filter that cannot be followed stops with an error, because the list would then get everyone. This happens when:
+- the channel is not in the plan, has no account that can send, or the user may not see its broadcasts,
+- the list has no email field for Email, or no phone field for WhatsApp or SMS,
+- the template or broadcast was deleted, or the broadcast did not use that channel or template,
+- a date or another value is not valid,
+- the Inbox app is not installed.
+
+#### Use it in code
+The field `message_activity` of a Recipient List has the filter as JSON. An empty field means no filter. Only `channel` is necessary:
+
+```json
+{"channel": "Email", "show": "only_opened", "template": "Diwali offer", "broadcast": "BC-2026-00002", "sent_from": "2026-03-01", "sent_to": "2026-03-31"}
+```
+
+- The field has the names of a template and a broadcast as text. A Link field would stop you from deleting a broadcast that an old list mentions.
+- `audience/services/message_activity.py` checks the setting and finds the people in `Channel Message`. `RecipientList.fetch_linked_rows()` calls it, so the CRM page, Desk and the API find the same people.
+- `count_doctype_import` returns the number that the forms show, and `fetch_doctype_contacts` takes the same JSON in `message_activity`.
+- Run `bench --site <site> migrate` to add the field.
+
+#### Known limits
+- Email opens are not exact. Blocked images hide an open, and some mail apps load the images before the person reads the email. WhatsApp users can turn off read receipts.
+- An SMS that was sent through AWS has no result per person, so it never counts as sent or delivered.
+- When a broadcast is deleted, its messages no longer count.
+- The filter reads all records that match the record filters. With 100,000 leads and 100,000 messages this took up to 3 seconds for Email and up to 7 seconds for WhatsApp on a developer machine. WhatsApp and SMS take longer, because each phone number is first put in one form, and then searched with and without its plus sign.
+
+#### Tests
+```bash
+bench --site <site> run-tests --module msuite_campaigns.broadcast.tests.test_sending_accounts
+bench --site <site> run-tests --module msuite_campaigns.broadcast.tests.test_available_channels_api
+bench --site <site> run-tests --module msuite_campaigns.audience.tests.test_message_activity
+bench --site <site> run-tests --module msuite_campaigns.audience.tests.test_message_activity_import
+```
