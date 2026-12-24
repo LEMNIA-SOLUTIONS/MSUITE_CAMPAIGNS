@@ -7,7 +7,9 @@ A Recipient List keeps the filter as JSON in `message_activity`:
 
 	channel: Email, WhatsApp or SMS
 	show: a choice from `show_labels`. "opened" means read on WhatsApp and delivered on SMS
-	template, broadcast, sent_from, sent_to: optional, and each one that is set must match
+	template, broadcasts, sent_from, sent_to: optional, and each one that is set must match
+	broadcasts: a list of broadcast names; a person counts when one of them matches
+	broadcast: one broadcast name, as lists saved before several could be picked have it
 
 The messages of broadcasts are in Channel Message, which the Inbox app owns.
 """
@@ -38,7 +40,9 @@ from msuite_campaigns.broadcast.permissions import permitted_channels
 from msuite_campaigns.broadcast.recipients import MESSAGE_DOCTYPE, has_message_log
 from msuite_core.services.validation import phone as phone_validator
 
-SETTINGS = ("channel", "show", "template", "broadcast", "sent_from", "sent_to")
+SETTINGS = ("channel", "show", "template", "broadcast", "broadcasts", "sent_from", "sent_to")
+# settings that hold a list of names; every other setting is one text
+LIST_SETTINGS = ("broadcasts",)
 DEFAULT_SHOW = "remove_opened"
 # A message in one of these left and did not fail
 SENT_STATUSES = ("sent", "delivered", "read")
@@ -129,7 +133,7 @@ def read_message_activity(
 	sent_from, sent_to = _day(values.get("sent_from")), _day(values.get("sent_to"))
 	if sent_from and sent_to and sent_to < sent_from:
 		frappe.throw(_("Sent To cannot be before Sent From."))
-	broadcasts = _broadcasts(channel, values.get("template"), values.get("broadcast"))
+	broadcasts = _broadcasts(channel, values.get("template"), _broadcast_names(values))
 	return MessageActivity(channel, show, region, broadcasts, sent_from, sent_to)
 
 
@@ -242,7 +246,12 @@ def _load(setting: str | dict | None) -> dict[str, str]:
 	for name, value in values.items():
 		if name not in SETTINGS:
 			frappe.throw(_("Message Activity has no setting '{0}'.").format(name))
-		if value and not isinstance(value, str):
+		if name in LIST_SETTINGS:
+			if value and not (
+				isinstance(value, list) and all(isinstance(item, str) and item for item in value)
+			):
+				frappe.throw(_("Message Activity needs a list of names for '{0}'.").format(name))
+		elif value and not isinstance(value, str):
 			frappe.throw(_("Message Activity needs a text for '{0}'.").format(name))
 	return {name: value for name, value in values.items() if value}
 
@@ -273,26 +282,41 @@ def _day(text: str | None) -> date | None:
 		frappe.throw(_("{0} is not a valid date. Write it as YYYY-MM-DD.").format(text))
 
 
-def _broadcasts(channel: str, template: str | None, broadcast: str | None) -> list[str] | None:
+def _broadcast_names(values: dict) -> list[str]:
+	"""Return the chosen broadcasts once each: those in `broadcasts`, and the one in `broadcast`."""
+	names = list(values.get("broadcasts") or [])
+	if values.get("broadcast"):
+		names.append(values["broadcast"])
+	return list(dict.fromkeys(names))
+
+
+def _broadcasts(channel: str, template: str | None, names: list[str]) -> list[str] | None:
 	"""Return the broadcasts that count, or None for every broadcast of the channel.
 
+	Args:
+		names: The chosen broadcasts. A person counts when one of them matches. [] means any.
+
 	Raises:
-		frappe.ValidationError: The template or broadcast does not exist, or they do not belong together.
-		frappe.PermissionError: The user may not read the broadcast.
+		frappe.ValidationError: The template or a broadcast does not exist, or a broadcast did not
+			use the channel or the template.
+		frappe.PermissionError: The user may not read one of the broadcasts.
 	"""
-	if not (template or broadcast):
+	if not (template or names):
 		return None
 	filters = {"parenttype": BROADCAST_DOCTYPE, "channel": channel}
 	if template:
 		_check_exists(template_doctype(channel), template)
 		filters[template_field(channel)] = template
-	if broadcast:
-		_check_exists(BROADCAST_DOCTYPE, broadcast)
-		frappe.has_permission(BROADCAST_DOCTYPE, "read", doc=broadcast, throw=True)
-		filters["parent"] = broadcast
-	found = frappe.get_all(BROADCAST_CHANNEL_DOCTYPE, filters=filters, pluck="parent")
-	if broadcast and not found:
-		frappe.throw(_("Broadcast {0} did not use {1}.").format(broadcast, template or channel))
+	for name in names:
+		_check_exists(BROADCAST_DOCTYPE, name)
+		frappe.has_permission(BROADCAST_DOCTYPE, "read", doc=name, throw=True)
+	if names:
+		filters["parent"] = ["in", names]
+	found = list(dict.fromkeys(frappe.get_all(BROADCAST_CHANNEL_DOCTYPE, filters=filters, pluck="parent")))
+	# one that did not match would add nobody, so the list would quietly miss people
+	unused = [name for name in names if name not in found]
+	if unused:
+		frappe.throw(_("Broadcast {0} did not use {1}.").format(", ".join(unused), template or channel))
 	return found
 
 
