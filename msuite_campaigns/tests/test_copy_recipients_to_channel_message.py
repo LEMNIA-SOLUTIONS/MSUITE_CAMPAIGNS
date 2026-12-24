@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest import SkipTest
 from unittest.mock import patch
 
 import frappe
@@ -16,7 +19,7 @@ from msuite_campaigns.broadcast.constants import RECIPIENT_STATUSES
 from msuite_campaigns.broadcast.recipients import RECIPIENT_FIELDS, apply_result, get_recipients
 from msuite_campaigns.patches import copy_recipients_to_channel_message as copy
 from msuite_campaigns.patches import make_failed_email_sends_retryable
-from msuite_campaigns.setup.install import after_app_install
+from msuite_campaigns.setup import install
 from msuite_campaigns.tests import old_recipients
 
 MESSAGE = "Channel Message"
@@ -257,9 +260,9 @@ class TestCopyRecipients(IntegrationTestCase):
 		self.sync_custom_fields.assert_not_called()
 		self.assertEqual(self._people(), [])
 
-		after_app_install("some_other_app")
+		install.after_app_install("some_other_app")
 		self.assertEqual(self._people(), [])
-		after_app_install("msuite_inbox")
+		install.after_app_install("msuite_inbox")
 		self.sync_custom_fields.assert_called_once_with()
 		self.assertEqual(len(self._people()), 1)
 
@@ -312,6 +315,55 @@ class TestCopyRecipients(IntegrationTestCase):
 			{"SEND_ERROR": 1, "": 1, None: 1, "INVALID_ADDRESS": 0},
 		)
 
+	def _drop(self) -> tuple[bool, str]:
+		"""Run the last step of a migrate without the DROP. Return whether it was due, and the output."""
+		with patch.object(frappe.db, "sql_ddl") as sql_ddl, redirect_stdout(StringIO()) as output:
+			copy.drop_old_table()
+		return sql_ddl.called, output.getvalue()
+
+	def test_the_old_table_stays_until_everybody_is_copied(self) -> None:
+		"""The migrate shows how many are missing, and how to copy them."""
+		self._old(broadcast="ZZ-DELETED")  # does not count
+		self._old()
+		self._old(channel="SMS")
+		dropped, output = self._drop()
+		self.assertFalse(dropped)
+		self.assertRegex(output, r"\b2\b")
+		self.assertIn("msuite_campaigns.patches.copy_recipients_to_channel_message.execute", output)
+
+		copy.execute()
+		dropped, output = self._drop()
+		self.assertTrue(dropped)
+		self.assertIn("Dropped the table", output)
+
+	def test_the_old_table_stays_without_the_inbox_app(self) -> None:
+		"""Its people have no other record yet."""
+		self._old()
+		with patch.object(copy, "has_message_log", return_value=False):
+			self.assertEqual(self._drop(), (False, ""))
+
+	def test_the_old_table_stays_while_its_doctype_is_there(self) -> None:
+		"""Frappe looks for links in the table of every DocType when someone deletes a broadcast."""
+		with patch.object(frappe.db, "exists", return_value=True):
+			self.assertEqual(self._drop(), (False, ""))
+
+	def test_a_migrate_drops_the_old_table_last(self) -> None:
+		"""The Broadcast field on Channel Message comes first: without it nobody counts as copied."""
+		steps = []
+		hooks = (
+			"sync_marketing_campaign_custom_fields",
+			"sync_crm_unsubscribe_field",
+			"sync_channel_message_broadcast_field",
+			"add_crm_sidebar_rows",
+		)
+		with (
+			patch.multiple(install, **{name: lambda name=name: steps.append(name) for name in hooks}),
+			patch.object(copy, "drop_old_table", lambda: steps.append("drop")),
+			patch.object(frappe.db, "commit"),
+		):
+			install.after_migrate()
+		self.assertEqual(steps, [*hooks, "drop"])
+
 	def test_patch_order(self) -> None:
 		"""It comes after the patches that change the old rows, and before those that count messages."""
 		patches = [line.split(".")[-1] for line in get_patches_from_app("msuite_campaigns")]
@@ -324,3 +376,22 @@ class TestCopyRecipients(IntegrationTestCase):
 			self.assertLess(patches.index(earlier), position)
 		for later in ("recount_unsubscribed_after_send", "recount_unsubscribed_before_send"):
 			self.assertGreater(patches.index(later), position)
+
+
+class TestDropOldTable(IntegrationTestCase):
+	"""The DROP itself. It commits, so these tests write nothing else."""
+
+	@classmethod
+	def setUpClass(cls) -> None:
+		"""Make a table of our own to drop."""
+		super().setUpClass()
+		if not frappe.db.exists("DocType", MESSAGE):
+			raise SkipTest("msuite_inbox is not installed")
+		if not old_recipients.add_table(cls):
+			raise SkipTest("The site still has its own old recipients")
+
+	def test_the_next_migrate_has_nothing_to_drop(self) -> None:
+		"""The table is gone after the first one."""
+		for _migrate in range(2):
+			copy.drop_old_table()
+			self.assertFalse(frappe.db.table_exists(old_recipients.OLD_DOCTYPE, cached=False))

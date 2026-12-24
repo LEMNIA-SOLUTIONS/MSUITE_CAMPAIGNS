@@ -61,7 +61,7 @@ def _drop_table() -> None:
 
 def insert(**values: Any) -> frappe._dict:
 	"""Add one person to the table, and return the row as it is stored."""
-	name, now = frappe.generate_hash(length=10), now_datetime()
+	name, now = values.pop("name", None) or frappe.generate_hash(length=10), now_datetime()
 	row = {
 		"name": name,
 		"owner": "Administrator",

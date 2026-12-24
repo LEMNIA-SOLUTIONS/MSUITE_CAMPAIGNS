@@ -489,6 +489,9 @@ A recipient of a broadcast is one `Channel Message`, from the launch to the repo
 - The patch then compares the counts per broadcast, channel and status. If a count differs, the migration stops and nothing is copied. The old table does not change.
 - If the installed `msuite_inbox` is too old, the migration stops with the error "Update the MSuite Inbox app, then migrate again."
 - If `msuite_inbox` is installed later, the copy runs at that time (`after_app_install`).
+- At the end of a migrate, `drop_old_table` drops the old table. It does this only when each person in the table has a `Channel Message`. The people of a deleted broadcast do not count. You cannot undo this step.
+- If someone has no `Channel Message`, the table stays. The output of the migrate shows how many people are missing, and the command that copies them. Run the command, and then migrate again.
+- Without `msuite_inbox`, the table stays. The first migrate after the copy drops it.
 
 To update a site:
 1. Wait until no broadcast is running.

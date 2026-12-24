@@ -6,7 +6,7 @@
 A broadcast used to have two records per person: a Broadcast Recipient, and a Channel
 Message in the Inbox when it was sent. Now the Channel Message is the only one. The old
 DocType is gone, and its table is only read here. It is safe to run again: people already
-copied are skipped, and so are those of a deleted broadcast.
+copied are skipped, and so are those of a deleted broadcast. drop_old_table then drops it.
 
 A frappe.ValidationError stops the migrate when the Inbox app is too old, or when a count per
 broadcast, channel and status is not what it was. Frappe then rolls the copy back.
@@ -41,6 +41,17 @@ from msuite_campaigns.broadcast.recipients import (
 
 OLD_DOCTYPE = "Broadcast Recipient"
 
+# The old recipients without a Channel Message. Those of a deleted broadcast do not count
+_NOT_COPIED = """
+	FROM `tabBroadcast Recipient` recipient
+	JOIN `tabBroadcast` broadcast ON broadcast.name = recipient.broadcast
+	LEFT JOIN `tabChannel Message` message
+		ON message.broadcast = recipient.broadcast
+		AND message.channel_type = recipient.channel
+		AND message.recipient_address = recipient.address
+	WHERE message.name IS NULL
+"""
+
 # A send through AWS was recorded in the Inbox under "{prefix}-{broadcast}-{recipient}"
 AWS_COPY_PREFIXES = {CHANNEL_EMAIL: "aws-em", CHANNEL_WHATSAPP: "aws-wa", CHANNEL_SMS: "aws-sms"}
 
@@ -67,6 +78,33 @@ def execute() -> None:
 	_compare(expected, _count_messages())
 
 
+def drop_old_table() -> None:
+	"""Drop the old table when everybody in it has a Channel Message.
+
+	A migrate calls it last: Frappe has deleted the DocType by then, but it keeps the table.
+	If someone is missing, the table stays, and the output says how to copy them.
+
+	Side effects:
+		Commits, and drops tabBroadcast Recipient.
+	"""
+	is_due = (
+		frappe.db.table_exists(OLD_DOCTYPE, cached=False)
+		and not frappe.db.exists("DocType", OLD_DOCTYPE)
+		and has_message_log()
+	)
+	if not is_due:
+		return
+	missing = frappe.db.sql(f"SELECT COUNT(*) {_NOT_COPIED}")[0][0]
+	if missing:
+		print(
+			f"Kept the table of {OLD_DOCTYPE}: {missing} people in it have no {MESSAGE_DOCTYPE}. To copy them, "
+			f"run: bench --site {frappe.local.site} execute {__name__}.execute. Then migrate again."
+		)
+		return
+	frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{OLD_DOCTYPE}`")
+	print(f"Dropped the table of {OLD_DOCTYPE}.")
+
+
 def prepare_channel_message() -> bool:
 	"""Add the Broadcast field to Channel Message, so that it can hold recipients.
 
@@ -91,18 +129,7 @@ def prepare_channel_message() -> bool:
 def _next_recipients(after: str) -> list[frappe._dict]:
 	"""Return the next old recipients, by name, that Channel Message does not have yet."""
 	return frappe.db.sql(
-		"""
-		SELECT recipient.*
-		FROM `tabBroadcast Recipient` recipient
-		JOIN `tabBroadcast` broadcast ON broadcast.name = recipient.broadcast
-		LEFT JOIN `tabChannel Message` message
-			ON message.broadcast = recipient.broadcast
-			AND message.channel_type = recipient.channel
-			AND message.recipient_address = recipient.address
-		WHERE recipient.name > %s AND message.name IS NULL
-		ORDER BY recipient.name
-		LIMIT %s
-		""",
+		f"SELECT recipient.* {_NOT_COPIED} AND recipient.name > %s ORDER BY recipient.name LIMIT %s",
 		(after, RECIPIENT_INSERT_BATCH),
 		as_dict=True,
 	)
