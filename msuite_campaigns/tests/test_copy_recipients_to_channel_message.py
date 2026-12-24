@@ -81,23 +81,28 @@ class TestCopyRecipients(IntegrationTestCase):
 	def test_every_value_is_kept(self) -> None:
 		"""A person without a message in the Inbox gets one in no conversation, under the old name."""
 		at = now_datetime().replace(microsecond=0)
-		old = self._old(
-			status="Bounced", recipient_name="Asha", recipient_data='{"city": "Pune"}', filled_from='{"name": []}',
-			provider_message_id="ses-1", error_code="550", failure_reason="No such mailbox", is_retryable=1,
-			retry_count=2, segments="3", credits=1.5, sent_at=at, delivered_at=at, opened_at=at, read_at=at, clicked_at=at,
-		)
-		copy.execute()
-		(person,) = self._people()
-		self.assertEqual(
-			person, {field: old[field] for field in RECIPIENT_FIELDS if field != "source_contact"} | {"source_contact": None}
-		)
-		row = self._stored(old.name)
-		self.assertEqual(
-			(row.conversation, row.direction, row.sender_type, row.reference_doctype, row.reference_name),
-			(None, "Outbound", "Bot", "Broadcast", self.broadcast),
-		)
-		self.assertEqual((row.owner, row.creation), (old.owner, old.creation))
-		self.assertEqual(frappe.db.get_value(OLD, old.name, "*", as_dict=True), old)
+		for channel in ("Email", "WhatsApp", "SMS"):
+			with self.subTest(channel=channel):
+				frappe.db.savepoint("one_person")
+				old = self._old(
+					channel=channel, status="Bounced", recipient_name="Asha", recipient_data='{"city": "Pune"}',
+					filled_from='{"name": []}', provider_message_id="ses-1", error_code="550",
+					failure_reason="No such mailbox", is_retryable=1, retry_count=2, segments="3", credits=1.5,
+					sent_at=at, delivered_at=at, read_at=at, clicked_at=at,
+					opened_at=at if channel == "Email" else None,
+				)
+				copy.execute()
+				(person,) = self._people()
+				expected = {field: old[field] for field in RECIPIENT_FIELDS} | {"source_contact": None}
+				self.assertEqual(person, expected)
+				row = self._stored(old.name)
+				self.assertEqual(
+					(row.conversation, row.direction, row.sender_type, row.reference_doctype, row.reference_name),
+					(None, "Outbound", "Bot", "Broadcast", self.broadcast),
+				)
+				self.assertEqual((row.owner, row.creation), (old.owner, old.creation))
+				self.assertEqual(frappe.db.get_value(OLD, old.name, "*", as_dict=True), old)
+				frappe.db.rollback(save_point="one_person")
 
 	def test_every_status_is_kept(self) -> None:
 		"""Each old status exists on a message too."""
