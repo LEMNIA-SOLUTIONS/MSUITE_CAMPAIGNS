@@ -167,21 +167,27 @@ class RecipientList(Document):
 		self._recompute_rollups()
 
 	def _recompute_rollups(self) -> None:
-		"""Calculate reachable phone and verified, subscribed email counts."""
-		reachable = 0
-		deliverable = 0
+		"""Calculate unique reachable phone and verified, subscribed email counts."""
+		seen_phones: set[str] = set()
+		seen_emails: set[str] = set()
 		for c in self.contacts or []:
 			if (
 				c.phone_status == phone_validator.VALID
+				and c.phone_e164
 				and c.phone_type in phone_validator.WHATSAPP_REACHABLE_TYPES
 				and not c.unsubscribed_whatsapp
 			):
-				reachable += 1
-			# verified only: a catch-all or unknown address is still sent to, but not counted as valid
-			if c.email_normalized and c.email_status == email_validator.OK and not c.unsubscribed_email:
-				deliverable += 1
-		self.valid_phone_count = reachable
-		self.valid_email_count = deliverable
+				seen_phones.add(c.phone_e164)
+			# verified only (BRD-040): a catch-all or unknown address is still sent to, but not counted as valid
+			if (
+				c.email_normalized
+				and validate_email_address(c.email_normalized, throw=False)
+				and c.email_status == email_validator.OK
+				and not c.unsubscribed_email
+			):
+				seen_emails.add(c.email_normalized.lower())
+		self.valid_phone_count = len(seen_phones)
+		self.valid_email_count = len(seen_emails)
 
 	def region(self) -> str:
 		"""Return default phone parsing region in uppercase.

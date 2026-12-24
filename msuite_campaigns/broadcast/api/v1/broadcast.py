@@ -168,6 +168,7 @@ def list_broadcasts(
 	search: str = "",
 	status: str = "",
 	template: str = "",
+	channel: str = "",
 	date_range: str = "",
 	date_from: str = "",
 	date_to: str = "",
@@ -236,6 +237,28 @@ def list_broadcasts(
 		if not matching_parents:
 			return {"rows": [], "total": 0}
 		parsed_filters.append(["name", "in", matching_parents])
+
+	if channel and str(channel).strip():
+		ch_key = str(channel).strip().lower()
+		channel_map = {
+			"email": "Email",
+			"whatsapp": "WhatsApp",
+			"sms": "SMS",
+			"ai_call": "AI Call",
+			"ai call": "AI Call",
+		}
+		canonical_channel = channel_map.get(ch_key)
+		if canonical_channel:
+			channel_parents = frappe.db.sql_list(
+				"""
+				SELECT DISTINCT parent FROM `tabBroadcast Channel`
+				WHERE channel = %(channel)s
+				""",
+				{"channel": canonical_channel},
+			)
+			if not channel_parents:
+				return {"rows": [], "total": 0}
+			parsed_filters.append(["name", "in", channel_parents])
 
 	if date_range:
 		parsed_filters.extend(_build_date_filters(date_range, date_from, date_to))
