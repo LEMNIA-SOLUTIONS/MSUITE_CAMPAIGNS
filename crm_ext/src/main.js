@@ -8,6 +8,7 @@ import App from './App.vue'
 import { ROUTES } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
+import { startStraightQuotes } from './straightQuotes.js'
 import { startTemplateTools } from './templateTools.js'
 import { startUnsubscribedEmailBadge } from './unsubscribedEmailBadge.js'
 import './style.css'
@@ -31,9 +32,21 @@ const EmptyView = { name: 'MsuiteCampaignsPage', render: () => null }
 const state = reactive({ route: null })
 let container = null
 
+loadStylesheetFirst()
 waitFor(() => document.getElementById('app')?.__vue_app__?.config.globalProperties.$router).then(
   start,
 )
+
+// Puts this app's stylesheet before CRM's own. It repeats utility classes CRM
+// also has (such as `inline-flex`), and of two equal rules the later one wins:
+// after CRM's, these copies beat CRM's resets, such as the `[all:unset]` on its
+// list rows, and moved the rows of Call Logs and Tasks. The server already adds
+// the link first (crm_ext.py); this also covers a page cached from before that.
+function loadStylesheetFirst() {
+  const ours = document.querySelector('link[data-msuite-crm-ext]')
+  const first = document.querySelector('head link[rel="stylesheet"], head style')
+  if (ours && first && first !== ours) first.before(ours)
+}
 
 function waitFor(get, timeout = 60000) {
   return new Promise((resolve) => {
@@ -78,6 +91,7 @@ function start(router) {
   startSidebar(router)
   startTemplateTools()
   startUnsubscribedEmailBadge(router)
+  startStraightQuotes()
 }
 
 function show(to) {

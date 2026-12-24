@@ -21,6 +21,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.api.v1.broadcast import (
 	cancel_broadcast,
 	get_broadcast,
@@ -136,10 +137,8 @@ class TestBroadcastRetry(IntegrationTestCase):
 		Returns:
 			frappe.model.document.Document: Inserted Broadcast Recipient document.
 		"""
-		rec = frappe.get_doc(
-			{
-				"doctype": "Broadcast Recipient",
-				"broadcast": broadcast,
+		rec = recipient_rows.insert(
+			**{"broadcast": broadcast,
 				"channel": channel,
 				"address": address,
 				"status": status,
@@ -149,7 +148,6 @@ class TestBroadcastRetry(IntegrationTestCase):
 				"error_code": error_code,
 			}
 		)
-		rec.insert(ignore_links=True)
 		return rec
 
 	def test_retry_endpoint_starts_channel(self) -> None:

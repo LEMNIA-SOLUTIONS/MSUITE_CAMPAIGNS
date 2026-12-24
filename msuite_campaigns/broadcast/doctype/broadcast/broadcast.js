@@ -22,8 +22,9 @@ frappe.ui.form.on("Broadcast", {
 	},
 });
 
-// Offer only the channels the plan and the user's roles allow. A channel on
-// an already saved row stays in the list so that row still shows its value.
+// Offer only the channels that the plan and the user's roles allow and that have
+// an account that can send. A channel on an already saved row stays in the list so
+// that row still shows its value.
 // New rows start on the doctype's first option (WhatsApp), so they are moved
 // to an allowed channel.
 function set_channel_options(frm) {
@@ -40,6 +41,12 @@ function set_channel_options(frm) {
 			grid.update_docfield_property("channel", "options", options.join("\n"));
 			(frm.doc.channels || []).forEach((row) => fix_new_row_channel(frm, row));
 			frm.refresh_field("channels");
+			if (frm.is_new() && !frm._allowed_channels.length) {
+				frm.set_intro(
+					__("No channel can send yet. Check that your plan includes one, and connect its account."),
+					"orange"
+				);
+			}
 		},
 	});
 }

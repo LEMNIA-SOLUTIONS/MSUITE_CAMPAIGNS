@@ -15,11 +15,13 @@
           <slot name="before" />
 
           <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-base">
-            <dt class="text-ink-gray-5">{{ __('From') }}</dt>
-            <dd class="truncate text-ink-gray-8">
-              {{ email.from_name }}
-              <span v-if="email.from_email" class="text-ink-gray-5">&lt;{{ email.from_email }}&gt;</span>
-            </dd>
+            <template v-if="!email.hidden">
+              <dt class="text-ink-gray-5">{{ __('From') }}</dt>
+              <dd class="truncate text-ink-gray-8">
+                {{ email.from_name }}
+                <span v-if="email.from_email" class="text-ink-gray-5">&lt;{{ email.from_email }}&gt;</span>
+              </dd>
+            </template>
             <dt class="text-ink-gray-5">{{ __('To') }}</dt>
             <dd class="truncate text-ink-gray-8">
               <template v-if="email.to">
@@ -30,18 +32,27 @@
               </template>
               <span v-else class="text-ink-gray-5">{{ __('No recipient yet') }}</span>
             </dd>
-            <dt class="text-ink-gray-5">{{ __('Subject') }}</dt>
-            <dd class="font-medium text-ink-gray-9">{{ email.subject || __('(No subject)') }}</dd>
+            <template v-if="!email.hidden">
+              <dt class="text-ink-gray-5">{{ __('Subject') }}</dt>
+              <dd class="font-medium text-ink-gray-9">{{ email.subject || __('(No subject)') }}</dd>
+            </template>
           </dl>
 
+          <p
+            v-if="email.hidden"
+            class="rounded-lg bg-surface-gray-2 px-4 py-3 text-base text-ink-gray-6"
+          >
+            {{ __("You can't view this email because it contains details from records you don't have access to.") }}
+          </p>
           <!-- sandboxed: no scripts, links open in a new tab -->
           <iframe
+            v-else
             :srcdoc="document"
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             :title="__('Email body')"
             class="h-[55vh] w-full rounded-lg border border-outline-gray-2 bg-white"
           />
-          <p v-if="note" class="text-sm text-ink-gray-5">{{ note }}</p>
+          <p v-if="note && !email.hidden" class="text-sm text-ink-gray-5">{{ note }}</p>
         </template>
       </div>
     </template>

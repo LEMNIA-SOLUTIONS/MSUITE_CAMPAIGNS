@@ -63,7 +63,11 @@ def _sync_doc_to_contacts(doc, rows: list) -> dict:
 			m.phone_type = parsed["number_type"]
 			m.phone_status = parsed["status"]
 		if not m.email_normalized and m.raw_email:
-			m.email_normalized = m.raw_email.strip().lower()
+			valid_email = frappe.utils.validate_email_address(m.raw_email.strip(), throw=False)
+			if valid_email:
+				m.email_normalized = valid_email.lower()
+			else:
+				m.email_status = "invalid"
 
 	# Collect non-empty search keys
 	phones = {m.phone_e164 for m in rows if m.phone_e164}

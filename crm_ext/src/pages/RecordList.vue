@@ -68,14 +68,12 @@
           class="grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6"
           :style="gridStyle"
         >
-          <input
+          <Checkbox
             v-if="canDelete"
-            type="checkbox"
-            class="size-3.5 cursor-pointer rounded-1"
-            :checked="allSelected"
+            :model-value="allSelected"
             :indeterminate="someSelected && !allSelected"
             :aria-label="__('Select all')"
-            @change="toggleAll"
+            @update:model-value="toggleAll"
           />
           <span v-for="column in columns" :key="column.key" class="truncate">
             {{ __(column.label) }}
@@ -90,10 +88,9 @@
           @click="(event) => onRowClick(event, row.name)"
         >
           <span v-if="canDelete" class="flex items-center" @click.stop.prevent="toggle(row.name)">
-            <input
-              type="checkbox"
-              class="pointer-events-none size-3.5 rounded-1"
-              :checked="selected.has(row.name)"
+            <Checkbox
+              class="pointer-events-none"
+              :model-value="selected.has(row.name)"
               :aria-label="__('Select')"
               tabindex="-1"
             />
@@ -196,7 +193,7 @@ import LucideUpload from '~icons/lucide/upload'
 import LucideX from '~icons/lucide/x'
 import { globalStore } from '@/stores/global'
 import { asFilter, inputType, toCondition } from '@/utils/quickFilters.js'
-import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
+import { Badge, Breadcrumbs, Checkbox, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -416,27 +413,59 @@ function confirmDelete() {
   })
 }
 
-async function deleteSelected() {
+async function deleteSelected(unlink = false) {
   deleting.value = true
   try {
-    const res = await call(props.section.deleteMethod, { names: JSON.stringify([...selected.value]) })
+    const res = await call(props.section.deleteMethod, {
+      names: JSON.stringify([...selected.value]),
+      ...(unlink ? { unlink: 1 } : {}),
+    })
     const deleted = Array.isArray(res?.deleted) ? res.deleted.length : Number(res?.deleted || 0)
     const failed = res?.failed || []
+    // linked ones get their own question instead of an error
+    const linked = !unlink && props.section.unlinkNote ? failed.filter((f) => f.linked) : []
+    const others = failed.filter((f) => !linked.includes(f))
     if (deleted) toast.success(__('Deleted {0}', [deleted]))
-    if (failed.length) {
+    if (others.length) {
       const titles = Object.fromEntries(rows.value.map((r) => [r.name, r[columns.value[0].key] || r.name]))
-      const lines = failed.slice(0, 3).map((f) => `${titles[f.name] || f.name}: ${f.reason}`)
-      if (failed.length > 3) lines.push(__('and {0} more', [failed.length - 3]))
+      const lines = others.slice(0, 3).map((f) => `${titles[f.name] || f.name}: ${f.reason}`)
+      if (others.length > 3) lines.push(__('and {0} more', [others.length - 3]))
       toast.error(__('Not deleted: {0}', [lines.join('; ')]))
     }
     // keep the ones that could not go selected, so they can be dealt with
     selected.value = new Set(failed.map((f) => f.name))
+    if (linked.length) offerUnlink(linked.map((f) => f.name))
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not delete'))
   } finally {
     deleting.value = false
     load()
   }
+}
+
+// Some records are kept only because other records point at them: offer to
+// clear those references and delete again.
+function offerUnlink(names) {
+  const count = names.length
+  const what = __(props.section.label).toLowerCase()
+  $dialog({
+    title: __('Unlink and delete {0} {1}?', [count, what]),
+    message: __(props.section.unlinkNote),
+    size: 'sm',
+    actions: [
+      { label: __('Keep them'), onClick: ({ close }) => close() },
+      {
+        label: __('Unlink and delete'),
+        variant: 'solid',
+        theme: 'red',
+        onClick: ({ close }) => {
+          close()
+          selected.value = new Set(names)
+          deleteSelected(true)
+        },
+      },
+    ],
+  })
 }
 
 // A text box matches part of the value, a dropdown the whole of it.

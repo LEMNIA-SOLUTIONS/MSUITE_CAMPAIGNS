@@ -12,6 +12,7 @@ const STANDARD_FIELDS = ["name", "owner"];
 const FILTERS_EDITOR_CLASS = "recipient-list-filters";
 // Frappe's filter grid uses fixed field/value widths sized for a popover; in a half-width form
 // column they take all the room and the operator column collapses to nothing.
+// The fields of a one-column section get half of its width, too narrow for a field group in this box.
 const FILTERS_EDITOR_STYLE = `
 	.${FILTERS_EDITOR_CLASS} {
 		margin-bottom: var(--margin-md, 1rem);
@@ -27,18 +28,28 @@ const FILTERS_EDITOR_STYLE = `
 	.${FILTERS_EDITOR_CLASS} .filter-area .empty-filters {
 		padding-inline: 0;
 	}
+	.${FILTERS_EDITOR_CLASS} .filters-box :is(.form-section, .form-column) {
+		padding: 0;
+	}
+	.${FILTERS_EDITOR_CLASS} .filters-box .form-column > form > .input-max-width {
+		max-width: none;
+		padding-right: 0;
+	}
 `;
 const SKIPPED_FIELDTYPES = new Set([...frappe.model.no_value_type, "Attach", "Attach Image", "Password"]);
 
 frappe.ui.form.on("Recipient List", {
 	refresh(frm) {
+		frm.activity_channels = frappe.xcall(`${API}.get_message_activity_channels`);
 		set_mapped_field_options(frm);
 		render_filters_editor(frm);
+		render_message_activity(frm);
 		render_import_buttons(frm);
 	},
 
 	source(frm) {
 		render_filters_editor(frm);
+		render_message_activity(frm);
 		render_import_buttons(frm);
 	},
 
@@ -46,6 +57,7 @@ frappe.ui.form.on("Recipient List", {
 		frm.set_value("import_filters", "");
 		set_mapped_field_options(frm, { fill_blanks: true });
 		render_filters_editor(frm);
+		render_message_activity(frm);
 		render_import_buttons(frm);
 	},
 });
@@ -58,7 +70,13 @@ function render_filters_editor(frm) {
 	const doctype = frm.doc.doctype_to_import;
 	if (frm.doc.source !== DOCTYPE_IMPORT_SOURCE || !doctype) return;
 
-	const $box = make_filters_box($wrapper, doctype);
+	const $box = make_editor_box(
+		$wrapper,
+		__("Filters"),
+		__("Only {0} records matching all of these filters are imported. Leave empty to import all.", [
+			__(doctype),
+		])
+	);
 	frappe.model.with_doctype(doctype, () => {
 		const filter_group = new frappe.ui.FilterGroup({
 			parent: $box,
@@ -72,18 +90,121 @@ function render_filters_editor(frm) {
 	});
 }
 
-function make_filters_box($wrapper, doctype) {
+/** Add a labeled box with a help text to $wrapper, and return the empty box. */
+function make_editor_box($wrapper, label, help) {
 	const $box = $('<div class="filters-box"></div>');
 	$wrapper.append(
-		$('<label class="control-label"></label>').text(__("Filters")),
+		$('<label class="control-label"></label>').text(label),
 		$box,
-		$('<div class="help-box small text-extra-muted"></div>').text(
-			__("Only {0} records matching all of these filters are imported. Leave empty to import all.", [
-				__(doctype),
-			])
-		)
+		$('<div class="help-box small text-extra-muted"></div>').text(help)
 	);
 	return $box;
+}
+
+/**
+ * Draw the filter on what people did with a broadcast's message.
+ * The other fields depend on the channel, so they are drawn again when it changes.
+ */
+async function render_message_activity(frm, { focus_channel = false } = {}) {
+	const channels = await frm.activity_channels;
+	const $wrapper = frm.get_field("message_activity_editor").$wrapper;
+	$wrapper.empty().addClass(FILTERS_EDITOR_CLASS);
+	if (frm.doc.source !== DOCTYPE_IMPORT_SOURCE || !frm.doc.doctype_to_import) return;
+
+	const setting = saved_message_activity(frm);
+	const names = channels.map((c) => c.channel);
+	// a saved channel that cannot be used now stays visible, so it can be taken off
+	if (setting.channel && !names.includes(setting.channel)) names.push(setting.channel);
+	if (!names.length) return;
+
+	let is_ready = false;
+	const current = channels.find((c) => c.channel === setting.channel);
+	const group = new frappe.ui.FieldGroup({
+		body: make_editor_box(
+			$wrapper,
+			__("Message Activity"),
+			__(
+				"Uses the broadcasts you sent. With a Remove choice, people who never got a message stay in the list."
+			)
+		),
+		fields: message_activity_fields(names, current, {
+			get_template: () => group.get_value("template"),
+			on_change: (fieldname) => is_ready && save_message_activity(frm, group, channels, fieldname),
+		}),
+	});
+	group.make();
+	await group.set_values({ show: current?.show[0].value, ...setting });
+	is_ready = true;
+	if (focus_channel) group.get_field("channel").set_focus();
+}
+
+/** The saved filter as an object, {} when there is none or it cannot be read. */
+function saved_message_activity(frm) {
+	try {
+		return JSON.parse(frm.doc.message_activity || "{}") || {};
+	} catch {
+		return {};
+	}
+}
+
+/** The fields of the filter: the channel, and the rest for the current channel. */
+function message_activity_fields(names, current, { get_template, on_change }) {
+	const channels = names.map((name) => ({ value: name, label: __(name) }));
+	const fields = [
+		{
+			fieldname: "channel",
+			label: __("Channel"),
+			fieldtype: "Select",
+			options: [{ value: "", label: __("Any") }, ...channels],
+		},
+	];
+	if (current) {
+		const broadcast_filters = () => {
+			const template = get_template();
+			const by_template = ["Broadcast Channel", current.template_field, "=", template];
+			return {
+				filters: template ? [...current.broadcast_filters, by_template] : current.broadcast_filters,
+			};
+		};
+		// a deleted template or broadcast stays visible: the import names it, and it can be taken off
+		const link = { fieldtype: "Link", only_select: 1, ignore_link_validation: 1 };
+		fields.push(
+			{ fieldname: "show", label: __("Show"), fieldtype: "Select", options: current.show },
+			{
+				fieldname: "template",
+				label: __("Template"),
+				options: current.template_doctype,
+				placeholder: __("Any template"),
+				get_query: () => ({ filters: current.template_filters }),
+				filter_description: __("Disabled templates are included."),
+				...link,
+			},
+			{
+				fieldname: "broadcast",
+				label: __("Broadcast"),
+				options: "Broadcast",
+				placeholder: __("Any broadcast"),
+				get_query: broadcast_filters,
+				...link,
+			},
+			{ fieldname: "sent_from", label: __("Sent From"), fieldtype: "Date", placeholder: __("Any date") },
+			{ fieldname: "sent_to", label: __("Sent To"), fieldtype: "Date", placeholder: __("Any date") }
+		);
+	}
+	return fields.map((df) => ({ ...df, onchange: () => on_change(df.fieldname) }));
+}
+
+/** Write the filter to the form after the field `changed`. The choices and links belong to one channel. */
+async function save_message_activity(frm, group, channels, changed) {
+	let values = group.get_values(true);
+	if (changed === "channel") {
+		const show = channels.find((c) => c.channel === values.channel)?.show[0].value;
+		values = { channel: values.channel, show, sent_from: values.sent_from, sent_to: values.sent_to };
+	}
+	await frm.set_value("message_activity", values.channel ? JSON.stringify(values) : "");
+	if (changed === "channel") render_message_activity(frm, { focus_channel: true });
+	// the broadcasts to choose from depend on the template
+	if (changed === "template") group.set_value("broadcast", "");
 }
 
 function saved_filters(raw, doctype) {
