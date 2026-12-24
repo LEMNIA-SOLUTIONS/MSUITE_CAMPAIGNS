@@ -1369,6 +1369,72 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 
 
 @frappe.whitelist()
+def preview_whatsapp(doc: str, individual_rows: str = "[]", sample: int = 0) -> dict:
+	"""Show a broadcast's WhatsApp message for one sample recipient, before launch.
+
+	The WhatsApp counterpart of `preview_email`: the broadcast may be unsaved, the samples are
+	the people the WhatsApp channel would reach, and `sample` picks one of them (wrapping around).
+
+	Params:
+		doc: Broadcast as JSON (the form's current content).
+		individual_rows: JSON list of {address, recipient_name} when the source is Individual.
+		sample: Index of the sample recipient.
+
+	Returns:
+		dict: what the WhatsApp adapter's `preview` gives (template_name, header_type, header,
+			body, footer, buttons, to, recipient_name, unfilled), with sample, total and skipped.
+
+	Raises:
+		frappe.PermissionError: If the user cannot read Broadcasts, the Recipient List or the template.
+		frappe.ValidationError: If there is no WhatsApp channel, no template, or WhatsApp is not installed.
+	"""
+	from msuite_campaigns.broadcast.adapters import get_channel_adapter
+	from msuite_campaigns.broadcast.record_fields import fill_from_records, fill_names
+	from msuite_core.services.validation import phone as phone_validator
+
+	frappe.has_permission("Broadcast", "read", throw=True)
+	data = _loads(doc, {})
+	data["doctype"] = "Broadcast"
+	b_doc = frappe.get_doc(data)
+	b_doc._compile_template_variables()
+	row = next((r for r in b_doc.channels or [] if r.channel == "WhatsApp"), None)
+	if not row:
+		frappe.throw(_("Turn on the WhatsApp channel to preview it."))
+	preview = (get_channel_adapter("WhatsApp") or {}).get("preview")
+	if not callable(preview):
+		frappe.throw(_("WhatsApp preview is not available."))
+
+	samples: list[dict] = []
+	# people the message does not go to, by reason: the preview counts only the others
+	skipped: dict[str, int] = {}
+	if b_doc.recipient_source == "Recipient List" and b_doc.recipient_list:
+		frappe.has_permission("Recipient List", "read", doc=b_doc.recipient_list, throw=True)
+		rec_list = frappe.get_doc("Recipient List", b_doc.recipient_list)
+		samples = [
+			{"address": c["phone_e164"], "recipient_name": c["full_name"], "recipient_data": c["recipient_data"]}
+			for c in rec_list.contacts_for("WhatsApp")
+		]
+		skipped = rec_list.rejection_breakdown("WhatsApp")
+	elif b_doc.recipient_source == "Individual":
+		region = phone_validator.get_system_default_region()
+		for r in _loads(individual_rows, []):
+			parsed = phone_validator.normalize(str(r.get("address") or "").strip(), region)
+			if parsed.get("e164") and parsed.get("status") == phone_validator.VALID:
+				samples.append({"address": parsed["e164"], "recipient_name": r.get("recipient_name") or ""})
+			else:
+				skipped["Invalid phone number"] = skipped.get("Invalid phone number", 0) + 1
+
+	total = len(samples)
+	index = cint(sample) % total if total else 0
+	recipient = samples[index] if total else {"address": "", "recipient_name": ""}
+
+	# the same values the message gets at launch, read from the recipient's record
+	fill_from_records(b_doc, "WhatsApp", [recipient], check_permissions=True)
+	fill_names("WhatsApp", [recipient], check_permissions=True)
+	return {**preview(b_doc, row, recipient), "sample": index, "total": total, "skipped": skipped}
+
+
+@frappe.whitelist()
 def get_broadcast_skipped(name: str) -> dict:
 	"""The people a launched Broadcast left out, and why.
 

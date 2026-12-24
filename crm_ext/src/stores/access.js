@@ -1,5 +1,6 @@
-// Whether the subscription includes Campaigns. Without it, the Recipients,
-// Broadcasts and Unsubscribes rows show a lock and their pages show "Locked".
+// Whether the subscription includes Campaigns. Without it, the sidebar has no
+// Recipients, Broadcasts and Unsubscribes rows, and their pages show "Locked"
+// when opened by their address.
 // Display only: the server checks each write against the plan.
 import { call } from 'frappe-ui'
 import { reactive } from 'vue'

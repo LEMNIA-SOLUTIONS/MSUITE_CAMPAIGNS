@@ -59,6 +59,29 @@
       <div class="rounded-xl border border-outline-gray-2">
         <div class="flex items-center justify-between border-b border-outline-gray-2 px-5 py-3.5">
           <span class="text-base font-semibold text-ink-gray-9">{{ __('Performance') }}</span>
+          <!-- each channel's own numbers, when it has more than one -->
+          <div
+            v-if="channels.length > 1"
+            class="flex items-center gap-0.5 rounded-lg bg-surface-gray-2 p-0.5"
+            role="group"
+            :aria-label="__('Channel')"
+          >
+            <button
+              v-for="choice in perfChoices"
+              :key="choice.value"
+              type="button"
+              class="rounded-md px-2.5 py-1 text-sm"
+              :class="
+                perfChannel === choice.value
+                  ? 'bg-surface-base font-medium text-ink-gray-9 shadow-sm'
+                  : 'text-ink-gray-6 hover:text-ink-gray-8'
+              "
+              :aria-pressed="perfChannel === choice.value"
+              @click="setPerfChannel(choice.value)"
+            >
+              {{ choice.label }}
+            </button>
+          </div>
         </div>
         <!-- every number in one row -->
         <div class="grid" :class="GRID_COLS[metrics.length] || 'grid-cols-5'">
@@ -97,10 +120,10 @@
           </div>
         </div>
         <!-- who it left out, and why -->
-        <div v-if="skipped.total" class="border-t border-outline-gray-2 px-5 py-3 text-base">
+        <div v-if="shownSkipped.total" class="border-t border-outline-gray-2 px-5 py-3 text-base">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span class="font-medium text-ink-gray-9">{{ __('Skipped: {0}', [skipped.total]) }}</span>
-            <span v-for="(count, reason) in skipped.by_reason" :key="reason" class="text-ink-gray-6">
+            <span class="font-medium text-ink-gray-9">{{ __('Skipped: {0}', [shownSkipped.total]) }}</span>
+            <span v-for="(count, reason) in shownSkipped.by_reason" :key="reason" class="text-ink-gray-6">
               {{ __(reason) }}: {{ count }}
             </span>
             <button
@@ -113,7 +136,7 @@
           </div>
           <div v-if="showSkipped" class="mt-2 divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2">
             <div
-              v-for="(person, idx) in skipped.rows"
+              v-for="(person, idx) in shownSkipped.rows"
               :key="idx"
               class="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.3fr)] gap-3 px-3 py-2 text-sm"
             >
@@ -531,24 +554,42 @@ const sentAt = computed(() => {
 })
 
 // --- performance ---
+// All channels together, or the one picked in the Performance header.
+const perfChannel = ref('')
+const perfChoices = computed(() => [
+  { value: '', label: __('All') },
+  ...channels.value.map((ch) => ({ value: ch.channel, label: __(ch.channel) })),
+])
+const perfChannels = computed(() =>
+  perfChannel.value ? channels.value.filter((ch) => ch.channel === perfChannel.value) : channels.value,
+)
+function perfSum(field) {
+  return perfChannels.value.reduce((total, ch) => total + (ch[field] || 0), 0)
+}
+// The recipients below show the same channel
+function setPerfChannel(channel) {
+  perfChannel.value = channel
+  loadRecipients()
+}
+
 // Email counts opens; WhatsApp and SMS count read receipts.
-const hasEmail = computed(() => channels.value.some((ch) => ch.channel === 'Email'))
+const hasEmail = computed(() => perfChannels.value.some((ch) => ch.channel === 'Email'))
 const openedLabel = computed(() => (hasEmail.value ? __('Opened') : __('Read')))
 
 const funnel = computed(() => {
-  const recipientsN = sum('recipient_count')
-  const sent = sum('sent_count')
+  const recipientsN = perfSum('recipient_count')
+  const sent = perfSum('sent_count')
   // Delivered is a provider's receipt: WhatsApp and SMS send one, email does
   // not (SMTP, Gmail and Outlook never confirm delivery), so email leaves it out.
-  const receipted = channels.value.filter((ch) => ch.channel !== 'Email')
+  const receipted = perfChannels.value.filter((ch) => ch.channel !== 'Email')
   const delivered = receipted.reduce((total, ch) => total + (ch.delivered_count || 0), 0)
   const receiptedSent = receipted.reduce((total, ch) => total + (ch.sent_count || 0), 0)
-  const opened = channels.value.reduce(
+  const opened = perfChannels.value.reduce(
     (total, ch) => total + (ch.channel === 'Email' ? ch.opened_count || 0 : ch.read_count || 0),
     0,
   )
   const openBase = hasEmail.value ? sent : delivered || sent
-  const clicked = sum('clicked_count')
+  const clicked = perfSum('clicked_count')
   return [
     { label: __('Sent'), value: sent, filter: 'Sent', pct: pct(sent, recipientsN), note: __('{0}% of recipients', [pct(sent, recipientsN)]) },
     ...(receipted.length ? [{
@@ -581,9 +622,9 @@ const funnel = computed(() => {
 // Problems. A failed message was never sent, so failures are a share of the
 // recipients; bounces and unsubscribes are a share of what was sent.
 const extras = computed(() => {
-  const sent = sum('sent_count')
-  const recipientsN = sum('recipient_count')
-  const failed = sum('failed_count')
+  const sent = perfSum('sent_count')
+  const recipientsN = perfSum('recipient_count')
+  const failed = perfSum('failed_count')
   const share = (n) => ({ pct: pct(n, sent), note: __('{0}% of sent', [pct(n, sent)]) })
   return [
     {
@@ -594,8 +635,8 @@ const extras = computed(() => {
       pct: pct(failed, recipientsN),
       note: __('{0}% of recipients', [pct(failed, recipientsN)]),
     },
-    { label: __('Bounced'), value: sum('bounced_count'), bad: true, filter: 'Bounced', ...share(sum('bounced_count')) },
-    { label: __('Unsubscribed'), value: sum('unsubscribed_count'), bad: true, filter: 'Unsubscribed', ...share(sum('unsubscribed_count')) },
+    { label: __('Bounced'), value: perfSum('bounced_count'), bad: true, filter: 'Bounced', ...share(perfSum('bounced_count')) },
+    { label: __('Unsubscribed'), value: perfSum('unsubscribed_count'), bad: true, filter: 'Unsubscribed', ...share(perfSum('unsubscribed_count')) },
   ]
 })
 
@@ -671,15 +712,17 @@ async function loadRecipients(more = false) {
   if (more) busy.value = 'more'
   const term = search.value
   const status = statusFilter.value
+  const channel = perfChannel.value
   try {
     const res = await call(`${API}.get_broadcast_recipients`, {
       name: name.value,
       search: term,
       status,
+      channel,
       start: more ? recipients.value.length : 0,
       length: PAGE,
     })
-    if (term !== search.value || status !== statusFilter.value) return
+    if (term !== search.value || status !== statusFilter.value || channel !== perfChannel.value) return
     recipients.value = more ? [...recipients.value, ...(res?.rows || [])] : res?.rows || []
     recipientTotal.value = res?.total || 0
   } catch (err) {
@@ -702,6 +745,14 @@ watch(
 
 // --- skipped: left out at launch, or already unsubscribed when it was sent ---
 const skipped = ref({ total: 0, by_reason: {}, rows: [] })
+// the skipped people of the channel picked under Performance; the server counts the same rows
+const shownSkipped = computed(() => {
+  if (!perfChannel.value) return skipped.value
+  const rows = (skipped.value.rows || []).filter((row) => row.channel === perfChannel.value)
+  const by_reason = {}
+  for (const row of rows) by_reason[row.reason] = (by_reason[row.reason] || 0) + 1
+  return { total: rows.length, by_reason, rows }
+})
 const showSkipped = ref(false)
 async function loadSkipped() {
   try {
