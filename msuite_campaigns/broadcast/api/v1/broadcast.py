@@ -50,11 +50,24 @@ from msuite_campaigns.broadcast.constants import (
 )
 from msuite_campaigns.broadcast.permissions import has_permission as broadcast_has_permission
 from msuite_campaigns.broadcast.permissions import permitted_channels
+from msuite_campaigns.broadcast.record_fields import (
+	can_read_all_values,
+	filled_name_rows,
+	hide_unreadable_values,
+)
+from msuite_campaigns.broadcast.recipients import (
+	count_recipients,
+	count_retrying,
+	delete_unsent_recipients,
+	get_recipient,
+	get_recipients,
+)
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 from msuite_core.utils.db import count_rows
 
 MAX_PAGE_LENGTH: int = 100
 EXPORT_LIMIT: int = 10000
+RECIPIENT_READ_BATCH: int = 1000
 MAX_BULK_DELETE_LIMIT: int = 50
 
 
@@ -488,17 +501,7 @@ def get_broadcast(name: str) -> dict:
 	if CHANNEL_WHATSAPP not in user_channels:
 		doc_dict["products"] = []
 
-	retrying_counts_raw = frappe.db.sql(
-		"""
-		SELECT channel, COUNT(*) AS retrying_count
-		FROM `tabBroadcast Recipient`
-		WHERE broadcast = %(broadcast)s AND status = 'Retrying'
-		GROUP BY channel
-		""",
-		{"broadcast": name},
-		as_dict=True,
-	)
-	retrying_by_channel = {r["channel"]: cint(r["retrying_count"]) for r in retrying_counts_raw}
+	retrying_by_channel = count_retrying(name)
 
 	for ch in doc_dict.get("channels", []):
 		ch_name = ch.get("channel")
@@ -672,9 +675,9 @@ def save_broadcast(
 
 	results: dict[str, Any] = {}
 	if cint(launch):
-		b_doc.check_ready_to_launch()
-		_check_send_times_not_past(b_doc)
 		parsed_rows = _loads(individual_rows, [])
+		b_doc.check_ready_to_launch(parsed_rows)
+		_check_send_times_not_past(b_doc)
 		try:
 			from msuite_campaigns.broadcast import hub
 			results = hub.launch(b_doc.name, individual_rows=parsed_rows)
@@ -688,12 +691,14 @@ def save_broadcast(
 
 
 @frappe.whitelist(methods=["POST"])
-def launch_broadcast(name: str, individual_rows: str = "[]") -> dict:
+def launch_broadcast(name: str, individual_rows: str = "[]", allow_blank_variables: int = 0) -> dict:
 	"""Launch a Broadcast via hub.launch or lifecycle.launch.
 
 	Params:
 		name: Broadcast document name.
 		individual_rows: JSON string of individual recipient rows.
+		allow_blank_variables: 1 to launch though some emails have an empty variable,
+			after the person saw that warning.
 
 	Returns:
 		dict: Mapping of channel name to its resulting status string.
@@ -707,9 +712,9 @@ def launch_broadcast(name: str, individual_rows: str = "[]") -> dict:
 	"""
 	frappe.has_permission("Broadcast", "write", doc=name, throw=True)
 	broadcast_doc = frappe.get_doc("Broadcast", name)
-	broadcast_doc.check_ready_to_launch()
+	parsed_rows = _loads(individual_rows, []) or _loads(broadcast_doc.get("individual_recipients"), [])
+	broadcast_doc.check_ready_to_launch(parsed_rows, allow_blank_variables=bool(cint(allow_blank_variables)))
 	_check_send_times_not_past(broadcast_doc)
-	parsed_rows = _loads(individual_rows, [])
 
 	try:
 		from msuite_campaigns.broadcast import hub
@@ -871,7 +876,31 @@ def retry_failed_broadcast(name: str, channel: str = "") -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def delete_broadcasts(names: str) -> dict:
+def retry_broadcast_recipient(name: str, recipient: str) -> dict:
+	"""Send one failed recipient of a Broadcast again.
+
+	Params:
+		name: Broadcast document name.
+		recipient: Name of the recipient's Channel Message.
+
+	Returns:
+		dict: Mapping of the recipient's channel to its new status.
+
+	Exceptions:
+		frappe.PermissionError: If user lacks write permission on Broadcast.
+		frappe.ValidationError: If the recipient cannot be sent again now.
+
+	Side effects:
+		Updates the recipient, channel and Broadcast status; enqueues delivery.
+	"""
+	frappe.has_permission("Broadcast", "write", doc=name, throw=True)
+	from msuite_campaigns.broadcast import hub
+
+	return hub.retry_recipient(name, recipient)
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_broadcasts(names: str, unlink: int | str = 0) -> dict:
 	"""Delete multiple Broadcast documents in batch, returning per-item outcomes.
 
 	Requires delete permission per document, refuses deletion of Queued or In Progress
@@ -879,9 +908,14 @@ def delete_broadcasts(names: str) -> dict:
 
 	Params:
 		names: JSON string of Broadcast document names.
+		unlink: When truthy, first clear the reference to each broadcast on
+			records that point at it (such as Channel Message), so they are
+			kept but no longer block the delete.
 
 	Returns:
-		dict: {"deleted": list[str], "failed": list[dict[str, str]]}.
+		dict: {"deleted": list[str], "failed": list[dict]}. A failure caused
+		by linked records carries "linked": True, so the caller can offer to
+		unlink them.
 
 	Exceptions:
 		frappe.PermissionError: If user is Guest.
@@ -930,14 +964,65 @@ def delete_broadcasts(names: str) -> dict:
 		savepoint = f"delete_broadcast_{len(deleted) + len(failed)}"
 		frappe.db.savepoint(savepoint)
 		try:
+			if cint(unlink):
+				unlink_broadcast_references(b_name)
 			frappe.delete_doc("Broadcast", b_name, ignore_permissions=True)
 			deleted.append(b_name)
 		except Exception as e:
 			frappe.db.rollback(save_point=savepoint)
 			frappe.clear_messages()
-			failed.append({"name": b_name, "reason": frappe.utils.strip_html(str(e))[:200]})
+			failure = {"name": b_name, "reason": frappe.utils.strip_html(str(e))[:200]}
+			if isinstance(e, frappe.LinkExistsError):
+				failure["linked"] = True
+			failed.append(failure)
 
 	return {"deleted": deleted, "failed": failed}
+
+
+def unlink_broadcast_references(name: str) -> None:
+	"""Clear every reference to a broadcast held by a record of another doctype.
+
+	Records that point at the broadcast, through a Link field (such as a
+	Channel Message's broadcast) or a reference pair (its reference_doctype
+	and reference_name), are kept; only the reference is cleared, so the
+	broadcast can be deleted. Its messages that are in no conversation are deleted
+	first, because without the reference nothing would find them again. Old Broadcast
+	Recipient rows are left alone: the broadcast deletes them itself.
+
+	Params:
+		name: Broadcast document name.
+
+	Side effects:
+		Deletes the broadcast's unsent messages. Sets the reference fields to NULL on
+		the linked records.
+	"""
+	delete_unsent_recipients(name)
+
+	from frappe.model.dynamic_links import get_dynamic_link_map
+	from frappe.model.rename_doc import get_link_fields
+
+	for field in get_link_fields("Broadcast"):
+		if field.get("issingle") or field["parent"] == "Broadcast Recipient":
+			continue
+		table = frappe.qb.DocType(field["parent"])
+		(
+			frappe.qb.update(table)
+			.set(table[field["fieldname"]], None)
+			.where(table[field["fieldname"]] == name)
+		).run()
+
+	for df in get_dynamic_link_map().get("Broadcast", []):
+		meta = frappe.get_meta(df.parent)
+		if meta.issingle or meta.istable:
+			continue
+		table = frappe.qb.DocType(df.parent)
+		(
+			frappe.qb.update(table)
+			.set(table[df.options], None)
+			.set(table[df.fieldname], None)
+			.where(table[df.options] == "Broadcast")
+			.where(table[df.fieldname] == name)
+		).run()
 
 
 @frappe.whitelist()
@@ -983,17 +1068,7 @@ def get_broadcast_progress(name: str) -> dict:
 		],
 	)
 
-	retrying_counts_raw = frappe.db.sql(
-		"""
-		SELECT channel, COUNT(*) AS retrying_count
-		FROM `tabBroadcast Recipient`
-		WHERE broadcast = %(broadcast)s AND status = 'Retrying'
-		GROUP BY channel
-		""",
-		{"broadcast": name},
-		as_dict=True,
-	)
-	retrying_by_channel = {r["channel"]: cint(r["retrying_count"]) for r in retrying_counts_raw}
+	retrying_by_channel = count_retrying(name)
 
 	progress: dict[str, dict[str, Any]] = {}
 	for row in channel_rows:
@@ -1030,6 +1105,9 @@ def _recipient_status_filters(status: str, channel: str = "") -> list[list[Any]]
 		return [["status", "in", _SENT_STATUSES], ["sent_at", "is", "set"]]
 	if status == "Delivered":
 		return [["status", "in", ["Delivered", "Read"]]]
+	# The Unsubscribed tile counts those who unsubscribed after it was sent
+	if status == "Unsubscribed":
+		return [["status", "=", status], ["sent_at", "is", "set"]]
 	return [["status", "=", status]]
 
 
@@ -1045,7 +1123,9 @@ def get_broadcast_recipients(
 ) -> dict:
 	"""Fetch recipient rows for a Broadcast with search, filtering, and export.
 
-	Rows are strictly channel-permission filtered via recipient_query_conditions.
+	The rows are Channel Messages, which the Campaign, Email, WhatsApp and SMS roles
+	cannot read. So this checks the Broadcast instead, and returns only the rows of the
+	channels that the user may see.
 
 	Params:
 		name: Broadcast document name.
@@ -1066,24 +1146,34 @@ def get_broadcast_recipients(
 		Queries the database.
 	"""
 	frappe.has_permission("Broadcast", "read", doc=name, throw=True)
-	frappe.has_permission("Broadcast Recipient", "read", throw=True)
 
 	user_channels = permitted_channels(frappe.session.user)
 	target_channel = str(channel).strip() if channel and str(channel).strip() else ""
 
-	if target_channel and target_channel not in user_channels:
+	if not user_channels or (target_channel and target_channel not in user_channels):
 		return {"rows": [], "total": 0}
 
-	filters: list[Any] = [["broadcast", "=", name]]
-	if target_channel:
-		filters.append(["channel", "=", target_channel])
+	filters: list[Any] = [
+		["broadcast", "=", name],
+		["channel", "in", [target_channel] if target_channel else sorted(user_channels)],
+	]
 	if status and str(status).strip():
 		filters.extend(_recipient_status_filters(str(status).strip(), target_channel))
 
+	b_doc = frappe.get_doc("Broadcast", name)
 	or_filters: list[Any] = []
-	if search and str(search).strip():
-		term = f"%{str(search).strip()}%"
-		or_filters = [["address", "like", term], ["recipient_name", "like", term]]
+	search_term = str(search).strip() if search else ""
+	if search_term:
+		term = f"%{search_term}%"
+		if can_read_all_values():
+			or_filters = [["address", "like", term], ["recipient_name", "like", term]]
+		else:
+			matched_names = _visible_name_matches(b_doc, [*filters, ["recipient_name", "like", term]])
+			or_filters = (
+				[["address", "like", term], ["name", "in", matched_names]]
+				if matched_names
+				else [["address", "like", term]]
+			)
 
 	fields = [
 		"name",
@@ -1106,21 +1196,15 @@ def get_broadcast_recipients(
 		"credits",
 		"source_contact",
 		"recipient_data",
+		"filled_from",
 	]
 
 	if cint(export):
-		rows = frappe.get_list(
-			"Broadcast Recipient",
-			filters=filters,
-			or_filters=or_filters or None,
-			fields=fields,
-			order_by="idx asc, creation asc",
-			start=0,
-			limit_page_length=EXPORT_LIMIT + 1,
-		)
+		rows = get_recipients(filters, fields, or_filters, limit=EXPORT_LIMIT + 1)
 		truncated = len(rows) > EXPORT_LIMIT
 		if truncated:
 			rows = rows[:EXPORT_LIMIT]
+		hide_unreadable_values(b_doc, rows)
 		return {"rows": _with_failure_labels(rows), "total": len(rows), "truncated": truncated}
 
 	start = max(0, cint(start))
@@ -1135,28 +1219,35 @@ def get_broadcast_recipients(
 		)
 		total = cint(ch_count)
 	else:
-		total_res = frappe.get_list(
-			"Broadcast Recipient",
-			filters=filters,
-			or_filters=or_filters or None,
-			fields=[{"COUNT": "name", "as": "total"}],
-		)
-		total = cint(total_res[0].get("total")) if total_res else 0
+		total = count_recipients(filters, or_filters)
 
 	if total == 0 or start >= total:
 		return {"rows": [], "total": total}
 
-	rows = frappe.get_list(
-		"Broadcast Recipient",
-		filters=filters,
-		or_filters=or_filters or None,
-		fields=fields,
-		order_by="idx asc, creation asc",
-		start=start,
-		limit_page_length=length,
-	)
-
+	# In name order, not by creation: a send changes creation, and rows would move between pages
+	rows = get_recipients(filters, fields, or_filters, start=start, limit=length)
+	hide_unreadable_values(b_doc, rows)
 	return {"rows": _with_failure_labels(rows), "total": total}
+
+
+def _visible_name_matches(b_doc: Any, filters: list) -> list[str]:
+	"""Return the recipients matching `filters` whose recipient_name the session user may read.
+
+	Reads every match, RECIPIENT_READ_BATCH at a time, so none is missed in a large broadcast.
+	"""
+	matched: list[str] = []
+	last_name = ""
+	while True:
+		batch = get_recipients(
+			[*filters, ["name", ">", last_name]],
+			["name", "channel", "address", "recipient_name", "filled_from"],
+			limit=RECIPIENT_READ_BATCH,
+		)
+		if not batch:
+			return matched
+		last_name = batch[-1]["name"]
+		hide_unreadable_values(b_doc, batch)
+		matched.extend(row["name"] for row in batch if row.get("recipient_name"))
 
 
 def _with_failure_labels(rows: list[dict]) -> list[dict]:
@@ -1176,6 +1267,34 @@ def _email_adapter_call(key: str, *args) -> Any:
 	if not callable(fn):
 		frappe.throw(_("Email preview is not available."))
 	return fn(*args)
+
+
+@frappe.whitelist()
+def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
+	"""What the launch check would warn about, for the confirm box, before anything is saved.
+
+	Params:
+		doc: Broadcast as JSON: the form's current content, saved or not.
+		individual_rows: JSON list of {address, recipient_name} when the source is Individual.
+
+	Returns:
+		dict: {"blank_variables": the warning text, or ""}
+	"""
+	from msuite_campaigns.broadcast import template_check
+
+	frappe.has_permission("Broadcast", "read", throw=True)
+	data = _loads(doc, {})
+	data["doctype"] = "Broadcast"
+	b_doc = frappe.get_doc(data)
+	if b_doc.recipient_source == "Recipient List" and b_doc.recipient_list:
+		frappe.has_permission("Recipient List", "read", doc=b_doc.recipient_list, throw=True)
+	b_doc._compile_template_variables()
+	try:
+		b_doc.check_email_variables_filled(_loads(individual_rows, []))
+	except template_check.BlankTemplateVariables as exc:
+		frappe.clear_messages()
+		return {"blank_variables": str(exc)}
+	return {"blank_variables": ""}
 
 
 @frappe.whitelist()
@@ -1210,6 +1329,8 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 		frappe.throw(_("Turn on the Email channel to preview it."))
 
 	samples: list[dict] = []
+	# people the email does not go to, by reason: the preview counts only the others
+	skipped: dict[str, int] = {}
 	if b_doc.recipient_source == "Recipient List" and b_doc.recipient_list:
 		frappe.has_permission("Recipient List", "read", doc=b_doc.recipient_list, throw=True)
 		rec_list = frappe.get_doc("Recipient List", b_doc.recipient_list)
@@ -1217,29 +1338,88 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 			{"address": c["email"], "recipient_name": c["full_name"], "recipient_data": c["recipient_data"]}
 			for c in rec_list.contacts_for("Email")
 		]
+		skipped = rec_list.rejection_breakdown("Email")
 	elif b_doc.recipient_source == "Individual":
 		for r in _loads(individual_rows, []):
 			address = (r.get("address") or r.get("email") or "").strip()
 			if address and validate_email_address(address, throw=False):
 				samples.append({"address": address, "recipient_name": r.get("recipient_name") or ""})
+			else:
+				reason = "Not an email address" if address and "@" not in address else "Invalid email address"
+				skipped[reason] = skipped.get(reason, 0) + 1
 
 	total = len(samples)
 	index = cint(sample) % total if total else 0
 	recipient = samples[index] if total else {"address": "", "recipient_name": ""}
 
 	from msuite_campaigns.broadcast import template_check
+	from msuite_campaigns.broadcast.record_fields import fill_from_records, fill_names
 
-	unfilled = template_check.unfilled_variables(
-		template_check.template_variables(row.email_template, row.subject_override),
-		template_check.mapped_variables(row),
-		[recipient.get("recipient_data")],
-	)
+	# the same values the email gets at launch, read from the recipient's record
+	fill_from_records(b_doc, "Email", [recipient], check_permissions=True)
+	fill_names("Email", [recipient], check_permissions=True)
+
+	# the same rule as the launch warning: a variable used without a default and empty here
+	required = template_check.required_variables(row.email_template, row.subject_override)
+	required.discard("email_address")
+	unfilled = template_check.empty_variables(required, template_check.variable_mapping(row), [recipient])
 	return {
 		**_email_adapter_call("preview", b_doc, row, recipient),
 		"sample": index,
 		"total": total,
+		"skipped": skipped,
 		"unfilled": list(unfilled),
 	}
+
+
+@frappe.whitelist()
+def get_broadcast_skipped(name: str) -> dict:
+	"""The people a launched Broadcast left out, and why.
+
+	Two kinds: those its channels dropped from the list at launch (no address,
+	invalid, duplicate, unsubscribed on the list), kept on each channel row, and
+	those skipped when it was sent because they had already unsubscribed.
+
+	Params:
+		name: Broadcast document name.
+
+	Returns:
+		dict: {"total": int, "by_reason": {reason: count}, "rows": [{"name", "address",
+			"reason", "channel"}]}; rows hold at most the first 1000 per channel.
+	"""
+	frappe.has_permission("Broadcast", "read", doc=name, throw=True)
+	user_channels = permitted_channels(frappe.session.user)
+	b_doc = frappe.get_doc("Broadcast", name)
+
+	rows: list[dict] = []
+	already_rows: list[dict] = []
+	by_reason: dict[str, int] = {}
+	for ch in b_doc.channels or []:
+		if ch.channel not in user_channels:
+			continue
+		for skipped in _loads(ch.get("skipped_contacts"), []):
+			rows.append({**skipped, "channel": ch.channel})
+		already = get_recipients(
+			{"broadcast": name, "channel": ch.channel, "status": "Unsubscribed", "sent_at": ["is", "not set"]},
+			["name", "channel", "address", "recipient_name", "recipient_data", "filled_from"],
+			limit=1000,
+		)
+		already_rows.extend(already)
+
+	if already_rows:
+		hide_unreadable_values(b_doc, already_rows)
+		rows += [
+			{
+				"name": r.get("recipient_name") or "",
+				"address": r.get("address"),
+				"reason": "Already unsubscribed",
+				"channel": r.get("channel"),
+			}
+			for r in already_rows
+		]
+	for row in rows:
+		by_reason[row["reason"]] = by_reason.get(row["reason"], 0) + 1
+	return {"total": len(rows), "by_reason": by_reason, "rows": rows}
 
 
 @frappe.whitelist()
@@ -1248,45 +1428,42 @@ def get_sent_email(name: str, recipient: str) -> dict:
 
 	Uses the copy kept when it was sent, made safe to view (no open pixel, real
 	link addresses, inert unsubscribe link). When no copy was kept it is rebuilt
-	from the template, which may have changed since: `rebuilt` says so.
+	from the template, which may have changed since: `rebuilt` says so. When
+	the recipient contains values from CRM records or fields the user cannot
+	read, returns `hidden: True` without calling the email adapter.
 
 	Params:
 		name: Broadcast name.
-		recipient: Broadcast Recipient name.
+		recipient: Name of the recipient's Channel Message.
 
 	Returns:
-		dict: subject, html, to, from_email, from_name, rebuilt, and the delivery
-			steps: status, sent_at, delivered_at, opened_at, clicked_at, failure_reason.
+		dict: subject, html, to, from_email, from_name, rebuilt, hidden, and the
+			delivery steps: status, sent_at, delivered_at, opened_at, clicked_at,
+			failure_reason, failure_label.
 
 	Raises:
-		frappe.PermissionError: If the user cannot read the Broadcast.
+		frappe.PermissionError: If the user cannot read the Broadcast or lacks Email channel access.
 		frappe.DoesNotExistError: If the recipient is not on this broadcast's Email channel.
 	"""
 	frappe.has_permission("Broadcast", "read", doc=name, throw=True)
-	row = frappe.db.get_value(
-		"Broadcast Recipient",
+	if CHANNEL_EMAIL not in permitted_channels(frappe.session.user):
+		frappe.throw(_("You do not have permission to view sent emails."), frappe.PermissionError)
+	row = get_recipient(
 		{"name": recipient, "broadcast": name, "channel": "Email"},
 		[
-			"name", "address", "recipient_name", "recipient_data", "status", "provider_message_id",
-			"sent_at", "delivered_at", "opened_at", "clicked_at", "failure_reason", "error_code",
+			"name", "channel", "address", "recipient_name", "recipient_data", "filled_from",
+			"status", "provider_message_id", "sent_at", "delivered_at", "opened_at",
+			"clicked_at", "failure_reason", "error_code",
 		],
-		as_dict=True,
 	)
 	if not row:
 		frappe.throw(_("Recipient not found on this broadcast."), frappe.DoesNotExistError)
 
-	b_doc = frappe.get_doc("Broadcast", name)
-	channel_row = next((r for r in b_doc.channels or [] if r.channel == "Email"), None)
-	email = _email_adapter_call("sent_copy", b_doc, channel_row, row)
-	rebuilt = email is None
-	if rebuilt:
-		email = _email_adapter_call("preview", b_doc, channel_row, row)
-
 	from msuite_campaigns.broadcast.failure_reasons import failure_label
-
-	return {
-		**email,
-		"rebuilt": rebuilt,
+	b_doc = frappe.get_doc("Broadcast", name)
+	row_copy = dict(row)
+	hidden = bool(hide_unreadable_values(b_doc, [row_copy]))
+	status_fields = {
 		"status": row.status,
 		"sent_at": row.sent_at,
 		"delivered_at": row.delivered_at,
@@ -1295,6 +1472,59 @@ def get_sent_email(name: str, recipient: str) -> dict:
 		"failure_reason": row.failure_reason,
 		"failure_label": failure_label(row.failure_reason, row.error_code) if row.failure_reason else "",
 	}
+	if hidden:
+		return {
+			"subject": "",
+			"html": "",
+			"to": row.address,
+			"from_email": "",
+			"from_name": "",
+			"rebuilt": False,
+			"hidden": True,
+			**status_fields,
+		}
+
+	row.pop("filled_from", None)
+	channel_row = next((r for r in b_doc.channels or [] if r.channel == "Email"), None)
+	email = _email_adapter_call("sent_copy", b_doc, channel_row, row)
+	rebuilt = email is None
+	if rebuilt:
+		email = _email_adapter_call("preview", b_doc, channel_row, row)
+
+	return {
+		**email,
+		"rebuilt": rebuilt,
+		"hidden": False,
+		**status_fields,
+	}
+
+
+@frappe.whitelist()
+def email_template_variables(template: str, subject_override: str = "") -> dict:
+	"""The variables an Email Template's subject and body use, for the broadcast form.
+
+	Variables the Email channel fills for every recipient (first_name,
+	recipient_name, email_address) are left out: nothing has to fill them.
+
+	Params:
+		template: Email Template name.
+		subject_override: The channel's subject, used instead of the template's.
+
+	Returns:
+		dict: {"variables": names in alphabetical order, "required": those of them used
+			at least once without a default, such as {{ company or 'your team' }}}.
+
+	Exceptions:
+		frappe.PermissionError: If user cannot read the Email Template.
+	"""
+	from msuite_campaigns.broadcast import template_check
+
+	if not template:
+		return {"variables": [], "required": []}
+	frappe.has_permission("Email Template", "read", doc=template, throw=True)
+	used = template_check.template_variables(template, subject_override) - template_check.BUILTIN_VARIABLES
+	required = template_check.required_variables(template, subject_override) & used
+	return {"variables": sorted(used), "required": sorted(required)}
 
 
 @frappe.whitelist()
@@ -1499,7 +1729,8 @@ def clone_broadcast(name: str) -> dict:
 	"""Clone an existing Broadcast into a new Draft Broadcast with schedule mode and future times preserved.
 
 	Copies schedule_mode, future scheduled_time, child channel rows, products, recipient source,
-	and title with suffix ' (copy)'. Resets channel statuses to 'Draft' and clears counter fields.
+	Reference Doctype and template variables, and title with suffix ' (copy)'. The note
+	(description) is not copied. Resets channel statuses to 'Draft' and clears counter fields.
 	Past scheduled_time values on parent and child channel rows are cleared to None.
 
 	Params:
@@ -1526,10 +1757,18 @@ def clone_broadcast(name: str) -> dict:
 
 	new_doc = frappe.new_doc("Broadcast")
 	new_doc.title = f"{doc.title} (copy)"
-	new_doc.description = doc.description
+	# description is the report's own note about this send: the copy starts without one
 	new_doc.campaign = doc.campaign
 	new_doc.recipient_source = doc.recipient_source
 	new_doc.recipient_list = doc.recipient_list
+	new_doc.individual_recipients = _people_added_by_hand(doc)
+	# Fill template variables from records, and each variable row
+	new_doc.reference_doctype = doc.reference_doctype
+	for var in doc.template_variable_map or []:
+		new_doc.append(
+			"template_variable_map",
+			{"variable": var.variable, "fill_type": var.fill_type, "field": var.field, "value": var.value},
+		)
 	new_doc.status = STATUS_DRAFT
 	new_doc.schedule_mode = doc.schedule_mode or SCHEDULE_SAME
 	new_doc.scheduled_time = _future_scheduled_time_or_none(doc.scheduled_time)
@@ -1575,6 +1814,32 @@ def clone_broadcast(name: str) -> dict:
 
 	new_doc.insert()
 	return new_doc.as_dict()
+
+
+def _people_added_by_hand(doc: Any) -> str | None:
+	"""The people a broadcast sent to by hand, as the form's JSON, for its copy.
+
+	A draft keeps them in `individual_recipients`; a launched one has them as its
+	recipient rows only, one per channel, so those are gathered by address. Names
+	filled from a record are omitted so cloning never turns them into typed names.
+	"""
+	if doc.recipient_source != "Individual":
+		return None
+	if doc.get("individual_recipients"):
+		return doc.individual_recipients
+	rows = get_recipients(
+		{"broadcast": doc.name}, ["name", "channel", "address", "recipient_name", "filled_from"]
+	)
+	if not rows:
+		return None
+	filled = filled_name_rows(rows)
+	people: dict[str, dict] = {}
+	for row in rows:
+		key = (row.address or "").lower()
+		if key and key not in people:
+			name = "" if row.name in filled else (row.recipient_name or "")
+			people[key] = {"recipient_name": name, "address": row.address}
+	return json.dumps(list(people.values())) if people else None
 
 
 @frappe.whitelist()

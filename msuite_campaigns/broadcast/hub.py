@@ -157,6 +157,15 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 				contacts = rec_list.contacts_for(ch)
 				reasons = rec_list.rejection_breakdown(ch)
 				reachable = len(contacts)
+				# people who unsubscribed everywhere are skipped when it is sent, too
+				from msuite_campaigns.broadcast.materializer import _get_opted_out_addresses
+
+				key = "email" if ch == "Email" else "phone_e164"
+				addresses = [c.get(key) for c in contacts if c.get(key)]
+				opted_out = len(_get_opted_out_addresses(ch, addresses)) if addresses else 0
+				if opted_out:
+					reasons["Already unsubscribed"] = reasons.get("Already unsubscribed", 0) + opted_out
+					reachable -= opted_out
 				dropped = sum(reasons.values())
 			else:
 				reachable = 0
@@ -228,6 +237,16 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 	}
 
 
+def _ensure_inbox(row: Any) -> str:
+	"""Return the Inbox that a channel row's messages belong to, created when the channel has none.
+
+	Only call it when `recipients.has_message_log()` is true: it needs the Inbox app.
+	"""
+	from msuite_inbox.inbox.services.outbound import ensure_inbox
+
+	return ensure_inbox(row.channel, row.get(f"{row.channel.lower()}_account"))
+
+
 def launch(
 	broadcast: str,
 	individual_rows: list[dict[str, Any]] | None = None,
@@ -237,10 +256,11 @@ def launch(
 
 	For each targeted channel row:
 	1. Validates channel via adapter's optional `validate_channel`.
-	2. Materializes recipient rows into `tabBroadcast Recipient`.
+	2. Materializes recipient rows into `tabChannel Message`.
 	3. If `recipient_count == 0`, leaves the row in Draft and reports dropped.
-	4. Invokes `lifecycle.launch(broadcast, channel)`.
-	5. If the channel transitioned to `Queued`, calls `hub.start_channel`.
+	4. Puts the rows in the sender account's Inbox, which is created when missing.
+	5. Invokes `lifecycle.launch(broadcast, channel)`.
+	6. If the channel transitioned to `Queued`, calls `hub.start_channel`.
 
 	Each channel executes inside its own database savepoint. A failure in one channel
 	rolls back only that channel's operations, records `launch_error` on the channel row
@@ -273,7 +293,9 @@ def launch(
 		frappe.db.savepoint(sp)
 		try:
 			from msuite_campaigns.broadcast.adapters import require_channel_adapter
+			from msuite_campaigns.broadcast.recipients import require_message_log, set_inbox
 
+			require_message_log()
 			adapter = require_channel_adapter(row.channel)
 			val_fn = adapter.get("validate_channel")
 			if val_fn and callable(val_fn):
@@ -294,6 +316,8 @@ def launch(
 					"error": None,
 				}
 				continue
+
+			set_inbox(broadcast, row.channel, _ensure_inbox(row))
 
 			from msuite_campaigns.broadcast.lifecycle import launch as lifecycle_launch
 
@@ -425,7 +449,8 @@ def pause(broadcast: str, channel: str | None = None) -> dict[str, str]:
 			to pause an AWS row that is already In Progress.
 
 	Side effects:
-		Updates channel and broadcast status to Paused in DB.
+		Updates channel and broadcast status to Paused in DB. Commits before and after
+		(not in tests).
 	"""
 	doc = frappe.get_doc("Broadcast", broadcast)
 	target_rows = [r for r in (doc.channels or []) if not channel or r.channel == channel]
@@ -434,8 +459,10 @@ def pause(broadcast: str, channel: str | None = None) -> dict[str, str]:
 			frappe.throw(_("cannot pause after hand-off to AWS"), frappe.ValidationError)
 
 	from msuite_campaigns.broadcast import lifecycle
+	from msuite_campaigns.broadcast.recipients import run_again_on_clash
 
-	return lifecycle.pause(broadcast, channel=channel)
+	# SMS counts each send on the row that this locks
+	return run_again_on_clash(lambda: lifecycle.pause(broadcast, channel=channel))
 
 
 def resume(broadcast: str, channel: str | None = None) -> dict[str, str]:
@@ -498,6 +525,21 @@ def retry(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	return res
 
 
+def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
+	"""Send one failed recipient again: requeue it and start its channel.
+
+	Side effects:
+		Updates the recipient, channel and Broadcast status, and enqueues delivery.
+	"""
+	from msuite_campaigns.broadcast import lifecycle
+
+	res = lifecycle.retry_recipient(broadcast, recipient)
+	for ch, st in res.items():
+		if st == "Queued":
+			start_channel(broadcast, ch)
+	return res
+
+
 def cancel(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	"""Cancel non-terminal channel rows on a Broadcast.
 
@@ -512,30 +554,17 @@ def cancel(broadcast: str, channel: str | None = None) -> dict[str, str]:
 		frappe.ValidationError: If channel is invalid or transition illegal.
 
 	Side effects:
-		Updates channel and broadcast status to Cancelled in DB, and marks the
-		recipients of cancelled channels not sent yet (Queued or Retrying) as
-		Skipped, so the report does not show them as still waiting.
+		Updates channel and broadcast status to Cancelled in DB. Then marks the recipients
+		of cancelled channels not sent yet (Queued or Retrying) as Skipped, so the report
+		does not show them as still waiting. Commits before and after each (not in tests).
 	"""
 	from msuite_campaigns.broadcast import lifecycle
-	from msuite_campaigns.broadcast.constants import RECIPIENT_STATUS_SKIPPED
 	from msuite_campaigns.broadcast.counters import request_counter_refresh
+	from msuite_campaigns.broadcast.recipients import run_again_on_clash, skip_cancelled_recipients
 
-	results = lifecycle.cancel(broadcast, channel=channel)
-	cancelled = [ch for ch, status in (results or {}).items() if status == "Cancelled"]
-	for ch in cancelled:
-		frappe.db.sql(
-			"""
-			UPDATE `tabBroadcast Recipient`
-			SET `status` = %(skipped)s, `failure_reason` = %(reason)s
-			WHERE `broadcast` = %(broadcast)s AND `channel` = %(channel)s
-				AND `status` IN ('Queued', 'Retrying')
-			""",
-			{
-				"skipped": RECIPIENT_STATUS_SKIPPED,
-				"reason": _("Cancelled before it was sent"),
-				"broadcast": broadcast,
-				"channel": ch,
-			},
-		)
+	# SMS counts each send on the row that this locks
+	results = run_again_on_clash(lambda: lifecycle.cancel(broadcast, channel=channel))
+	for ch in results:
+		skip_cancelled_recipients(broadcast, ch)
 		request_counter_refresh(broadcast, ch)
 	return results

@@ -132,6 +132,74 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 		self.assertIn("empty for 1 of 2 recipients", str(ctx.exception))
 
 
+	def test_an_empty_cell_counts_as_empty(self):
+		rec_list = _recipient_list(
+			[
+				{"email": "a@example.com", "name": "Aditya", "data": {"Name": "Aditya", "company": "Walue"}},
+				{"email": "b@example.com", "name": "Ben", "data": {"Name": "Ben", "company": ""}},
+			]
+		)
+		doc = _broadcast(_template(), rec_list)
+		with self.assertRaises(template_check.BlankTemplateVariables) as ctx:
+			doc.check_email_variables_filled()
+		self.assertIn("{{ company }}: empty for 1 of 2 recipients", str(ctx.exception))
+		self.assertNotIn("{{ Name }}", str(ctx.exception))
+
+	def test_variables_with_a_default_do_not_warn(self):
+		body = (
+			"<p>Hi {{ first_name or 'there' }}, {{ company | default('your team') }}"
+			"{% if title %} ({{ title }}){% endif %}</p>"
+		)
+		rec_list = _recipient_list([{"email": "a@example.com"}, {"email": "b@example.com"}])
+		_broadcast(_template(body, subject="Hello"), rec_list).check_email_variables_filled()
+
+	def test_people_typed_in_are_all_counted(self):
+		doc = _broadcast(_template(), _recipient_list([{"email": "x@example.com"}]))
+		doc.recipient_source = "Individual"
+		doc.recipient_list = None
+		rows = [{"address": "a@example.com", "recipient_name": "A"}, {"address": "b@example.com"}]
+		with self.assertRaises(template_check.BlankTemplateVariables) as ctx:
+			doc.check_email_variables_filled(rows)
+		self.assertIn("{{ company }}: empty for 2 of 2 recipients (a@example.com, b@example.com)", str(ctx.exception))
+
+	def test_launch_anyway_skips_the_warning(self):
+		doc = _broadcast(_template(), _recipient_list([{"email": "a@example.com"}]))
+		doc.check_email_variables_filled(allow_blank=True)
+
+
+class TestCurlyQuotes(IntegrationTestCase):
+	"""A rich text editor's curly quotes inside {{ }} no longer break the template."""
+
+	def test_quotes_inside_jinja_are_straightened_and_text_is_kept(self):
+		source = "<p>\u2018Hello\u2019 {{ first_name or \u2018there\u2019 }} {% if x == \u201cy\u201d %}{% endif %}</p>"
+		self.assertEqual(
+			template_check.straighten_jinja_quotes(source),
+			"<p>\u2018Hello\u2019 {{ first_name or 'there' }} {% if x == \"y\" %}{% endif %}</p>",
+		)
+
+	def test_rich_text_template_with_curly_quotes_saves(self):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": f"ZZTestTC curly {frappe.generate_hash(length=6)}",
+				"subject": "Hi",
+				"use_html": 0,
+				"response": "<p>Hello {{ first_name or \u2018there\u2019 }}</p>",
+				"enabled": 1,
+			}
+		)
+		doc.insert(ignore_permissions=True)
+		self.assertIn("{{ first_name or 'there' }}", doc.response)
+
+	def test_required_variables_skip_defaults(self):
+		self.assertEqual(
+			template_check.required_variables(
+				_template("<p>{{ a or 'x' }} {{ b | default('y') }} {% if c %}{{ c }}{% endif %} {{ d }}</p>", "S")
+			),
+			{"d"},
+		)
+
+
 class TestUploadKeepsEveryColumn(IntegrationTestCase):
 	"""A file upload keeps the mapped columns too, so {{ Name }} has a value."""
 
@@ -186,3 +254,11 @@ class TestPreviewReportsUnfilled(IntegrationTestCase):
 		res = bc_api.preview_email(json.dumps(doc.as_dict(), default=str))
 		self.assertEqual(res["unfilled"], ["company"])
 		self.assertIn("Dear Aditya", res["html"])
+
+
+class TestWarningNamesRecipients(IntegrationTestCase):
+	def test_the_first_five_are_named_then_a_count(self):
+		from msuite_campaigns.broadcast.doctype.broadcast.broadcast import _named
+
+		self.assertEqual(_named(["a", "b"]), "a, b")
+		self.assertEqual(_named([str(i) for i in range(8)]), "0, 1, 2, 3, 4 and 3 more")

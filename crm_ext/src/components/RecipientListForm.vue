@@ -9,6 +9,13 @@
     <template #right-header>
       <Button
         v-if="!isNew"
+        theme="red"
+        :label="__('Delete')"
+        :disabled="Boolean(busy)"
+        @click="confirmDelete"
+      />
+      <Button
+        v-if="!isNew"
         :label="__('Validate contacts')"
         :loading="busy === 'validate'"
         :disabled="Boolean(busy) || dirty"
@@ -365,6 +372,13 @@
                     :label="emailBadge(contact).label"
                   />
                 </span>
+                <span
+                  v-if="contact.raw_email && contact.unsubscribed_email"
+                  class="shrink-0"
+                  :title="__('Unsubscribed from email: broadcasts skip this address.')"
+                >
+                  <Badge variant="subtle" size="sm" theme="red" :label="__('Unsubscribed')" />
+                </span>
               </span>
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ contact.phone_e164 || contact.raw_phone || '—' }}</span>
@@ -406,6 +420,7 @@
 // list. Loads and saves through Frappe's document API; imports are previewed
 // by msuite_campaigns and only kept when the list is saved.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import Link from '@/components/Controls/Link.vue'
 import { Panel } from '@/components/FormBlocks.js'
 import LucideDatabase from '~icons/lucide/database'
@@ -496,6 +511,17 @@ function phoneHint(contact) {
 
 const router = useRouter()
 const isNew = computed(() => props.docname === 'new')
+
+function confirmDelete() {
+  confirmDeleteRecord({
+    name: props.docname,
+    label: doc.list_name || props.docname,
+    method: 'msuite_campaigns.audience.api.v1.recipient_list.bulk_delete_recipient_lists',
+    note: 'The list and its contacts are deleted. This cannot be undone.',
+    unlinkNote: 'Broadcasts or automations still use this list. They are kept, but they will no longer have a recipient list, so a draft broadcast or automation step needs a new one before it can send. A broadcast that is sending keeps its list. This cannot be undone.',
+    onDeleted: () => router.push({ name: 'Recipient Lists' }),
+  })
+}
 const loading = ref(true)
 const busy = ref('')
 const dirty = ref(false)
@@ -816,6 +842,18 @@ function appendContacts({ contacts = [], skipped = 0 }) {
   const message = __('{0} contact(s) added', [contacts.length]) +
     (skipped ? ` · ${__('{0} skipped (empty or already in the list)', [skipped])}` : '')
   contacts.length ? toast.success(message) : toast.warning(message)
+  // a bad address is marked Invalid as it is added: say how many
+  const invalidEmails = contacts.filter((c) => c.email_status === 'invalid').length
+  const invalidPhones = contacts.filter((c) => c.raw_phone && ['Invalid', 'Unparseable'].includes(c.phone_status)).length
+  if (invalidEmails || invalidPhones)
+    toast.warning(
+      [
+        invalidEmails && __('{0} row(s) have an invalid email address', [invalidEmails]),
+        invalidPhones && __('{0} row(s) have an invalid phone number', [invalidPhones]),
+      ]
+        .filter(Boolean)
+        .join(' · ') + ` · ${__('they are not sent to')}`,
+    )
 }
 
 async function importFromRecords() {

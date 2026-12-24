@@ -160,7 +160,7 @@ class TestBroadcastPlanGate(IntegrationTestCase):
 					product="WA",
 					count_doctype="Channel Message",
 					period="month",
-					filters={"direction": "Outbound", "channel_type": "WhatsApp"},
+					filters={"direction": "Outbound", "channel_type": "WhatsApp", "conversation": ["is", "set"]},
 					additional=250,
 				),
 				call(
@@ -169,7 +169,7 @@ class TestBroadcastPlanGate(IntegrationTestCase):
 					product="SMS",
 					count_doctype="Channel Message",
 					period="month",
-					filters={"direction": "Outbound", "channel_type": "SMS"},
+					filters={"direction": "Outbound", "channel_type": "SMS", "conversation": ["is", "set"]},
 					additional=100,
 				),
 			])
@@ -216,3 +216,55 @@ class TestBroadcastPlanGate(IntegrationTestCase):
 				"month",
 				filters={"channel": "WhatsApp"},
 			)
+
+	def test_unsent_messages_do_not_use_the_monthly_quota(self):
+		"""A queued broadcast message has no conversation, so only a sent one adds to the usage.
+
+		Side effects: inserts two Channel Message rows, rolled back at the end of the class.
+		"""
+		from msuite_core.services.plans.plan_enforcer import get_current_usage, outbound_usage_filters
+
+		if not frappe.db.exists("DocType", "Channel Message"):
+			self.skipTest("Inbox is not installed")
+
+		for channel in ("WhatsApp", "SMS"):
+			with self.subTest(channel=channel):
+				filters = outbound_usage_filters(channel)
+				before = get_current_usage("Channel Message", "month", filters)
+				self._insert_message(channel, conversation=None, status="queued")
+				self.assertEqual(get_current_usage("Channel Message", "month", filters), before)
+				self._insert_message(channel, conversation="ZZ-QUOTA-CONV", status="sent")
+				self.assertEqual(get_current_usage("Channel Message", "month", filters), before + 1)
+
+	def test_every_message_quota_uses_the_same_filter(self):
+		"""The usage badge, the bulk checks and the WhatsApp gate count the same rows as the launch check."""
+		from msuite_core.services.plans import plan_enforcer
+
+		whatsapp = plan_enforcer.outbound_usage_filters("WhatsApp")
+		self.assertEqual(plan_enforcer._USAGE_MAP["messaging"][2], whatsapp)
+		if "msuite_whatsapp" in frappe.get_installed_apps():
+			from msuite_whatsapp.services.plan_gates import GATES
+
+			self.assertEqual(GATES["Channel Message"].filters, whatsapp)
+
+		batch = frappe._dict(recipients=[1, 2])
+		with patch.object(plan_enforcer, "_enforce") as mock_enforce:
+			plan_enforcer.check_bulk_messaging(batch, "before_submit")
+			plan_enforcer.check_bulk_sms(batch, "before_submit")
+		self.assertEqual(
+			[c.kwargs["filters"] for c in mock_enforce.call_args_list],
+			[whatsapp, plan_enforcer.outbound_usage_filters("SMS")],
+		)
+
+	def _insert_message(self, channel: str, conversation: str | None, status: str) -> None:
+		"""Insert an outbound Channel Message directly, without link or mandatory checks."""
+		msg = frappe.get_doc({
+			"doctype": "Channel Message",
+			"conversation": conversation,
+			"inbox": "ZZ-QUOTA-INBOX",
+			"channel_type": channel,
+			"direction": "Outbound",
+			"status": status,
+		})
+		msg.set_new_name()
+		msg.db_insert()

@@ -38,11 +38,28 @@ def get_unsubscribes(
 	total = frappe.db.sql(f"SELECT COUNT(*) FROM `tabEmail Unsubscribe` u {q['joins']} WHERE {q['where']}", q["values"])[0][0]
 	values = {**q["values"], "start": max(cint(start), 0), "length": min(max(cint(length), 1), MAX_PAGE_LENGTH)}
 	rows = frappe.db.sql(f"{q['select']} LIMIT %(length)s OFFSET %(start)s", values, as_dict=True)
+	_add_leads(rows)
 	return {
 		"rows": rows,
 		"total": total,
 		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete")),
 	}
+
+
+def _add_leads(rows: list[dict]) -> None:
+	"""Add `lead` and `lead_title`: the newest CRM Lead with each row's address."""
+	emails = list({(r.email or "").lower() for r in rows if r.get("email")})
+	if not emails or not frappe.db.exists("DocType", "CRM Lead") or not frappe.has_permission("CRM Lead", "read"):
+		return
+	leads: dict[str, dict] = {}
+	for lead in frappe.get_list(
+		"CRM Lead", filters={"email": ["in", emails]}, fields=["name", "lead_name", "email"], order_by="modified desc"
+	):
+		leads.setdefault((lead.email or "").lower(), lead)
+	for row in rows:
+		lead = leads.get((row.get("email") or "").lower())
+		row["lead"] = lead.name if lead else None
+		row["lead_title"] = (lead.lead_name or lead.name) if lead else None
 
 
 MAX_EXPORT_ROWS = 50000
@@ -153,6 +170,65 @@ def _query(search: str = "", broadcast: str = "", filters: str | dict = "", name
 	return {"select": select, "joins": joins, "where": where, "values": values}
 
 
+@frappe.whitelist(methods=["POST"])
+def add_unsubscribe(email: str) -> dict:
+	"""Unsubscribe an address by hand, as its unsubscribe link would.
+
+	Open to those who can run broadcasts (write on Broadcast), like Retry.
+
+	Returns:
+		dict: {"name": the Email Unsubscribe record}
+	"""
+	from frappe.utils import validate_email_address
+
+	from msuite_campaigns.broadcast.crm_unsubscribe_flag import unsubscribe_email, unsubscribe_record
+
+	frappe.has_permission("Broadcast", "write", throw=True)
+	email = (email or "").strip().lower()
+	if not validate_email_address(email, throw=False):
+		frappe.throw(frappe._("Enter a valid email address."))
+	if unsubscribe_record(email):
+		frappe.throw(frappe._("{0} is already unsubscribed.").format(email))
+	unsubscribe_email(email)
+	return {"name": unsubscribe_record(email)}
+
+
+@frappe.whitelist(methods=["POST"])
+def resubscribe(name: str) -> dict:
+	"""Let broadcast emails reach an unsubscribed address again.
+
+	Removes its global unsubscribe and the opt-outs on its Contacts and
+	recipient lists. Open to those who can run broadcasts.
+
+	Returns:
+		dict: {"email": the address}
+	"""
+	from msuite_campaigns.broadcast.crm_unsubscribe_flag import resubscribe_email
+
+	frappe.has_permission("Broadcast", "write", throw=True)
+	email = frappe.db.get_value("Email Unsubscribe", name, "email")
+	if not email:
+		frappe.throw(frappe._("Unsubscribe record {0} not found").format(name), frappe.DoesNotExistError)
+	resubscribe_email(email)
+	return {"email": email}
+
+
+def linked_records(email: str | None) -> list[dict]:
+	"""The CRM Leads and Deals with this email address, newest first."""
+	email = (email or "").strip()
+	if not email:
+		return []
+	records: list[dict] = []
+	for doctype, title in (("CRM Lead", "lead_name"), ("CRM Deal", "organization")):
+		if not frappe.db.exists("DocType", doctype) or not frappe.has_permission(doctype, "read"):
+			continue
+		for row in frappe.get_list(
+			doctype, filters={"email": email}, fields=["name", title], order_by="modified desc", limit=5
+		):
+			records.append({"doctype": doctype, "name": row.name, "title": row.get(title) or row.name})
+	return records
+
+
 @frappe.whitelist()
 def get_unsubscribe(name: str) -> dict:
 	"""One unsubscribe record, for its CRM page.
@@ -179,6 +255,8 @@ def get_unsubscribe(name: str) -> dict:
 		"source_broadcast": broadcast,
 		"broadcast_title": frappe.db.get_value("Broadcast", broadcast, "title") if broadcast else None,
 		"source_campaign": doc.get("source_campaign"),
+		"linked_records": linked_records(doc.email),
+		"can_resubscribe": bool(frappe.has_permission("Broadcast", "write")),
 		# Saving goes through frappe.client, so Email Unsubscribe's own write permission decides
 		"can_edit": bool(frappe.has_permission("Email Unsubscribe", "write", doc=doc)),
 		"can_delete": bool(frappe.has_permission("Email Unsubscribe", "delete", doc=doc)),

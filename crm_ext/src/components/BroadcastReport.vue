@@ -96,6 +96,35 @@
             </div>
           </div>
         </div>
+        <!-- who it left out, and why -->
+        <div v-if="skipped.total" class="border-t border-outline-gray-2 px-5 py-3 text-base">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="font-medium text-ink-gray-9">{{ __('Skipped: {0}', [skipped.total]) }}</span>
+            <span v-for="(count, reason) in skipped.by_reason" :key="reason" class="text-ink-gray-6">
+              {{ __(reason) }}: {{ count }}
+            </span>
+            <button
+              type="button"
+              class="inline-flex !h-auto !min-h-0 items-center rounded !border-0 !bg-transparent !p-0 text-sm text-ink-blue-link hover:underline"
+              @click="showSkipped = !showSkipped"
+            >
+              {{ showSkipped ? __('Hide') : __('Show who') }}
+            </button>
+          </div>
+          <div v-if="showSkipped" class="mt-2 divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2">
+            <div
+              v-for="(person, idx) in skipped.rows"
+              :key="idx"
+              class="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.3fr)] gap-3 px-3 py-2 text-sm"
+            >
+              <span class="truncate text-ink-gray-9">{{ person.name || '—' }}</span>
+              <span class="truncate text-ink-gray-6">
+                {{ person.address || '—' }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
+              </span>
+              <span class="truncate text-ink-gray-6">{{ __(person.reason) }}</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
@@ -177,6 +206,17 @@
               >
                 {{ person.failure_label || person.failure_reason }}
               </span>
+              <button
+                v-if="canRetry(person)"
+                type="button"
+                class="mt-0.5 inline-flex !h-auto !min-h-0 items-center gap-1 rounded !border-0 !bg-transparent !p-0 text-sm leading-5 text-ink-blue-link hover:underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
+                :disabled="busy === `retry:${person.name}`"
+                :title="__('Send to {0} again', [person.address])"
+                @click="retryRecipient(person)"
+              >
+                <LucideRotateCw class="size-3.5 shrink-0" />
+                {{ busy === `retry:${person.name}` ? __('Retrying…') : __('Retry') }}
+              </button>
             </span>
             <span :class="person.opened_at || person.read_at ? 'text-ink-gray-9' : 'text-ink-gray-5'">
               {{ person.opened_at || person.read_at ? __('Yes') : '—' }}
@@ -303,7 +343,7 @@
     :email="sentEmail.email"
     :loading="sentEmail.loading"
     :error="sentEmail.error"
-    :note="sentEmail.email?.rebuilt ? __('Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.') : ''"
+    :note="sentEmail.email?.rebuilt && !sentEmail.email?.hidden ? __('Rebuilt from the template: no copy was kept when it was sent, and the template may have changed since.') : ''"
   >
     <template #before>
       <ol class="flex flex-wrap gap-2">
@@ -330,6 +370,7 @@
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import { siteTimeNow } from '@/utils'
+import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import LucideCalendarClock from '~icons/lucide/calendar-clock'
 import LucideX from '~icons/lucide/x'
 import LucideClock from '~icons/lucide/clock'
@@ -337,6 +378,7 @@ import LucideCopy from '~icons/lucide/copy'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
 import LucideMail from '~icons/lucide/mail'
+import LucideRotateCw from '~icons/lucide/rotate-cw'
 import LucideSearch from '~icons/lucide/search'
 import {
   Badge,
@@ -465,8 +507,12 @@ function sum(field) {
   return channels.value.reduce((total, ch) => total + (ch[field] || 0), 0)
 }
 
+// A whole percent that never says "all" or "none" when it is not: 199 of 200
+// is 99%, 1 of 1000 is 1%, and nothing goes above 100%.
 function pct(part, whole) {
-  return whole ? Math.round((part / whole) * 100) : 0
+  if (!whole || !part) return 0
+  if (part >= whole) return 100
+  return Math.min(99, Math.max(1, Math.round((part / whole) * 100)))
 }
 
 // --- facts line ---
@@ -532,12 +578,22 @@ const funnel = computed(() => {
   ]
 })
 
-// Problems, as a share of what was sent.
+// Problems. A failed message was never sent, so failures are a share of the
+// recipients; bounces and unsubscribes are a share of what was sent.
 const extras = computed(() => {
   const sent = sum('sent_count')
+  const recipientsN = sum('recipient_count')
+  const failed = sum('failed_count')
   const share = (n) => ({ pct: pct(n, sent), note: __('{0}% of sent', [pct(n, sent)]) })
   return [
-    { label: __('Failed'), value: sum('failed_count'), bad: true, filter: 'Failed', ...share(sum('failed_count')) },
+    {
+      label: __('Failed'),
+      value: failed,
+      bad: true,
+      filter: 'Failed',
+      pct: pct(failed, recipientsN),
+      note: __('{0}% of recipients', [pct(failed, recipientsN)]),
+    },
     { label: __('Bounced'), value: sum('bounced_count'), bad: true, filter: 'Bounced', ...share(sum('bounced_count')) },
     { label: __('Unsubscribed'), value: sum('unsubscribed_count'), bad: true, filter: 'Unsubscribed', ...share(sum('unsubscribed_count')) },
   ]
@@ -571,9 +627,15 @@ function channelItems(ch) {
   ]
 }
 
+// What fills a template variable: a field of each record, or the same text for everyone
+function variableFill(v) {
+  if (v.fill_type === 'Fixed text') return v.value ? `"${v.value}"` : __('Empty text')
+  return v.field ? __('{0} field', [v.field]) : '—'
+}
+
 const setup = computed(() => {
   const b = props.broadcast
-  const variables = (b.template_variable_map || []).length
+  const variables = (b.template_variable_map || []).filter((v) => v.variable)
   const groups = channels.value.map((ch) => ({
     title: __(ch.channel),
     items: channelItems(ch),
@@ -584,12 +646,9 @@ const setup = computed(() => {
       b.recipient_source === 'Recipient List' && b.recipient_list
         ? { label: __('Audience'), value: b.recipient_list, to: { name: 'Recipient List', params: { docname: b.recipient_list } } }
         : { label: __('Audience'), value: __('Added by hand') },
-      {
-        label: __('Variables'),
-        value: variables
-          ? __('{0} from {1}', [variables, __(b.reference_doctype || 'records')])
-          : __('Not used'),
-      },
+      ...(variables.length
+        ? variables.map((v) => ({ label: `{{ ${v.variable} }}`, value: variableFill(v) }))
+        : [{ label: __('Variables'), value: __('Not used') }]),
       // the campaign is hidden in CRM for now, as on the broadcast form
     ],
   })
@@ -635,8 +694,23 @@ let searchTimer = null
 // recipients changed too, so load them again.
 watch(
   () => [props.broadcast.status, props.broadcast.modified],
-  () => loadRecipients(),
+  () => {
+    loadRecipients()
+    loadSkipped()
+  },
 )
+
+// --- skipped: left out at launch, or already unsubscribed when it was sent ---
+const skipped = ref({ total: 0, by_reason: {}, rows: [] })
+const showSkipped = ref(false)
+async function loadSkipped() {
+  try {
+    skipped.value = (await call(`${API}.get_broadcast_skipped`, { name: name.value })) || skipped.value
+  } catch {
+    // the rest of the report still shows
+  }
+}
+loadSkipped()
 
 watch(search, () => {
   clearTimeout(searchTimer)
@@ -701,6 +775,27 @@ async function exportReport() {
     if (res?.truncated) toast.warning(__('The report holds the first rows only; the list is too long for one file.'))
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not export the report'))
+  } finally {
+    busy.value = ''
+  }
+}
+
+// One failed recipient sent again. An invalid address can't be, and a channel
+// still sending picks up nothing new, so those get no Retry.
+function canRetry(person) {
+  if (person.status !== 'Failed' || person.error_code === 'INVALID_ADDRESS') return false
+  const ch = channels.value.find((c) => c.channel === person.channel)
+  return !ch || ['Failed', 'Partially Failed'].includes(ch.status)
+}
+
+async function retryRecipient(person) {
+  busy.value = `retry:${person.name}`
+  try {
+    await call(`${API}.retry_broadcast_recipient`, { name: name.value, recipient: person.name })
+    toast.success(__('Retrying {0}', [person.recipient_name || person.address]))
+    emit('reload')
+  } catch (err) {
+    toast.error(err.messages?.[0] || __('Could not retry'))
   } finally {
     busy.value = ''
   }
@@ -779,6 +874,17 @@ function confirmCancel() {
   })
 }
 
+function confirmDelete() {
+  confirmDeleteRecord({
+    name: name.value,
+    label: props.broadcast.title || name.value,
+    method: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
+    note: 'The broadcast and its recipient report are deleted. This cannot be undone.',
+    unlinkNote: 'Messages sent by this broadcast still point at it. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
+    onDeleted: () => router.push({ name: 'Broadcasts' }),
+  })
+}
+
 const menuOptions = computed(() => {
   const statuses = channels.value.map((ch) => ch.status)
   const options = []
@@ -791,11 +897,9 @@ const menuOptions = computed(() => {
   // a scheduled one has its own Cancel schedule button in the header
   if (!isScheduled.value && statuses.some((s) => ['Scheduled', 'Queued', 'In Progress', 'Paused'].includes(s)))
     options.push({ label: __('Cancel broadcast'), icon: 'x', onClick: confirmCancel })
-  options.push({
-    label: __('Open in Desk'),
-    icon: 'external-link',
-    onClick: () => window.open(deskLink('Broadcast', name.value), '_blank'),
-  })
+  // a broadcast that is sending cannot be deleted
+  if (!statuses.some((s) => ACTIVE_STATUSES.includes(s)))
+    options.push({ label: __('Delete'), icon: 'trash-2', theme: 'red', onClick: confirmDelete })
   return options
 })
 

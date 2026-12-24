@@ -30,6 +30,7 @@ export const SECTIONS = [
     ],
     deleteMethod: 'msuite_campaigns.audience.api.v1.recipient_list.bulk_delete_recipient_lists',
     deleteNote: 'The lists and their contacts are deleted. A list a broadcast uses is kept. This cannot be undone.',
+    unlinkNote: 'Broadcasts or automations still use these lists. They are kept, but they will no longer have a recipient list, so a draft broadcast or automation step needs a new one before it can send. A broadcast that is sending keeps its list. This cannot be undone.',
   },
   {
     label: 'Broadcasts',
@@ -61,6 +62,7 @@ export const SECTIONS = [
     ],
     deleteMethod: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
     deleteNote: 'The broadcasts and their recipient reports are deleted. A broadcast that is sending is kept. This cannot be undone.',
+    unlinkNote: 'Messages sent by these broadcasts still point at them. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
   },
   {
     // Read-only: its own list page instead of RecordList

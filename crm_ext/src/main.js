@@ -8,6 +8,7 @@ import App from './App.vue'
 import { ROUTES } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
+import { startStraightQuotes } from './straightQuotes.js'
 import { startTemplateTools } from './templateTools.js'
 import { startUnsubscribedEmailBadge } from './unsubscribedEmailBadge.js'
 import './style.css'
@@ -90,6 +91,7 @@ function start(router) {
   startSidebar(router)
   startTemplateTools()
   startUnsubscribedEmailBadge(router)
+  startStraightQuotes()
 }
 
 function show(to) {
