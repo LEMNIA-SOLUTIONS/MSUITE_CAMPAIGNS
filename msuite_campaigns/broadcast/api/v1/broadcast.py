@@ -21,6 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, get_datetime, getdate, now_datetime, today, validate_email_address
 
+from msuite_campaigns.broadcast.accounts import connected_channels, sending_accounts
 from msuite_campaigns.broadcast.constants import (
 	CHANNEL_EMAIL,
 	CHANNEL_SMS,
@@ -363,8 +364,9 @@ def get_available_channels() -> dict:
 
 	A messaging channel is offered when its app registered a
 	`broadcast_channel_adapters` entry, the subscription includes that channel's
-	product with bulk sending (e.g. WhatsApp only with the WhatsApp product), and
-	the user may create a Broadcast on it (read-only roles are not offered any).
+	product with bulk sending (e.g. WhatsApp only with the WhatsApp product), the
+	user may create a Broadcast on it (read-only roles are not offered any), and
+	an account that can send is connected.
 	AI Call is offered when the ai_calling app registered a campaign adapter and
 	the user holds an ai_calling role.
 
@@ -377,19 +379,13 @@ def get_available_channels() -> dict:
 	Side effects:
 		None (read-only; adapters are cached on `frappe.local`).
 	"""
-	from msuite_campaigns.broadcast.adapters import get_channel_adapters
 	from msuite_campaigns.campaign.services import relationships
-	from msuite_core.services.plans.plan_enforcer import is_bulk_enabled
 
-	registered = {name.lower() for name in get_channel_adapters()}
 	can_create = frappe.has_permission("Broadcast", "create")
 	channels = [
 		c.lower()
-		for c in CHANNELS
-		if c.lower() in registered
-		and is_bulk_enabled(c.lower())
-		and can_create
-		and broadcast_has_permission({"channels": [{"channel": c}]}, "create")
+		for c in connected_channels()
+		if can_create and broadcast_has_permission({"channels": [{"channel": c}]}, "create")
 	]
 	if relationships.get_adapters().get(AI_CALL_CHANNEL_KEY) and _can_use_ai_calling():
 		channels.append(AI_CALL_CHANNEL_KEY)
@@ -1534,9 +1530,9 @@ def sending_email_accounts(
 ) -> list[list[str]]:
 	"""Search query for a broadcast's "Send from": only accounts that can send.
 
-	Accounts with outgoing email turned off are left out, since a broadcast
-	cannot send through them. Each result carries the account's address, which
-	the picker shows under the name.
+	Mailboxes connected through MSuite are included, although their outgoing
+	email is off (see `sending_accounts`). Each result carries the account's
+	address, which the picker shows under the name.
 
 	Params:
 		doctype: Always "Email Account" (set by search_link).
@@ -1549,10 +1545,15 @@ def sending_email_accounts(
 	Returns:
 		list[list[str]]: Rows of [account name, email address].
 	"""
+	from msuite_campaigns.broadcast.adapters import get_channel_adapter
+
+	if not get_channel_adapter(CHANNEL_EMAIL):
+		return []
+
 	term = f"%{txt or ''}%"
 	return frappe.get_list(
 		"Email Account",
-		filters={"enable_outgoing": 1},
+		filters={"name": ["in", sending_accounts(CHANNEL_EMAIL)]},
 		or_filters=[["name", "like", term], ["email_id", "like", term]],
 		fields=["name", "email_id"],
 		order_by="name asc",

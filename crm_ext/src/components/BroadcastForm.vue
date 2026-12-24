@@ -197,7 +197,7 @@
             v-if="availableChannels && !visibleChannelOptions.length"
             class="rounded-lg border border-dashed border-outline-gray-2 px-4 py-3 text-base text-ink-gray-5"
           >
-            {{ __('No broadcast channel is included in your plan.') }}
+            {{ __('No channel can send yet. Check that your plan includes one, and connect its account.') }}
           </p>
           <p
             v-else-if="!enabledOptions().length"
@@ -858,8 +858,9 @@ const rows = reactive(
   ),
 )
 
-// Channels the subscription and the user's roles allow. A channel already on
-// a saved broadcast stays visible so its row is not hidden.
+// Channels that the subscription and the user's roles allow and that have an
+// account that can send. A channel already on a saved broadcast stays visible so
+// its row is not hidden.
 const availableChannels = ref(null)
 const visibleChannelOptions = computed(() =>
   CHANNEL_OPTIONS.filter(

@@ -16,7 +16,17 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from msuite_campaigns.audience.api.v1.audience import _loads
-from msuite_campaigns.broadcast.constants import CHANNELS, STATUS_IN_PROGRESS, STATUS_QUEUED
+from msuite_campaigns.audience.services import message_activity as activity_service
+from msuite_campaigns.broadcast.constants import (
+	BROADCAST_CHANNEL_DOCTYPE,
+	BROADCAST_DOCTYPE,
+	CHANNELS,
+	STATUS_DRAFT,
+	STATUS_IN_PROGRESS,
+	STATUS_QUEUED,
+	STATUS_SCHEDULED,
+)
+from msuite_core.services.validation import phone as phone_validator
 from msuite_core.utils.import_guard import assert_importable
 from msuite_core.utils.pagination import cap_rows, clamp_page_length
 
@@ -30,6 +40,8 @@ MAX_PAGE_LENGTH: int = 500
 MAX_BULK_DELETE_COUNT: int = 100
 # A broadcast in these states still reads its list, so the list stays linked
 _SENDING_STATUSES: tuple[str, ...] = (STATUS_QUEUED, STATUS_IN_PROGRESS)
+# A broadcast in these states has not sent a message yet
+_UNSENT_STATUSES: tuple[str, ...] = (STATUS_DRAFT, STATUS_SCHEDULED)
 MAX_CONTACTS_PAYLOAD: int = 5000
 DEFAULT_REGION: str = "IN"
 VALID_SOURCES: set[str] = {"Manual", "CSV Upload", "DocType Import"}
@@ -596,6 +608,7 @@ def fetch_doctype_contacts(
 	name_field: str = "",
 	filters: str = "",
 	limit: int = 0,
+	message_activity: str | dict | None = None,
 ) -> dict:
 	"""Fetch contact rows from a specified DocType into memory, bounded by ``MAX_LIST_LIMIT``.
 
@@ -607,14 +620,18 @@ def fetch_doctype_contacts(
 		filters: Optional JSON string or dict of filters.
 		limit: Maximum number of rows to retrieve (0, negative, invalid, or above
 			``MAX_LIST_LIMIT`` are clamped to ``MAX_LIST_LIMIT``).
+		message_activity: Optional filter by what people did with a broadcast's message,
+			as in the Recipient List field with this name. The limit counts the people who stay.
 
 	Returns:
 		dict: ``{"rows": list[dict], "truncated": bool}`` where ``truncated`` is
 			``True`` when more than the effective limit matched.
 
 	Raises:
-		frappe.PermissionError: If caller lacks read permission on Recipient List or target DocType.
-		frappe.ValidationError: If target DocType is not importable.
+		frappe.PermissionError: If caller lacks read permission on Recipient List or target DocType,
+			or may not see the broadcasts that ``message_activity`` filters by.
+		frappe.ValidationError: If target DocType is not importable, or ``message_activity``
+			cannot be followed.
 
 	Side effects:
 		None (read only).
@@ -637,27 +654,34 @@ def fetch_doctype_contacts(
 
 	parsed_filters = _loads(filters, {})
 	limit_val = clamp_page_length(limit, MAX_LIST_LIMIT, maximum=MAX_LIST_LIMIT)
+	activity = activity_service.read_message_activity(
+		message_activity,
+		# a field that does not exist was skipped above, and the filter cannot work without it
+		phone_field if phone_field in fields else "",
+		email_field if email_field in fields else "",
+		phone_validator.get_system_default_region(),
+	)
 
 	rows = frappe.get_list(
 		doctype_to_import,
 		filters=parsed_filters,
 		fields=fields,
-		limit=limit_val + 1,
+		limit=0 if activity else limit_val + 1,
 	)
-	rows, truncated = cap_rows(rows, limit_val)
-
-	return {
-		"rows": [
-			{
-				"full_name": (r.get(name_field) if name_field else "") or "",
-				"raw_phone": (r.get(phone_field) if phone_field else "") or "",
-				"raw_email": (r.get(email_field) if email_field else "") or "",
-				"recipient_data": "{}",
-			}
-			for r in rows
-		],
-		"truncated": truncated,
-	}
+	contacts = [
+		{
+			"full_name": (r.get(name_field) if name_field else "") or "",
+			"raw_phone": (r.get(phone_field) if phone_field else "") or "",
+			"raw_email": (r.get(email_field) if email_field else "") or "",
+			"recipient_data": "{}",
+		}
+		for r in rows
+	]
+	if activity:
+		# one more, to know that the result was cut
+		contacts = activity.filter(contacts, limit_val + 1)
+	contacts, truncated = cap_rows(contacts, limit_val)
+	return {"rows": contacts, "truncated": truncated}
 
 
 @frappe.whitelist()
@@ -668,6 +692,7 @@ def fetch_doctype_members(
 	name_field: str = "",
 	filters: str = "",
 	limit: int = 0,
+	message_activity: str | dict | None = None,
 ) -> dict:
 	"""Compatibility alias for fetch_doctype_contacts."""
 	return fetch_doctype_contacts(
@@ -677,6 +702,7 @@ def fetch_doctype_members(
 		name_field=name_field,
 		filters=filters,
 		limit=limit,
+		message_activity=message_activity,
 	)
 
 
@@ -800,8 +826,60 @@ def preview_doctype_import(doc: str | dict) -> dict:
 		None (read only).
 	"""
 	recipient_list = _in_memory_list(doc)
-	recipient_list.import_from_doctype = int(recipient_list.source == "DocType Import")
 	return _new_contacts(recipient_list, recipient_list.fetch_linked_rows())
+
+
+@frappe.whitelist()
+def count_doctype_import(doc: str | dict) -> int:
+	"""Count the records that `preview_doctype_import` reads for the same form state.
+
+	Args:
+		doc: The Recipient List form state (JSON string or dict). Its contacts are not used.
+
+	Returns:
+		int: Number of records, before the ones without an address or already in the list are skipped.
+
+	Raises:
+		frappe.PermissionError: If caller lacks write permission or read on the source DocType.
+		frappe.ValidationError: If the import configuration is invalid.
+	"""
+	return len(_in_memory_list(doc).fetch_linked_rows())
+
+
+@frappe.whitelist()
+def get_message_activity_channels() -> list[dict]:
+	"""Return what a form needs to offer the Message Activity filter.
+
+	Returns:
+		list[dict]: One dict per channel that the user can filter by, none when no channel can send:
+			channel: Email, WhatsApp or SMS.
+			address_field: The Recipient List field that must be set, email_field or phone_field.
+			show: The choices as {"value", "label"}, the default first.
+			template_doctype, template_filters: Where the template picker searches, and its filters.
+			template_field: The Broadcast Channel field to filter the broadcast picker by a template.
+			broadcast_filters: The filters of the broadcast picker.
+
+	Raises:
+		frappe.PermissionError: If caller lacks read permission on Recipient List.
+	"""
+	frappe.has_permission(DOCTYPE, "read", throw=True)
+	labels = activity_service.show_labels()
+	return [
+		{
+			"channel": channel,
+			"address_field": activity_service.address_field(channel),
+			"show": [{"value": value, "label": label} for value, label in labels[channel].items()],
+			"template_doctype": activity_service.template_doctype(channel),
+			# a broadcast can have used a template that was switched off later
+			"template_filters": {"include_disabled": 1},
+			"template_field": activity_service.template_field(channel),
+			"broadcast_filters": [
+				[BROADCAST_CHANNEL_DOCTYPE, "channel", "=", channel],
+				[BROADCAST_DOCTYPE, "status", "not in", _UNSENT_STATUSES],
+			],
+		}
+		for channel in activity_service.activity_channels()
+	]
 
 
 @frappe.whitelist()
@@ -859,7 +937,10 @@ def _in_memory_list(doc: str | dict):
 	if not isinstance(data, dict):
 		frappe.throw(_("Invalid Recipient List data."), frappe.ValidationError)
 	data["doctype"] = DOCTYPE
-	return frappe.get_doc(data)
+	recipient_list = frappe.get_doc(data)
+	# as `validate` does when the list is saved
+	recipient_list.import_from_doctype = int(recipient_list.source == "DocType Import")
+	return recipient_list
 
 
 def _new_contacts(recipient_list, rows: list[dict]) -> dict:

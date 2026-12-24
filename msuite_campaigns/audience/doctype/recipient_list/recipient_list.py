@@ -15,7 +15,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import cint, now_datetime
 
 try:
 	from msuite_campaigns.audience.doctype.audience.audience import existing_reason_from_verdict
@@ -37,6 +37,7 @@ except (ImportError, ModuleNotFoundError):
 		return "+".join(matched)
 from msuite_campaigns.audience.plan_gates import check_recipient_list_size_gate
 from msuite_campaigns.audience.services.contact_sync_service import sync_recipient_list_to_contacts
+from msuite_campaigns.audience.services.message_activity import read_message_activity
 from msuite_campaigns.broadcast.constants import CHANNELS
 from msuite_core.services.validation import email as email_validator
 from msuite_core.services.validation import phone as phone_validator
@@ -273,10 +274,12 @@ class RecipientList(Document):
 		"""Read contact rows from the configured DocType without changing this list.
 
 		Returns:
-			list[dict]: Rows in the shape `add_contacts` expects.
+			list[dict]: Rows in the shape `add_contacts` expects. The Message Activity filter
+				is applied first, so Import Limit counts the people who stay.
 
 		Raises:
-			frappe.PermissionError: If caller lacks write permission or read on the source DocType.
+			frappe.PermissionError: If caller lacks write permission, read on the source DocType,
+				or the right to see the broadcasts that Message Activity filters by.
 			frappe.ValidationError: If configuration or selected fields are invalid.
 		"""
 		self.check_permission("write")
@@ -327,14 +330,22 @@ class RecipientList(Document):
 			if f and f not in fields:
 				fields.append(f)
 
+		activity = read_message_activity(
+			# `get`, because a site that is not migrated yet does not have this field
+			self.get("message_activity"),
+			self.phone_field,
+			self.email_field,
+			self.region(),
+		)
+		limit = max(cint(self.import_limit), 0)
 		rows = frappe.get_list(
 			self.doctype_to_import,
 			filters=filters,
 			fields=fields,
-			limit=self.import_limit or 0,
+			limit=0 if activity else limit,
 		)
 
-		return [
+		linked = [
 			{
 				"full_name": r.get(self.name_field) if self.name_field else None,
 				"raw_phone": r.get(self.phone_field) if self.phone_field else None,
@@ -343,6 +354,9 @@ class RecipientList(Document):
 			}
 			for r in rows
 		]
+		if activity:
+			linked = activity.filter(linked, limit)
+		return linked
 
 	def add_contacts(self, rows: list[dict]) -> int:
 		"""Append contact rows, skipping duplicates present in the list.
