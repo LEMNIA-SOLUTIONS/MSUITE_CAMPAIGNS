@@ -24,6 +24,13 @@
       </div>
     </template>
     <template #right-header>
+      <Button
+        v-if="!isNew && editable"
+        theme="red"
+        :label="__('Delete')"
+        :disabled="Boolean(busy)"
+        @click="confirmDelete"
+      />
       <template v-if="editable">
         <Button
           :label="__('Save Draft')"
@@ -138,6 +145,8 @@
               <FormControl
                 v-model="newPerson.address"
                 :placeholder="addressHint"
+                :error="newPersonError || undefined"
+                @update:modelValue="newPersonError = ''"
                 @keydown.enter.prevent="addPerson"
               />
               <Button :label="__('Add')" @click="addPerson" />
@@ -160,13 +169,16 @@
                 <Button
                   v-if="editable"
                   variant="ghost"
-                  icon="x"
+                  :aria-label="__('Remove {0}', [person.address])"
+                  :title="__('Remove')"
                   @click="individualRows.splice(idx, 1)"
-                />
+                >
+                  <LucideX class="size-4" />
+                </Button>
               </div>
             </div>
             <p class="text-sm text-ink-gray-6">
-              {{ __('They are sent with the launch and are not saved with the draft.') }}
+              {{ __('They are saved with the draft and sent with the launch.') }}
             </p>
           </div>
         </Panel>
@@ -185,7 +197,7 @@
             v-if="availableChannels && !visibleChannelOptions.length"
             class="rounded-lg border border-dashed border-outline-gray-2 px-4 py-3 text-base text-ink-gray-5"
           >
-            {{ __('No broadcast channel is included in your plan.') }}
+            {{ __('No channel can send yet. Check that your plan includes one, and connect its account.') }}
           </p>
           <p
             v-else-if="!enabledOptions().length"
@@ -474,6 +486,7 @@
       </div>
     </template>
     <template #header-extra>
+      <p v-if="skippedNote" class="text-sm text-ink-gray-6">{{ skippedNote }}</p>
       <div v-if="preview.total > 1" class="flex items-center justify-end gap-2 text-sm text-ink-gray-6">
         <span>{{ __('Recipient {0} of {1}', [preview.sample + 1, preview.total]) }}</span>
         <Button variant="ghost" :aria-label="__('Previous recipient')" @click="loadPreview(preview.sample - 1 + preview.total)">
@@ -495,6 +508,7 @@
 // It loads and saves through Frappe's document API and launches through
 // msuite_campaigns' launch_broadcast.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import BroadcastReport from '@/components/BroadcastReport.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import { siteTimeNow } from '@/utils'
@@ -658,7 +672,7 @@ const CHANNEL_OPTIONS = [
       { fieldname: 'email_account', label: 'Send from', type: 'link', doctype: 'Email Account', query: 'msuite_campaigns.broadcast.api.v1.broadcast.sending_email_accounts', required: true },
       { fieldname: 'email_template', label: 'Template', type: 'link', doctype: 'Email Template', filters: { enabled: 1 }, required: true },
       { fieldname: 'subject_override', label: 'Subject · optional', type: 'data', placeholder: 'Uses the template subject' },
-      { fieldname: 'from_name', label: 'Sender name · optional', type: 'data', placeholder: 'Account default' },
+      { fieldname: 'from_name', label: 'Sender name · optional', type: 'data', placeholder: 'Uses the template sender name, else the account default' },
     ],
     stats: [
       ...STATS,
@@ -792,6 +806,17 @@ const router = useRouter()
 const { $dialog } = globalStore()
 
 const isNew = computed(() => props.docname === 'new')
+
+function confirmDelete() {
+  confirmDeleteRecord({
+    name: props.docname,
+    label: doc.title || props.docname,
+    method: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
+    note: 'The broadcast and its recipient report are deleted. This cannot be undone.',
+    unlinkNote: 'Messages sent by this broadcast still point at it. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
+    onDeleted: () => router.push({ name: 'Broadcasts' }),
+  })
+}
 const loading = ref(true)
 const busy = ref('')
 const sendLater = ref(false)
@@ -828,13 +853,14 @@ const rows = reactive(
   Object.fromEntries(
     CHANNEL_OPTIONS.map((o) => [
       o.channel,
-      { enabled: false, channel: o.channel, status: 'Draft', delivery_engine: 'Standard' },
+      { enabled: false, channel: o.channel, status: 'Draft' },
     ]),
   ),
 )
 
-// Channels the subscription and the user's roles allow. A channel already on
-// a saved broadcast stays visible so its row is not hidden.
+// Channels that the subscription and the user's roles allow and that have an
+// account that can send. A channel already on a saved broadcast stays visible so
+// its row is not hidden.
 const availableChannels = ref(null)
 const visibleChannelOptions = computed(() =>
   CHANNEL_OPTIONS.filter(
@@ -868,11 +894,27 @@ const addressHint = computed(() => {
   return __('Email or phone number')
 })
 
+const newPersonError = ref('')
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// An address the channels can use: an email, or a phone number with at least 7 digits
+function addressProblem(address) {
+  const emailOnly = enabledOptions().every((o) => o.channel === 'Email')
+  if (address.includes('@') || emailOnly)
+    return EMAIL_PATTERN.test(address) ? '' : __('Enter a valid email address')
+  const digits = address.replace(/\D/g, '')
+  return /^\+?[\d\s().-]+$/.test(address) && digits.length >= 7
+    ? ''
+    : __('Enter a valid phone number or email address')
+}
+
 function addPerson() {
   const address = newPerson.address.trim()
   if (!address) return
+  newPersonError.value = addressProblem(address)
+  if (newPersonError.value) return
   if (individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())) {
-    toast.error(__('{0} is already added.', [address]))
+    newPersonError.value = __('{0} is already added.', [address])
     return
   }
   individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
@@ -1160,6 +1202,73 @@ function setSendLater(later) {
   if (!later) doc.scheduled_time = ''
 }
 
+// --- the email template's variables ---
+const templateVariables = ref([])
+// those used at least once without a default: only these can go out empty
+const requiredVariables = ref([])
+let variablesTimer = null
+watch(
+  () => [rows.Email.email_template, rows.Email.subject_override],
+  ([template, subject]) => {
+    clearTimeout(variablesTimer)
+    if (!template) {
+      templateVariables.value = []
+      return
+    }
+    // the subject can be typed: ask once typing pauses
+    variablesTimer = setTimeout(async () => {
+      try {
+        const names = await call('msuite_campaigns.broadcast.api.v1.broadcast.email_template_variables', {
+          template,
+          subject_override: subject || '',
+        })
+        if (template === rows.Email.email_template) {
+          templateVariables.value = names?.variables || []
+          requiredVariables.value = names?.required || []
+        }
+      } catch {
+        templateVariables.value = []
+      }
+    }, 400)
+  },
+  { immediate: true },
+)
+
+// Each variable the email template uses gets a row of its own, so it can be
+// filled. A row the form added (_auto) and nobody filled is not saved and stops
+// nothing; it goes when the template stops using the variable. Its Fill with is
+// the record type's field of the same name, when there is one.
+function matchingField(variable) {
+  return fieldOptions.value.some((o) => o.value === variable) ? variable : ''
+}
+
+function syncVariableRows() {
+  if (!editable.value || !rows.Email?.enabled) return
+  const used = new Set(templateVariables.value)
+  const kept = doc.template_variable_map.filter(
+    (row) => !(row._auto && !isFilled(row) && !used.has(row.variable)),
+  )
+  if (kept.length !== doc.template_variable_map.length) doc.template_variable_map = kept
+  const present = new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()))
+  for (const variable of templateVariables.value) {
+    if (!present.has(variable))
+      doc.template_variable_map.push({ variable, fill_type: FILL_FIELD, field: '', value: '', _auto: true })
+  }
+  for (const row of doc.template_variable_map) {
+    if (row.fill_type !== FIXED_TEXT && !row.field) {
+      const field = matchingField((row.variable || '').trim())
+      if (field) row.field = field
+    }
+  }
+}
+
+watch(
+  // the map itself too: loading a draft replaces it
+  () => [templateVariables.value, doc.reference_doctype, fieldOptions.value, editable.value, rows.Email?.enabled, doc.template_variable_map],
+  syncVariableRows,
+  { deep: false },
+)
+
 function setReferenceDoctype(doctype) {
   doc.reference_doctype = doctype || ''
   // Field rows belonged to the old record type; fixed text still applies.
@@ -1198,7 +1307,7 @@ function addProduct() {
 }
 
 function emptyRow(channel) {
-  return { enabled: false, channel, status: 'Draft', delivery_engine: 'Standard' }
+  return { enabled: false, channel, status: 'Draft' }
 }
 
 function applyDoc(loaded) {
@@ -1216,6 +1325,14 @@ function applyDoc(loaded) {
     }),
   )
   doc.products = (loaded.products || []).map(({ item_code }) => ({ item_code }))
+  // the people a draft was sent to by hand, kept on the draft itself
+  if (loaded.individual_recipients) {
+    try {
+      individualRows.value = JSON.parse(loaded.individual_recipients) || []
+    } catch {
+      individualRows.value = []
+    }
+  }
   for (const option of CHANNEL_OPTIONS) {
     const row = (loaded.channels || []).find((r) => r.channel === option.channel)
     rows[option.channel] = row ? { ...row, enabled: true } : emptyRow(option.channel)
@@ -1284,30 +1401,54 @@ watch(
   { immediate: true },
 )
 
-// Picking an email template fills Subject with the template's subject. A
-// subject typed by hand is kept: it is replaced only while it is empty or
-// still the subject the previous template filled in.
-let templateSubject = ''
+// Picking an email template fills Subject and Sender name with the template's
+// subject and From Name; with no From Name, Sender name is the Send from
+// account's name, the one its emails go out with. A value typed by hand is kept:
+// each is replaced only while it is empty or still what was filled in before.
+// Opening a draft (a copy too) fills only the ones still empty.
+const TEMPLATE_FILLS = { subject_override: 'subject', from_name: 'from_name' }
+const templateFilled = { subject_override: '', from_name: '' }
 watch(
-  () => [loading.value, rows.Email.email_template],
-  async ([isLoading, template], old) => {
+  () => [loading.value, rows.Email.email_template, rows.Email.email_account],
+  async ([isLoading, template, account], old) => {
     if (isLoading) return
-    const subject = template
-      ? (await call('frappe.client.get_value', {
-          doctype: 'Email Template',
-          filters: { name: template },
-          fieldname: 'subject',
-        }))?.subject || ''
-      : ''
-    if (template !== rows.Email.email_template) return
+    const [values, accountName] = await Promise.all([
+      template
+        ? call('frappe.client.get_value', {
+            doctype: 'Email Template',
+            filters: { name: template },
+            fieldname: Object.values(TEMPLATE_FILLS),
+          }).then((v) => v || {})
+        : {},
+      account ? accountSenderName(account) : '',
+    ])
+    if (template !== rows.Email.email_template || account !== rows.Email.email_account) return
+    const filled = { subject: values.subject || '', from_name: values.from_name || accountName || '' }
     const justLoaded = !old || old[0]
-    const current = rows.Email.subject_override || ''
-    if (!justLoaded && editable.value && (!current || current === templateSubject))
-      rows.Email.subject_override = subject
-    templateSubject = subject
+    for (const [field, source] of Object.entries(TEMPLATE_FILLS)) {
+      const value = filled[source]
+      const current = rows.Email[field] || ''
+      const replace = justLoaded ? !current && value : !current || current === templateFilled[field]
+      if (editable.value && replace) rows.Email[field] = value
+      templateFilled[field] = value
+    }
   },
   { immediate: true },
 )
+
+// The name an Email Account's emails go out with
+async function accountSenderName(account) {
+  try {
+    const v = await call('frappe.client.get_value', {
+      doctype: 'Email Account',
+      filters: { name: account },
+      fieldname: ['display_name', 'email_account_name'],
+    })
+    return v?.display_name || v?.email_account_name || ''
+  } catch {
+    return ''
+  }
+}
 
 // Shows the variable rows' inline errors once Save or Launch has been tried.
 const checkVariables = ref(false)
@@ -1317,6 +1458,7 @@ const checkVariables = ref(false)
 // set but the variable is not named. An empty row is not a problem; it is left
 // out when saving.
 function variableRowProblem(row) {
+  if (row._auto && !isFilled(row)) return ''
   const variable = (row.variable || '').trim()
   const fixed = row.fill_type === FIXED_TEXT
   if (variable && fixed && !(row.value || '').trim()) return 'value'
@@ -1336,7 +1478,7 @@ function variableProblem() {
 }
 
 // --- email preview ---
-const preview = reactive({ open: false, loading: false, error: '', email: null, sample: 0, total: 0 })
+const preview = reactive({ open: false, loading: false, error: '', email: null, sample: 0, total: 0, skipped: {} })
 
 function openPreview() {
   preview.open = true
@@ -1347,6 +1489,15 @@ function openPreview() {
 // "{{" inside an interpolation as its own delimiter.
 const OPEN = '{' + '{'
 const CLOSE = '}' + '}'
+
+// Why the preview shows fewer people than were added
+const skippedNote = computed(() => {
+  const entries = Object.entries(preview.skipped || {})
+  if (!entries.length) return ''
+  const count = entries.reduce((n, [, c]) => n + c, 0)
+  const why = entries.map(([reason, c]) => `${__(reason)}: ${c}`).join(', ')
+  return __('{0} not shown, as the email does not go to them ({1}).', [count, why])
+})
 
 function unfilledNote(names) {
   const list = names.map((name) => `${OPEN} ${name} ${CLOSE}`).join(', ')
@@ -1368,6 +1519,7 @@ async function loadPreview(sample) {
     preview.email = res
     preview.sample = res.sample
     preview.total = res.total
+    preview.skipped = res.skipped || {}
   } catch (err) {
     preview.error = err.messages?.[0] || __('Could not build the preview')
   } finally {
@@ -1423,12 +1575,14 @@ function buildDoc() {
     description: doc.description,
     recipient_source: doc.recipient_source,
     recipient_list: doc.recipient_source === 'Recipient List' ? doc.recipient_list : null,
+    individual_recipients:
+      doc.recipient_source === 'Individual' ? JSON.stringify(individualRows.value) : null,
     reference_doctype: doc.reference_doctype || null,
     schedule_mode: doc.schedule_mode,
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
     template_variable_map: doc.template_variable_map
       .filter((r) => r.variable?.trim() && isFilled(r))
-      .map((r) => ({ ...r, doctype: 'Broadcast Template Variable' })),
+      .map(({ _auto, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
     products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
     channels,
     ...(isNew.value && { status: 'Draft' }),
@@ -1475,7 +1629,7 @@ async function save() {
   }
 }
 
-async function launch() {
+async function launch(allowBlankVariables = false) {
   busy.value = 'launch'
   try {
     const name = await persist()
@@ -1487,8 +1641,14 @@ async function launch() {
           doc.recipient_source === 'Individual'
             ? JSON.stringify(individualRows.value)
             : '[]',
+        allow_blank_variables: allowBlankVariables ? 1 : 0,
       })
     } catch (err) {
+      if (err.exc_type === 'BlankTemplateVariables') {
+        openSaved(name)
+        confirmBlankVariables(err.messages?.[0] || '')
+        return
+      }
       toast.error(err.messages?.[0] || __('Saved, but could not launch the broadcast'))
       openSaved(name)
       return
@@ -1512,7 +1672,73 @@ async function launch() {
   }
 }
 
-function confirmLaunch() {
+// Some emails would have an empty variable: say which, and let the person
+// fix it or launch anyway.
+// the server sends "intro <ul><li>…</li></ul> advice"; a dialog shows one paragraph
+function flattenWarning(html) {
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  const items = [...page.querySelectorAll('li')].map((li) => li.textContent.trim())
+  page.querySelectorAll('ul').forEach((ul) => ul.replaceWith(` ${items.join('; ')}. `))
+  return (page.body.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
+function confirmBlankVariables(html) {
+  $dialog({
+    title: __('Some emails have empty values'),
+    message: flattenWarning(html),
+    size: 'md',
+    actions: [
+      { label: __('Go back'), onClick: ({ close }) => close() },
+      {
+        label: __('Launch anyway'),
+        variant: 'solid',
+        onClick: ({ close }) => {
+          close()
+          launch(true)
+        },
+      },
+    ],
+  })
+}
+
+// Reasons the server gives for leaving someone out, in words
+const SKIP_REASONS = {
+  invalid_email: 'Invalid email address',
+  invalid_phone: 'Invalid phone number',
+  duplicate: 'Added twice',
+  unsubscribed: 'Already unsubscribed',
+}
+
+// Who gets it on each channel, and who is left out and why
+async function launchAudience() {
+  const channels = enabledOptions().map((o) => o.channel)
+  try {
+    return await call('msuite_campaigns.broadcast.api.v1.broadcast.preview_broadcast', {
+      payload: JSON.stringify({
+        recipient_source: doc.recipient_source,
+        recipient_list: doc.recipient_list,
+        channels,
+        individual_rows: doc.recipient_source === 'Individual' ? individualRows.value : [],
+      }),
+    })
+  } catch {
+    return null
+  }
+}
+
+function audienceText(preview) {
+  const total = preview?.total || 0
+  const parts = Object.entries(preview?.channels || {}).map(([channel, c]) => {
+    const skipped = Object.entries(c.reasons || {})
+      .map(([reason, n]) => `${__(SKIP_REASONS[reason] || reason)}: ${n}`)
+      .join(', ')
+    const line = __('{0}: goes to {1} of {2}', [__(channel), c.reachable, total])
+    return c.dropped ? `${line}; ${__('{0} skipped', [c.dropped])} (${skipped})` : line
+  })
+  return parts.join('. ') + '.'
+}
+
+async function confirmLaunch() {
   const problem =
     missingInput() ||
     (doc.recipient_source === 'Individual' && !individualRows.value.length
@@ -1522,33 +1748,44 @@ function confirmLaunch() {
     toast.error(problem)
     return
   }
-  const audience =
-    doc.recipient_source === 'Recipient List'
-      ? listSize.value
-        ? listSize.value === 1
-          ? __('It goes to the 1 contact in {0}.', [doc.recipient_list])
-          : __('It goes to the {0} contacts in {1}.', [listSize.value, doc.recipient_list])
-        : __('It goes to everyone in {0}.', [doc.recipient_list])
-      : individualRows.value.length === 1
-        ? __('It goes to the 1 person you added.')
-        : __('It goes to the {0} people you added.', [individualRows.value.length])
+  busy.value = 'launch'
+  const [preview, warning] = await Promise.all([launchAudience(), blankVariablesWarning()])
+  busy.value = ''
+  const audience = preview
+    ? audienceText(preview)
+    : doc.recipient_source === 'Recipient List'
+      ? __('It goes to everyone in {0}.', [doc.recipient_list])
+      : __('It goes to the {0} people you added.', [individualRows.value.length])
+  const when = isScheduled.value ? __('It goes out at the scheduled time.') : __('It goes out right away.')
+  // empty variables are said here, before launching, not after
   $dialog({
-    title: __('Launch this broadcast?'),
-    message: isScheduled.value
-      ? `${audience} ${__('It goes out at the scheduled time.')}`
-      : `${audience} ${__('It goes out right away.')}`,
-    size: 'sm',
+    title: warning ? __('Launch with empty values?') : __('Launch this broadcast?'),
+    message: [audience, when, warning && flattenWarning(warning)].filter(Boolean).join(' '),
+    size: 'md',
     actions: [
-      { label: __('Cancel'), onClick: ({ close }) => close() },
+      { label: warning ? __('Go back') : __('Cancel'), onClick: ({ close }) => close() },
       {
-        label: __('Launch'),
+        label: warning ? __('Launch anyway') : __('Launch'),
         variant: 'solid',
         onClick: ({ close }) => {
           close()
-          launch()
+          launch(Boolean(warning))
         },
       },
     ],
   })
+}
+
+async function blankVariablesWarning() {
+  if (!rows.Email?.enabled || !rows.Email.email_template) return ''
+  try {
+    const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.launch_warnings', {
+      doc: JSON.stringify(buildDoc()),
+      individual_rows: doc.recipient_source === 'Individual' ? JSON.stringify(individualRows.value) : '[]',
+    })
+    return res?.blank_variables || ''
+  } catch {
+    return ''
+  }
 }
 </script>

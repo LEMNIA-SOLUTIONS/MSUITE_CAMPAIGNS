@@ -9,6 +9,13 @@
     <template #right-header>
       <Button
         v-if="!isNew"
+        theme="red"
+        :label="__('Delete')"
+        :disabled="Boolean(busy)"
+        @click="confirmDelete"
+      />
+      <Button
+        v-if="!isNew"
         :label="__('Validate contacts')"
         :loading="busy === 'validate'"
         :disabled="Boolean(busy) || dirty"
@@ -163,6 +170,8 @@
                 </div>
               </div>
 
+              <MessageActivityFilter v-model="messageActivity" />
+
               <div class="flex flex-col gap-2">
                 <div class="text-base font-medium text-ink-gray-8">
                   {{ __('Extra data to keep') }}
@@ -196,7 +205,8 @@
               <div
                 class="flex items-center justify-between gap-3 rounded-lg border border-outline-gray-2 bg-surface-gray-1 px-4 py-3"
               >
-                <span class="text-base text-ink-gray-7">
+                <span v-if="countError" class="text-base text-ink-red-7" role="alert">{{ countError }}</span>
+                <span v-else class="text-base text-ink-gray-7">
                   {{ __('Matching records') }}:
                   <span class="font-semibold text-ink-gray-9">{{ matchCount ?? '…' }}</span>
                 </span>
@@ -365,6 +375,13 @@
                     :label="emailBadge(contact).label"
                   />
                 </span>
+                <span
+                  v-if="contact.raw_email && contact.unsubscribed_email"
+                  class="shrink-0"
+                  :title="__('Unsubscribed from email: broadcasts skip this address.')"
+                >
+                  <Badge variant="subtle" size="sm" theme="red" :label="__('Unsubscribed')" />
+                </span>
               </span>
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ contact.phone_e164 || contact.raw_phone || '—' }}</span>
@@ -406,7 +423,9 @@
 // list. Loads and saves through Frappe's document API; imports are previewed
 // by msuite_campaigns and only kept when the list is saved.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import Link from '@/components/Controls/Link.vue'
+import MessageActivityFilter from '@/components/MessageActivityFilter.vue'
 import { Panel } from '@/components/FormBlocks.js'
 import LucideDatabase from '~icons/lucide/database'
 import LucideDownload from '~icons/lucide/download'
@@ -496,6 +515,17 @@ function phoneHint(contact) {
 
 const router = useRouter()
 const isNew = computed(() => props.docname === 'new')
+
+function confirmDelete() {
+  confirmDeleteRecord({
+    name: props.docname,
+    label: doc.list_name || props.docname,
+    method: 'msuite_campaigns.audience.api.v1.recipient_list.bulk_delete_recipient_lists',
+    note: 'The list and its contacts are deleted. This cannot be undone.',
+    unlinkNote: 'Broadcasts or automations still use this list. They are kept, but they will no longer have a recipient list, so a draft broadcast or automation step needs a new one before it can send. A broadcast that is sending keeps its list. This cannot be undone.',
+    onDeleted: () => router.push({ name: 'Recipient Lists' }),
+  })
+}
 const loading = ref(true)
 const busy = ref('')
 const dirty = ref(false)
@@ -518,6 +548,7 @@ function isEmail(value) {
   return EMAIL_PATTERN.test(value)
 }
 const filters = ref([])
+const messageActivity = ref({})
 const dataFields = ref([])
 
 // The list as loaded, so saving keeps every field this form does not show.
@@ -566,12 +597,24 @@ const saveLabel = computed(() => (isNew.value ? __('Create list') : __('Save lis
 
 // How many records the chosen doctype and filters match.
 const matchCount = ref(null)
+const countError = ref('')
 let countTimer = null
+// Everything the count depends on. The message activity is looked up by address.
+const countInput = computed(() =>
+  JSON.stringify([
+    doc.source,
+    doc.doctype_to_import,
+    filters.value,
+    messageActivity.value,
+    messageActivity.value.channel && [doc.email_field, doc.phone_field, doc.default_region],
+  ]),
+)
 watch(
-  () => [doc.source, doc.doctype_to_import, JSON.stringify(filters.value)],
+  countInput,
   () => {
     clearTimeout(countTimer)
     matchCount.value = null
+    countError.value = ''
     if (doc.source !== DOCTYPE_IMPORT || !doc.doctype_to_import) return
     countTimer = setTimeout(countMatches, 400)
   },
@@ -580,16 +623,19 @@ watch(
 
 async function countMatches() {
   const doctype = doc.doctype_to_import
-  const asked = JSON.stringify(filters.value)
+  const asked = countInput.value
+  const byActivity = Boolean(messageActivity.value.channel)
   try {
-    const count = await call('frappe.client.get_count', {
-      doctype,
-      filters: filtersToSave().map(([, field, op, value]) => [doctype, field, op, value]),
-    })
-    if (doctype === doc.doctype_to_import && asked === JSON.stringify(filters.value))
-      matchCount.value = count
-  } catch {
-    matchCount.value = null
+    const count = byActivity
+      ? await call(`${API}.count_doctype_import`, { doc: JSON.stringify({ ...formState(), contacts: [] }) })
+      : await call('frappe.client.get_count', {
+          doctype,
+          filters: filtersToSave().map(([, field, op, value]) => [doctype, field, op, value]),
+        })
+    if (asked === countInput.value) matchCount.value = count
+  } catch (err) {
+    // such as a channel whose account was disconnected: the import gives the same reason
+    if (byActivity && asked === countInput.value) countError.value = err.messages?.[0] || ''
   }
 }
 
@@ -622,7 +668,7 @@ function parseJson(value, fallback) {
   if (!value) return fallback
   if (typeof value !== 'string') return value
   try {
-    return JSON.parse(value)
+    return JSON.parse(value) ?? fallback
   } catch {
     return fallback
   }
@@ -659,6 +705,11 @@ function filtersToSave() {
     })
 }
 
+// "Any" channel is no filter, and the server refuses the other values without a channel.
+function activityToSave() {
+  return messageActivity.value.channel ? JSON.stringify(messageActivity.value) : ''
+}
+
 function applyDoc(loaded) {
   savedDoc = loaded
   for (const key of Object.keys(doc)) {
@@ -669,6 +720,7 @@ function applyDoc(loaded) {
   filters.value = filtersFromSaved(loaded.import_filters).map((f) =>
     f.operator === 'is' ? { ...f, operator: f.value === 'set' ? 'is set' : 'is not set', value: '' } : f,
   )
+  messageActivity.value = parseJson(loaded.message_activity, {})
   dataFields.value = parseJson(loaded.data_fields, [])
   dirty.value = false
 }
@@ -805,6 +857,7 @@ function formState() {
     ...doc,
     doctype: DOCTYPE,
     import_filters: JSON.stringify(filtersToSave()),
+    message_activity: activityToSave(),
     data_fields: JSON.stringify(dataFields.value),
     contacts: doc.contacts.map(({ _key, ...c }) => c),
   }
@@ -816,6 +869,18 @@ function appendContacts({ contacts = [], skipped = 0 }) {
   const message = __('{0} contact(s) added', [contacts.length]) +
     (skipped ? ` · ${__('{0} skipped (empty or already in the list)', [skipped])}` : '')
   contacts.length ? toast.success(message) : toast.warning(message)
+  // a bad address is marked Invalid as it is added: say how many
+  const invalidEmails = contacts.filter((c) => c.email_status === 'invalid').length
+  const invalidPhones = contacts.filter((c) => c.raw_phone && ['Invalid', 'Unparseable'].includes(c.phone_status)).length
+  if (invalidEmails || invalidPhones)
+    toast.warning(
+      [
+        invalidEmails && __('{0} row(s) have an invalid email address', [invalidEmails]),
+        invalidPhones && __('{0} row(s) have an invalid phone number', [invalidPhones]),
+      ]
+        .filter(Boolean)
+        .join(' · ') + ` · ${__('they are not sent to')}`,
+    )
 }
 
 async function importFromRecords() {
@@ -910,6 +975,7 @@ function buildDoc() {
     email_field: doc.email_field,
     name_field: doc.name_field,
     import_filters: JSON.stringify(filtersToSave()),
+    message_activity: activityToSave(),
     data_fields: JSON.stringify(dataFields.value),
     contacts: doc.contacts.map(({ _key, ...c }, idx) => ({
       ...c,

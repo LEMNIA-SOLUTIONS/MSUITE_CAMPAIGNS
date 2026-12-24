@@ -17,7 +17,11 @@ from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 
 from msuite_campaigns.broadcast.constants import ALLOWED_TRANSITIONS
-from msuite_campaigns.broadcast.recipients import requeue_failed_recipients
+from msuite_campaigns.broadcast.recipients import (
+	get_recipient,
+	requeue_failed_recipient,
+	requeue_failed_recipients,
+)
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 from msuite_core.services.plans.plan_enforcer import check_broadcast_launch
 
@@ -436,7 +440,7 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 		frappe.ValidationError: If channel is absent or transition is illegal.
 
 	Side effects:
-		Row-locks tabBroadcast, updates tabBroadcast Recipient rows,
+		Row-locks tabBroadcast, updates tabChannel Message rows,
 		tabBroadcast Channel and tabBroadcast in DB.
 		No commit inside.
 	"""
@@ -454,3 +458,38 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 		requeue_failed_recipients(b_doc.name, b_row.channel)
 
 	return _apply_action_transitions(doc, transitions, before_apply_fn=_before_retry)
+
+
+def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
+	"""Send one failed recipient again, and run its channel for it.
+
+	The recipient shows as Retrying until it is sent. Its channel moves from
+	Failed or Partially Failed to Queued; the other failed recipients stay Failed.
+
+	Lifecycle functions are INTERNAL (not whitelisted, no permission check).
+
+	Returns:
+		dict[str, str]: The recipient's channel and its new status.
+
+	Raises:
+		frappe.ValidationError: When the recipient is not a failed one that can be
+			sent again, or its channel is still sending.
+
+	Side effects:
+		Row-locks tabBroadcast, updates the recipient, its channel row and the
+		Broadcast. No commit inside.
+	"""
+	doc = frappe.get_doc("Broadcast", broadcast, for_update=True)
+	found = get_recipient({"name": recipient, "broadcast": broadcast}, ["channel"])
+	channel = found.channel if found else None
+	row = doc.channel_row(channel) if channel else None
+	if not row:
+		frappe.throw(_("Recipient {0} is not on this broadcast.").format(recipient), frappe.ValidationError)
+	if row.status not in ("Failed", "Partially Failed"):
+		frappe.throw(
+			_("{0} is still sending. Try again once it has finished.").format(_(channel)),
+			frappe.ValidationError,
+		)
+	if not requeue_failed_recipient(broadcast, recipient):
+		frappe.throw(_("This recipient cannot be sent again."), frappe.ValidationError)
+	return _apply_action_transitions(doc, [(row, "Queued")])

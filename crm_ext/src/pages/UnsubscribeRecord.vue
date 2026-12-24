@@ -6,7 +6,13 @@
         <Badge v-if="dirty" variant="subtle" theme="orange" :label="__('Not saved')" />
       </div>
     </template>
-    <template v-if="record?.can_edit || record?.can_delete" #right-header>
+    <template v-if="record?.can_edit || record?.can_delete || record?.can_resubscribe" #right-header>
+      <Button
+        v-if="record.can_resubscribe && record.global_unsubscribe"
+        :label="__('Re-subscribe')"
+        :disabled="saving"
+        @click="confirmResubscribe"
+      />
       <Button
         v-if="record.can_delete"
         theme="red"
@@ -92,6 +98,30 @@
       </div>
 
       <!-- set when the person unsubscribed; never edited -->
+      <!-- the leads and deals with this address -->
+      <div class="rounded-xl border border-outline-gray-2">
+        <div class="border-b border-outline-gray-2 px-5 py-3.5">
+          <span class="text-base font-semibold text-ink-gray-9">{{ __('Linked records') }}</span>
+        </div>
+        <p v-if="!record.linked_records?.length" class="px-5 py-3 text-base text-ink-gray-5">
+          {{ __('No lead or deal has this email address.') }}
+        </p>
+        <dl v-else class="px-5 py-2">
+          <div
+            v-for="linked in record.linked_records"
+            :key="`${linked.doctype}:${linked.name}`"
+            class="flex items-baseline justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
+          >
+            <dt class="shrink-0 text-ink-gray-6">{{ __(linked.doctype === 'CRM Lead' ? 'Lead' : 'Deal') }}</dt>
+            <dd class="min-w-0 truncate text-right">
+              <router-link :to="recordRoute(linked)" class="text-ink-blue-link hover:underline">
+                {{ linked.title }}
+              </router-link>
+            </dd>
+          </div>
+        </dl>
+      </div>
+
       <div class="rounded-xl border border-outline-gray-2">
         <div class="border-b border-outline-gray-2 px-5 py-3.5">
           <span class="text-base font-semibold text-ink-gray-9">{{ __('MSuite') }}</span>
@@ -266,6 +296,40 @@ async function send(values) {
 }
 
 // Frappe allows no other way back from a global unsubscribe
+function recordRoute(linked) {
+  return linked.doctype === 'CRM Lead'
+    ? { name: 'Lead', params: { leadId: linked.name } }
+    : { name: 'Deal', params: { dealId: linked.name } }
+}
+
+function confirmResubscribe() {
+  $dialog({
+    title: __('Re-subscribe {0}?', [record.value.email]),
+    message: __('Broadcast emails will reach this address again, and its leads and contacts are no longer marked unsubscribed.'),
+    size: 'sm',
+    actions: [
+      { label: __('Cancel'), onClick: ({ close }) => close() },
+      {
+        label: __('Re-subscribe'),
+        variant: 'solid',
+        onClick: async ({ close }) => {
+          close()
+          saving.value = true
+          try {
+            await call('msuite_campaigns.broadcast.api.v1.unsubscribes.resubscribe', { name: props.docname })
+            toast.success(__('{0} is subscribed again', [record.value.email]))
+            router.push({ name: 'Unsubscribes' })
+          } catch (err) {
+            error.value = err.messages?.[0] || __('Could not re-subscribe')
+          } finally {
+            saving.value = false
+          }
+        },
+      },
+    ],
+  })
+}
+
 function confirmDelete() {
   $dialog({
     title: __('Delete this unsubscribe?'),

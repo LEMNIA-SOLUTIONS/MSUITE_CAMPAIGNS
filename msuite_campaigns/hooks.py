@@ -8,6 +8,7 @@ app_license = "mit"
 required_apps = ["frappe", "msuite_core"]
 
 before_install = "msuite_campaigns.install.before_install"
+after_app_install = "msuite_campaigns.setup.install.after_app_install"
 after_migrate = "msuite_campaigns.setup.install.after_migrate"
 
 # Adds the Recipient List and Broadcast pages to Frappe CRM's /crm page (see crm_ext.py).
@@ -53,6 +54,8 @@ doc_events = {
 	# CRM's New Template form does not set use_html from its Content Type (see crm_ext.py).
 	"Email Template": {
 		"before_insert": "msuite_campaigns.crm_ext.set_template_html_flag",
+		# a rich text editor's curly quotes break {{ first_name or 'there' }}
+		"before_validate": "msuite_campaigns.broadcast.template_check.straighten_template_quotes",
 	},
 	# The "Email Unsubscribed" checkbox on CRM leads and deals (see crm_unsubscribe_flag.py).
 	"CRM Lead": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},

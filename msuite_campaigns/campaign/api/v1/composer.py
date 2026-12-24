@@ -1146,14 +1146,13 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 						ch.actual_credits = 0
 				new_b.insert(ignore_links=True)
 
-				# For recipient_source == "Individual", clone Broadcast Recipient rows via recipients.bulk_insert_recipients
+				# For recipient_source == "Individual", clone the recipients via recipients.bulk_insert_recipients
 				if getattr(old_b, "recipient_source", None) == "Individual":
 					from msuite_campaigns.broadcast import recipients
 
-					old_recipients = frappe.get_all(
-						"Broadcast Recipient",
-						filters={"broadcast": old_b.name},
-						fields=["channel", "address", "recipient_name", "recipient_data", "source_contact"],
+					old_recipients = recipients.get_recipients(
+						{"broadcast": old_b.name},
+						["channel", "address", "recipient_name", "recipient_data", "filled_from"],
 					)
 					by_channel: dict[str, list[dict]] = {}
 					for r in old_recipients:
@@ -1165,17 +1164,13 @@ def duplicate_campaign(name: str, duplicate_children: int = 0) -> dict:
 								"address": r.get("address"),
 								"recipient_name": r.get("recipient_name"),
 								"recipient_data": r.get("recipient_data"),
-								"source_contact": r.get("source_contact"),
-								"status": "Queued",
-								"provider_message_id": None,
+								"filled_from": r.get("filled_from"),
 							}
 						)
 
 					for ch_name, rows in by_channel.items():
 						recipients.bulk_insert_recipients(new_b.name, ch_name, rows)
-						ch_count = frappe.db.count(
-							"Broadcast Recipient", {"broadcast": new_b.name, "channel": ch_name}
-						)
+						ch_count = recipients.count_recipients({"broadcast": new_b.name, "channel": ch_name})
 						ch_row_name = frappe.db.get_value(
 							"Broadcast Channel", {"parent": new_b.name, "channel": ch_name}, "name"
 						)

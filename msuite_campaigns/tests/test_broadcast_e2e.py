@@ -17,6 +17,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast import (
 	adapters,
 	counters,
@@ -168,7 +169,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 		"""Remove any persisted records prefixed with TEST_PREFIX."""
 		try:
 			frappe.db.sql(
-				f"DELETE FROM `tabBroadcast Recipient` WHERE broadcast IN (SELECT name FROM `tabBroadcast` WHERE title LIKE '{TEST_PREFIX}%') OR name LIKE '{TEST_PREFIX}%'"
+				f"DELETE FROM `tabChannel Message` WHERE broadcast IN (SELECT name FROM `tabBroadcast` WHERE title LIKE '{TEST_PREFIX}%') OR name LIKE '{TEST_PREFIX}%'"
 			)
 			frappe.db.sql(
 				f"DELETE FROM `tabBroadcast Channel` WHERE parent IN (SELECT name FROM `tabBroadcast` WHERE title LIKE '{TEST_PREFIX}%')"
@@ -366,7 +367,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 		Broadcast with WhatsApp row; hub.preview counts (3 reachable, 2 dropped with reasons);
 		hub.launch with patched inline frappe.enqueue; fake registered adapter returns Sent+ids;
 		assert recipient rows Sent, row In Progress; simulate webhooks with
-		recipients.apply_delivery_status (2 Delivered then 1 Read, 1 Failed) + refresh_counters;
+		recipients.update_recipient (2 Delivered then 1 Read, 1 Failed) + refresh_counters;
 		assert counters exactly, row final status Partially Failed, Broadcast status Partially Failed;
 		assert api.v1.broadcast.get_broadcast_progress / list_broadcasts / get_broadcast_metrics
 		report the SAME numbers.
@@ -431,8 +432,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 		self.assertIsNone(launch_res[CHANNEL_WHATSAPP]["error"])
 
 		# 6. Assert recipient rows Sent and channel row In Progress
-		rec_rows = frappe.get_all(
-			"Broadcast Recipient",
+		rec_rows = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": CHANNEL_WHATSAPP},
 			fields=["name", "status", "provider_message_id"],
 			order_by="name asc",
@@ -452,10 +452,10 @@ class TestBroadcastE2E(IntegrationTestCase):
 		pm_1 = rec_rows[1].provider_message_id
 		pm_2 = rec_rows[2].provider_message_id
 
-		recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_0, "Delivered")
-		recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_1, "Delivered")
-		recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_0, "Read")
-		recipients.apply_delivery_status(
+		recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_0, "Delivered")
+		recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_1, "Delivered")
+		recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_0, "Read")
+		recipient_rows.apply_by_id(
 			b.name,
 			CHANNEL_WHATSAPP,
 			pm_2,
@@ -531,34 +531,34 @@ class TestBroadcastE2E(IntegrationTestCase):
 		)
 
 		# Initial state: all Sent
-		recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_a, "Sent")
-		recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_b, "Sent")
-		recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_c, "Sent")
+		recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_a, "Sent")
+		recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_b, "Sent")
+		recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_c, "Sent")
 
 		# Case A: Read before Delivered on pm_a
-		up_read = recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_a, "Read")
+		up_read = recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_a, "Read")
 		self.assertTrue(up_read)
-		up_del_ignored = recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_a, "Delivered")
+		up_del_ignored = recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_a, "Delivered")
 		self.assertFalse(up_del_ignored)  # Rank 3 < 4, must be rejected
-		status_a = frappe.db.get_value(
-			"Broadcast Recipient", {"broadcast": b.name, "provider_message_id": pm_a}, "status"
+		status_a = recipient_rows.get_value(
+			{"broadcast": b.name, "provider_message_id": pm_a}, "status"
 		)
 		self.assertEqual(status_a, "Read")
 
 		# Case B: duplicate Delivered on pm_b
-		up_del = recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_b, "Delivered")
+		up_del = recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_b, "Delivered")
 		self.assertTrue(up_del)
-		up_dup_ignored = recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_b, "Delivered")
+		up_dup_ignored = recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_b, "Delivered")
 		self.assertFalse(up_dup_ignored)  # Duplicate, rank not higher
-		status_b = frappe.db.get_value(
-			"Broadcast Recipient", {"broadcast": b.name, "provider_message_id": pm_b}, "status"
+		status_b = recipient_rows.get_value(
+			{"broadcast": b.name, "provider_message_id": pm_b}, "status"
 		)
 		self.assertEqual(status_b, "Delivered")
 
 		# Case C: Failed after Read on pm_c
-		up_read_c = recipients.apply_delivery_status(b.name, CHANNEL_WHATSAPP, pm_c, "Read")
+		up_read_c = recipient_rows.apply_by_id(b.name, CHANNEL_WHATSAPP, pm_c, "Read")
 		self.assertTrue(up_read_c)
-		up_fail_c = recipients.apply_delivery_status(
+		up_fail_c = recipient_rows.apply_by_id(
 			b.name,
 			CHANNEL_WHATSAPP,
 			pm_c,
@@ -567,8 +567,8 @@ class TestBroadcastE2E(IntegrationTestCase):
 			failure_reason="Late failure reported",
 		)
 		self.assertTrue(up_fail_c)  # Rank 5 > 4, status moves to Failed
-		status_c = frappe.db.get_value(
-			"Broadcast Recipient", {"broadcast": b.name, "provider_message_id": pm_c}, "status"
+		status_c = recipient_rows.get_value(
+			{"broadcast": b.name, "provider_message_id": pm_c}, "status"
 		)
 		self.assertEqual(status_c, "Failed")
 
@@ -638,12 +638,11 @@ class TestBroadcastE2E(IntegrationTestCase):
 		self.assertIn("WhatsApp template not approved", wa_row.launch_error)
 
 		# Email recipient delivered & counter refreshed -> Email Completed
-		em_rec = frappe.get_all(
-			"Broadcast Recipient",
+		em_rec = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": CHANNEL_EMAIL},
 			fields=["name", "provider_message_id"],
 		)[0]
-		recipients.apply_delivery_status(b.name, CHANNEL_EMAIL, em_rec.provider_message_id, "Delivered")
+		recipient_rows.apply_by_id(b.name, CHANNEL_EMAIL, em_rec.provider_message_id, "Delivered")
 		counters.refresh_counters(b.name, CHANNEL_EMAIL)
 
 		em_row_status = frappe.db.get_value(
@@ -765,8 +764,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 				{"address": "+919811100052", "recipient_name": "R2"},
 			],
 		)
-		recs = frappe.get_all(
-			"Broadcast Recipient",
+		recs = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": CHANNEL_WHATSAPP},
 			fields=["name", "address"],
 			order_by="name asc",
@@ -796,9 +794,9 @@ class TestBroadcastE2E(IntegrationTestCase):
 		self.assertEqual(chunk_res["sent"], 1)
 
 		# Recipient 0 is Sent; Recipient 1 & 2 are still Queued
-		self.assertEqual(frappe.db.get_value("Broadcast Recipient", r0_name, "status"), "Sent")
-		self.assertEqual(frappe.db.get_value("Broadcast Recipient", r1_name, "status"), "Queued")
-		self.assertEqual(frappe.db.get_value("Broadcast Recipient", r2_name, "status"), "Queued")
+		self.assertEqual(recipient_rows.get_value(r0_name, "status"), "Sent")
+		self.assertEqual(recipient_rows.get_value(r1_name, "status"), "Queued")
+		self.assertEqual(recipient_rows.get_value(r2_name, "status"), "Queued")
 
 		# Channel and Broadcast are Paused
 		ch_st = frappe.db.get_value(
@@ -826,11 +824,11 @@ class TestBroadcastE2E(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Broadcast", b.name, "status"), STATUS_IN_PROGRESS)
 
 		# 3. retry_failed re-queues only retryable Failed recipients
-		frappe.db.set_value(
-			"Broadcast Recipient", r1_name, {"status": "Failed", "is_retryable": 1, "retry_count": 0}
+		recipient_rows.set_value(
+			r1_name, {"status": "Failed", "is_retryable": 1, "retry_count": 0}
 		)
-		frappe.db.set_value(
-			"Broadcast Recipient", r2_name, {"status": "Failed", "is_retryable": 0, "retry_count": 0}
+		recipient_rows.set_value(
+			r2_name, {"status": "Failed", "is_retryable": 0, "retry_count": 0}
 		)
 		frappe.db.set_value(
 			"Broadcast Channel", {"parent": b.name, "channel": CHANNEL_WHATSAPP}, "status", STATUS_FAILED
@@ -857,14 +855,14 @@ class TestBroadcastE2E(IntegrationTestCase):
 		self.assertIn(r1_name, retried_recipients)
 		self.assertNotIn(r2_name, retried_recipients)
 
-		r1_data = frappe.db.get_value(
-			"Broadcast Recipient", r1_name, ["status", "retry_count"], as_dict=True
+		r1_data = recipient_rows.get_value(
+			r1_name, ["status", "retry_count"], as_dict=True
 		)
 		self.assertEqual(r1_data.status, "Sent")
 		self.assertEqual(r1_data.retry_count, 1)
 
-		r2_data = frappe.db.get_value(
-			"Broadcast Recipient", r2_name, ["status", "retry_count"], as_dict=True
+		r2_data = recipient_rows.get_value(
+			r2_name, ["status", "retry_count"], as_dict=True
 		)
 		self.assertEqual(r2_data.status, "Failed")
 		self.assertEqual(r2_data.retry_count, 0)
@@ -1103,8 +1101,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 		self.assertEqual(bc.channels[0].status, STATUS_PAUSED)
 
 		# Recipients copied
-		copied_recs = frappe.get_all(
-			"Broadcast Recipient",
+		copied_recs = recipient_rows.get_all(
 			filters={"broadcast": bc_name},
 			fields=["address", "status"],
 		)
@@ -1137,7 +1134,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 		bc_count = frappe.db.count("Broadcast", {"title": ["like", f"{TEST_PREFIX}%"]})
 		rl_count = frappe.db.count("Recipient List", {"list_name": ["like", f"{TEST_PREFIX}%"]})
 		rec_count = frappe.db.sql(
-			f"SELECT COUNT(*) FROM `tabBroadcast Recipient` WHERE broadcast IN (SELECT name FROM `tabBroadcast` WHERE title LIKE '{TEST_PREFIX}%') OR name LIKE '{TEST_PREFIX}%'"
+			f"SELECT COUNT(*) FROM `tabChannel Message` WHERE broadcast IN (SELECT name FROM `tabBroadcast` WHERE title LIKE '{TEST_PREFIX}%') OR name LIKE '{TEST_PREFIX}%'"
 		)[0][0]
 
 		self.assertEqual(bc_count, 0, f"Leaked {bc_count} Broadcast rows with prefix {TEST_PREFIX}")
@@ -1160,15 +1157,13 @@ class TestBroadcastE2E(IntegrationTestCase):
 		hub.start_channel(b.name, CHANNEL_WHATSAPP)
 
 		# Send first 3 recipients
-		recs = frappe.get_all(
-			"Broadcast Recipient",
+		recs = recipient_rows.get_all(
 			filters={"broadcast": b.name, "channel": CHANNEL_WHATSAPP},
 			fields=["name", "address"],
 			order_by="name asc",
 		)
 		for r in recs[:3]:
-			frappe.db.set_value(
-				"Broadcast Recipient",
+			recipient_rows.set_value(
 				r.name,
 				{"status": "Sent", "provider_message_id": r.name},
 				update_modified=False,

@@ -27,7 +27,15 @@ from msuite_campaigns.aws_pipeline.dispatch import (
 from msuite_campaigns.aws_pipeline.rollup import dynamo_key
 from msuite_campaigns.broadcast.constants import (
 	RECIPIENT_INSERT_BATCH,
+	SEND_QUEUE,
+	SEND_TIMEOUT,
 	SENDABLE_RECIPIENT_STATUSES,
+)
+from msuite_campaigns.broadcast.recipients import (
+	get_recipients,
+	lock_recipient,
+	run_bookkeeping,
+	skip_cancelled_recipients,
 )
 
 
@@ -148,14 +156,14 @@ def _recipients_generator(broadcast: str, channel: str) -> Iterator[dict]:
 		channel: Channel name ("WhatsApp", "Email", or "SMS").
 
 	Yields:
-		dict: Plain dictionary representation of one sendable Broadcast Recipient.
+		dict: Plain dictionary representation of one sendable recipient.
 
 	Exceptions:
 		None.
 
 	Side effects:
-		Queries MariaDB tabBroadcast Recipient in batches.
-		May execute grouped UPDATE on tabBroadcast Recipient for opted-out contacts.
+		Queries MariaDB tabChannel Message in batches.
+		May execute grouped UPDATE on tabChannel Message for opted-out contacts.
 	"""
 	from frappe.utils import now_datetime
 	from msuite_campaigns.broadcast.materializer import _get_opted_out_addresses
@@ -170,10 +178,9 @@ def _recipients_generator(broadcast: str, channel: str) -> Iterator[dict]:
 		if last_name:
 			filters.append(["name", ">", last_name])
 
-		rows = frappe.get_all(
-			"Broadcast Recipient",
-			filters=filters,
-			fields=[
+		rows = get_recipients(
+			filters,
+			[
 				"name",
 				"broadcast",
 				"channel",
@@ -184,7 +191,6 @@ def _recipients_generator(broadcast: str, channel: str) -> Iterator[dict]:
 				"retry_count",
 				"provider_message_id",
 			],
-			order_by="name asc",
 			limit=RECIPIENT_INSERT_BATCH,
 		)
 		if not rows:
@@ -197,8 +203,8 @@ def _recipients_generator(broadcast: str, channel: str) -> Iterator[dict]:
 			if opted_out_names:
 				frappe.db.sql(
 					"""
-					UPDATE `tabBroadcast Recipient`
-					SET `status` = 'Unsubscribed', `modified` = %(now)s
+					UPDATE `tabChannel Message`
+					SET `status` = 'unsubscribed', `modified` = %(now)s
 					WHERE `name` IN %(names)s
 					""",
 					{"now": now_datetime(), "names": tuple(opted_out_names)},
@@ -242,6 +248,62 @@ def _get_channel_adapter(channel: str) -> dict:
 		frappe.throw(_("{0} is not installed on this site").format(channel))
 
 
+def _queue_recording(broadcast: str, channel: str, after: str = "") -> None:
+	"""Queue `record_outbound` for the people after a name, when the current work is committed."""
+	frappe.enqueue(
+		record_outbound,
+		queue=SEND_QUEUE,
+		timeout=SEND_TIMEOUT,
+		enqueue_after_commit=True,
+		broadcast=broadcast,
+		channel=channel,
+		after=after,
+	)
+
+
+def record_outbound(broadcast: str, channel: str, after: str = "") -> None:
+	"""Background job: put the messages AWS sends into their Inbox conversations.
+
+	Does one page of people and queues the next page as a new job. So a large list does not
+	run out of time, and other sends get their turn. Safe to run again: a message that already
+	has a conversation is skipped. Their status comes from the delivery results, not from here.
+
+	Args:
+		broadcast: Name of the Broadcast document.
+		channel: Channel name ("WhatsApp", "Email", or "SMS").
+		after: Name of the last person of the page before. Empty for the first page.
+
+	Side effects:
+		Fills in the broadcast's Channel Messages, and commits after each one. An error on
+		one person is logged and the rest go on.
+	"""
+	broadcast_doc = frappe.get_doc("Broadcast", broadcast)
+	channel_row = broadcast_doc.channel_row(channel)
+	record = _get_channel_adapter(channel)["record_outbound"]
+	filters = [
+		["broadcast", "=", broadcast],
+		["channel", "=", channel],
+		["name", ">", after],
+		["conversation", "is", "not set"],
+		["status", "not in", ["Skipped", "Unsubscribed"]],  # not in the list AWS got
+	]
+
+	def record_one(recipient: dict) -> None:
+		"""Record one message, unless another run did so since the list was read."""
+		row = lock_recipient(recipient["name"])
+		if row and not row.conversation:
+			record(broadcast_doc, channel_row, recipient)
+
+	recipients = get_recipients(filters, limit=RECIPIENT_INSERT_BATCH)
+	for recipient in recipients:
+		run_bookkeeping(
+			lambda recipient=recipient: record_one(recipient), "Broadcast message not recorded in the Inbox"
+		)
+	skip_cancelled_recipients(broadcast, channel)
+	if len(recipients) == RECIPIENT_INSERT_BATCH:
+		_queue_recording(broadcast, channel, after=recipients[-1]["name"])
+
+
 def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	"""Export recipient manifest to S3 and trigger AWS campaign execution for a channel.
 
@@ -250,7 +312,7 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	  2. Upload NDJSON manifest to S3
 	  3. Sync credentials via adapter sync_secret (aborts before trigger on error)
 	  4. Trigger campaign via provider relay
-	  5. Record outbound messages via adapter record_outbound
+	  5. Queue the job that records the outbound messages in the Inbox
 
 	Guard:
 	  A crash after trigger must not re-trigger on retry. Uses frappe.cache marker
@@ -270,7 +332,7 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 
 	Side effects:
 		Uploads NDJSON to S3, dispatches SQS trigger via provider, writes to tabBroadcast Channel
-		and frappe.cache.
+		and frappe.cache. Enqueues `record_outbound`.
 	"""
 	cache_key = f"broadcast_aws_triggered:{broadcast}:{channel}"
 	cached = frappe.cache.get_value(cache_key)
@@ -364,15 +426,10 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	}
 	frappe.cache.set_value(cache_key, response_payload, expires_in_sec=86400)
 
-	# 5. Record outbound messages
-	record_fn = adapter.get("record_outbound")
-	if record_fn and callable(record_fn):
-		try:
-			record_fn(broadcast_doc, channel_row)
-		except Exception as e:
-			frappe.logger().warning(
-				f"broadcast aws: record_outbound error for {broadcast}/{channel}: {e}"
-			)
+	# 5. Record outbound messages, in a job of its own: it takes long for a large list, and
+	# until this launch commits no delivery result can find its recipient
+	if callable(adapter.get("record_outbound")):
+		_queue_recording(broadcast, channel)
 
 	frappe.logger().info(
 		f"broadcast aws: Broadcast {broadcast} ({channel}) -> {slot['key']} "

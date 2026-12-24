@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, call, patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.constants import RECIPIENT_INSERT_BATCH
 from msuite_campaigns.broadcast.recipients import bulk_insert_recipients
 
@@ -166,7 +167,7 @@ class TestBroadcastAws(IntegrationTestCase):
 
 	def test_export_order_presign_upload_sync_trigger_record(self):
 		"""export_and_enqueue_channel enforces exact order: presign < upload < sync < trigger < record."""
-		from msuite_campaigns.broadcast.aws import export_and_enqueue_channel
+		from msuite_campaigns.broadcast.aws import export_and_enqueue_channel, record_outbound
 
 		b = self._make_broadcast(channel="WhatsApp", delivery_engine="AWS")
 		bulk_insert_recipients(b.name, "WhatsApp", [{"address": "+919800000001"}])
@@ -187,15 +188,18 @@ class TestBroadcastAws(IntegrationTestCase):
 			call_order.append("trigger")
 			return {"message_id": "msg-aws-123"}
 
-		def mock_record_outbound(broadcast_doc, channel_row):
+		def mock_enqueue(method, **kwargs):
 			call_order.append("record")
+			self.assertIs(method, record_outbound)
+			self.assertEqual((kwargs["broadcast"], kwargs["channel"]), (b.name, "WhatsApp"))
+			self.assertTrue(kwargs["enqueue_after_commit"])
 
 		mock_adapter = {
 			"channel": "WhatsApp",
 			"manifest_header": lambda doc, row: {"channel": "WhatsApp"},
 			"manifest_row": lambda doc, row, r: {"phone": r["address"]},
 			"sync_secret": mock_sync_secret,
-			"record_outbound": mock_record_outbound,
+			"record_outbound": MagicMock(),
 		}
 
 		with patch("msuite_campaigns.aws_pipeline.client.request_upload_url", side_effect=mock_presign), patch(
@@ -204,10 +208,11 @@ class TestBroadcastAws(IntegrationTestCase):
 			"msuite_campaigns.broadcast.aws._require_feature"
 		), patch(
 			"msuite_campaigns.broadcast.aws._get_channel_adapter", return_value=mock_adapter
-		):
+		), patch("msuite_campaigns.broadcast.aws.frappe.enqueue", side_effect=mock_enqueue):
 			result = export_and_enqueue_channel(b.name, "WhatsApp")
 
 		self.assertEqual(call_order, ["presign", "upload", "sync", "trigger", "record"])
+		mock_adapter["record_outbound"].assert_not_called()
 		self.assertEqual(result["s3_key"], "manifests/bc.ndjson")
 		self.assertEqual(result["message_id"], "msg-aws-123")
 		self.assertEqual(result["queued"], 1)
@@ -259,13 +264,12 @@ class TestBroadcastAws(IntegrationTestCase):
 			],
 		)
 		# Update second recipient to Sent
-		recipients = frappe.get_all(
-			"Broadcast Recipient",
+		recipients = recipient_rows.get_all(
 			filters={"broadcast": b.name, "address": "+919800000011"},
 			pluck="name",
 		)
 		self.assertTrue(recipients)
-		frappe.db.set_value("Broadcast Recipient", recipients[0], "status", "Sent", update_modified=False)
+		recipient_rows.set_value(recipients[0], "status", "Sent", update_modified=False)
 
 		captured_body = {}
 
@@ -320,7 +324,7 @@ class TestBroadcastAws(IntegrationTestCase):
 
 		def counting_get_all(doctype, *args, **kwargs):
 			nonlocal query_count
-			if doctype == "Broadcast Recipient":
+			if doctype == "Channel Message":
 				query_count += 1
 			return real_get_all(doctype, *args, **kwargs)
 
@@ -504,8 +508,7 @@ class TestBroadcastAws(IntegrationTestCase):
 			self.assertEqual(lines[1]["phone"], "+919811199901")
 
 			# Assert database status for opted out recipient is Unsubscribed
-			opted_rec = frappe.get_all(
-				"Broadcast Recipient",
+			opted_rec = recipient_rows.get_all(
 				filters={"broadcast": b.name, "address": "+919811199902"},
 				fields=["status"],
 			)
