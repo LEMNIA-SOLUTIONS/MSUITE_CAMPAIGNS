@@ -82,6 +82,9 @@ The Recipient Lists and Broadcasts system unifies list management and multi-chan
 
 The architecture consists of six doctypes:
 - `Recipient List`: Parent document that manages recipient lists. It uses `autoname: field:list_name`. It replaces `Audience`, `WhatsApp Recipient List`, and `Email Recipient List`.
+  - **Phone region** (`default_region`) is a two-letter country code, such as `IN` or `US`. It is used only for a number without a country code. A new list without one takes the default region of MSuite Settings. A code that is not a country is refused.
+  - **Contacts of a new list**: a phone that is not valid marks only its contact, and the list is saved. A row is a duplicate when an earlier row has the same phone and the same email. Two people with one email address both stay.
+  - **Valid Phones** and **Valid Emails** count each address once, also when two contacts share it.
   - **Valid Emails** (`valid_email_count`) counts only addresses with the status `ok` whose person did not unsubscribe. An email broadcast also goes to addresses that are not verified, for example `Pending` or `catch_all`. So more people can get it than this number shows. It leaves out `invalid` and `disposable` addresses.
   - **Planned recipients** (`planned_recipient_count`) of a Draft or Scheduled broadcast is the number of people that a launch would reach now. `count_reachable` counts them per list and channel with the rules of `contacts_for`: change both together. People added by hand are counted with the rules of the launch preview. The number is 0 when the user cannot read the list. It can still include someone who unsubscribed on their Contact and is not marked on the list. The launch preview leaves this person out.
 - `Recipient Contact`: Child table of `Recipient List`. It stores individual contact details, channel opt-out flags, and custom JSON payload data. Both `phone_e164` and `raw_phone` carry `search_index: 1` for fast SMS consent lookups.
@@ -266,8 +269,8 @@ The adapter dictionary must contain the following keys:
 
 | Method | Arguments | Returns |
 |---|---|---|
-| `list_broadcasts` | `filters="", search="", status="", template="", date_range="", date_from="", date_to="", start=0, limit=20` | `{"rows": list[dict], "total": int}`. Supports `date_range` presets (`today`, `7days`, `30days`, `month`, `quarter`, `custom`). Rows and channels carry `planned_recipient_count` with row-level draft fallback for `recipient_count`. |
-| `get_broadcast_metrics` | None | `{"total": int, "draft": int, "scheduled": int, "inProgress": int, "paused": int, "completed": int, "failed": int, "cancelled": int}` |
+| `list_broadcasts` | `filters="", search="", status="", template="", date_range="", date_from="", date_to="", start=0, limit=20, channel=""` | `{"rows": list[dict], "total": int}`. `channel` takes a channel name in any letter case, and an unknown one matches nothing. Supports `date_range` presets (`today`, `7days`, `30days`, `month`, `quarter`, `custom`). Rows and channels carry `planned_recipient_count` with row-level draft fallback for `recipient_count`. |
+| `get_broadcast_metrics` | `date_range="", date_from="", date_to="", channel=""` | `{"total": int, "draft": int, "scheduled": int, "inProgress": int, "paused": int, "completed": int, "failed": int, "cancelled": int}` |
 | `get_broadcast` | `name` | `dict` (Broadcast document with child rows. Each channel row that the user may see carries `channel_metrics`, `planned_recipient_count`, and live `retrying_count`. Top level includes `planned_recipient_count`.) |
 | `save_broadcast` | `doc, launch=0, individual_rows="[]", name=""` | `{"name": str, "status": str, "results": dict}`. Only user-editable fields are accepted. Status, counters and timestamps are set by the system. A new broadcast always starts as `Draft`. |
 | `launch_broadcast` | `name, individual_rows="[]"` | `dict[str, str]` (per-channel status) |
@@ -292,7 +295,8 @@ The adapter dictionary must contain the following keys:
 |---|---|---|
 | `list_recipient_lists` | `search="", limit=100, start=0` | `list[dict]` (recipient list summaries) |
 | `get_recipient_list` | `name` | `dict` (full Recipient List document) |
-| `save_recipient_list` | `doc` | `dict` (saved document) |
+| `save_recipient_list` | `doc` | `{"name": str, "duplicates": int}`. `duplicates` is the number of rows left out. |
+| `validate_phone` | `raw_phone, default_region=None` | `{"status", "e164", "country", "number_type", "reason", "raw"}`. Checks one phone with the rules of a list, and saves nothing. |
 | `delete_recipient_list` | `name` | `{"success": bool, "name": str}` |
 | `bulk_delete_recipient_lists` | `names` | `{"deleted": list[str], "failed": list[dict]}` |
 | `get_contacts` | `recipient_list, search="", start=0, page_length=50, status=""` | `{"rows": list[dict], "total": int}` |

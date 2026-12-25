@@ -16,6 +16,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, now_datetime, validate_email_address
+from phonenumbers import SUPPORTED_REGIONS
 
 try:
 	from msuite_campaigns.audience.doctype.audience.audience import existing_reason_from_verdict
@@ -95,12 +96,28 @@ class RecipientList(Document):
 			- Updates total_contacts, valid_phone_count, and valid_email_count on self.
 		"""
 		self.import_from_doctype = int(self.source == "DocType Import")
+		self.check_region()
 		self.flag_bad_formats()
 		self.flag_unsubscribed()
 		check_recipient_list_size_gate(self)
 		if self.contacts:
 			sync_recipient_list_to_contacts(self)
 		self.recompute_rollups()
+
+	def check_region(self) -> None:
+		"""Refuse a new phone region that is not a country. An old wrong one does not stop a save.
+
+		Raises:
+			frappe.ValidationError: The region is not a two-letter country code.
+		"""
+		if not self.default_region or not self.has_value_changed("default_region"):
+			return
+		region = self.default_region.strip().upper()
+		if region not in SUPPORTED_REGIONS:
+			frappe.throw(
+				_("Default Phone Region must be a two-letter country code, such as IN or US."), frappe.ValidationError
+			)
+		self.default_region = region
 
 	def flag_bad_formats(self) -> None:
 		"""Mark contacts whose address cannot be one, as soon as they are added.

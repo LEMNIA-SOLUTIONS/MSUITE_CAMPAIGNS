@@ -52,7 +52,7 @@ def _sync_doc_to_contacts(doc, rows: list) -> dict:
 	if not rows:
 		return {"total": 0, "matched": 0, "created": 0, "opt_outs_inherited": 0}
 
-	region = doc.region() if hasattr(doc, "region") else "IN"
+	region = doc.region() if hasattr(doc, "region") else phone_validator.get_system_default_region()
 
 	# Normalize members first if unparsed
 	for m in rows:
@@ -352,7 +352,7 @@ def record_channel_opt_out(
 	filters = []
 	e164 = ""
 	if channel in ("WhatsApp", "SMS"):
-		parsed = phone_validator.normalize(clean_id, "IN")
+		parsed = phone_validator.normalize(clean_id)
 		e164 = parsed["e164"] or clean_id
 		filters = ["phone_e164 = %(e164)s OR mobile_no = %(id)s OR phone = %(id)s", {"e164": e164, "id": clean_id}]
 	else:
@@ -426,7 +426,7 @@ def record_channel_opt_in(channel: str, identifier: str, reason: str = "") -> bo
 	filters = []
 	e164 = ""
 	if channel in ("WhatsApp", "SMS"):
-		parsed = phone_validator.normalize(clean_id, "IN")
+		parsed = phone_validator.normalize(clean_id)
 		e164 = parsed["e164"] or clean_id
 		filters = ["phone_e164 = %(e164)s OR mobile_no = %(id)s OR phone = %(id)s", {"e164": e164, "id": clean_id}]
 	else:

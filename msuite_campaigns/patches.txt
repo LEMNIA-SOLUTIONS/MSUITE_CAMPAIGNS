@@ -19,4 +19,4 @@ msuite_campaigns.patches.make_failed_email_sends_retryable
 msuite_campaigns.patches.copy_recipients_to_channel_message
 msuite_campaigns.patches.recount_unsubscribed_after_send
 msuite_campaigns.patches.recount_unsubscribed_before_send
-msuite_campaigns.patches.recount_list_valid_emails
+msuite_campaigns.patches.recount_list_valid_emails #2026-12-25

@@ -43,7 +43,6 @@ _SENDING_STATUSES: tuple[str, ...] = (STATUS_QUEUED, STATUS_IN_PROGRESS)
 # A broadcast in these states has not sent a message yet
 _UNSENT_STATUSES: tuple[str, ...] = (STATUS_DRAFT, STATUS_SCHEDULED)
 MAX_CONTACTS_PAYLOAD: int = 5000
-DEFAULT_REGION: str = "IN"
 VALID_SOURCES: set[str] = {"Manual", "CSV Upload", "DocType Import"}
 
 
@@ -123,7 +122,8 @@ def save_recipient_list(doc: str | dict) -> dict:
 		doc: JSON string or dict payload representing the Recipient List.
 
 	Returns:
-		dict: {"name": str} with the saved document's name.
+		dict: {"name": the saved document's name, "duplicates": rows left out because an earlier row
+			has the same phone and email}.
 
 	Raises:
 		frappe.PermissionError: If caller lacks create/write permission.
@@ -166,6 +166,8 @@ def save_recipient_list(doc: str | dict) -> dict:
 			"recipient_data": rec_data_str,
 		})
 
+	region = (data.get("default_region") or "").strip() or phone_validator.get_system_default_region()
+	added = 0
 	name = data.get("name")
 	if name and frappe.db.exists(DOCTYPE, name):
 		frappe.has_permission(DOCTYPE, "write", name, throw=True)
@@ -173,22 +175,23 @@ def save_recipient_list(doc: str | dict) -> dict:
 		recipient_list.check_permission("write")
 		recipient_list.description = data.get("description") or ""
 		recipient_list.source = source
-		recipient_list.default_region = data.get("default_region") or DEFAULT_REGION
+		recipient_list.default_region = region
 		if contacts_data:
 			recipient_list.contacts = []
-			recipient_list.add_contacts(cleaned_contacts)
+			added = recipient_list.add_contacts(cleaned_contacts)
 	else:
 		frappe.has_permission(DOCTYPE, "create", throw=True)
 		recipient_list = frappe.new_doc(DOCTYPE)
 		recipient_list.list_name = data.get("list_name") or data.get("name")
 		recipient_list.description = data.get("description") or ""
 		recipient_list.source = source
-		recipient_list.default_region = data.get("default_region") or DEFAULT_REGION
+		recipient_list.default_region = region
 		if cleaned_contacts:
-			recipient_list.add_contacts(cleaned_contacts)
+			added = recipient_list.add_contacts(cleaned_contacts)
 
 	recipient_list.save()
-	return {"name": recipient_list.name}
+	with_address = sum(1 for c in cleaned_contacts if c["raw_phone"] or c["raw_email"])
+	return {"name": recipient_list.name, "duplicates": with_address - added}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1187,12 +1190,17 @@ def get_reachable_contacts(recipient_list: str, channel: str = "WhatsApp") -> li
 
 @frappe.whitelist()
 def validate_phone(raw_phone: str, default_region: str | None = None) -> dict:
-	"""Validate a single phone number with the audience-layer libphonenumber parser.
+	"""Check one phone number with the rules that a Recipient List uses, before it is added.
 
-	Read-only helper so the Add Manually UI uses the exact same validation rules
-	as Recipient List save/validate without duplicating numbering-plan logic.
+	Args:
+		raw_phone: Phone number as it was typed.
+		default_region: Two-letter country code for a number without one. Blank: the site's region.
+
+	Returns:
+		dict: See `phone.normalize`: status, e164, country, number_type and reason.
+
+	Raises:
+		frappe.PermissionError: If the caller cannot read Recipient Lists.
 	"""
 	frappe.has_permission(DOCTYPE, "read", throw=True)
-	from msuite_core.services.validation import phone as phone_validator
-
 	return phone_validator.normalize(raw_phone, default_region)
