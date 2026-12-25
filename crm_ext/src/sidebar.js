@@ -1,17 +1,18 @@
-// Puts "Recipients", "Broadcasts" and "Unsubscribes" in Frappe CRM's sidebar, right after
+// Puts "Templates", "Recipients", "Broadcasts" and "Unsubscribes" in Frappe CRM's sidebar, right after
 // "Call Logs". CRM's sidebar list is fixed in its own code, so each item is a
 // copy of CRM's own Call Logs item (same markup and classes) with its label,
 // icon and link changed. CRM redraws its sidebar at times (collapse, route
 // change), so the items are checked again after every change to the page.
 // The items appear only when the subscription includes Campaigns.
+import LucideFileText from '~icons/lucide/file-text'
 import LucideMailX from '~icons/lucide/mail-x'
 import LucideSend from '~icons/lucide/send'
 import LucideUsers from '~icons/lucide/users'
 import { h, render } from 'vue'
-import { SECTIONS } from './pages.js'
+import { SECTIONS, sectionRouteNames } from './pages.js'
 import { campaignsAccess, loadCampaignsAccess } from './stores/access.js'
 
-const ICONS = { users: LucideUsers, send: LucideSend, 'mail-x': LucideMailX }
+const ICONS = { 'file-text': LucideFileText, users: LucideUsers, send: LucideSend, 'mail-x': LucideMailX }
 const ANCHOR_LABEL = 'Call Logs'
 const MARK = 'data-msuite-item'
 // frappe-ui SidebarItem's classes for its two states
@@ -89,7 +90,7 @@ function sync(router) {
   const current = router.currentRoute.value.name
   for (const el of document.querySelectorAll(`[${MARK}]`)) {
     const section = SECTIONS.find((s) => s.listRoute === el.getAttribute(MARK))
-    setActive(el, [section.listRoute, section.recordRoute].includes(current))
+    setActive(el, sectionRouteNames(section).includes(current))
   }
 }
 
