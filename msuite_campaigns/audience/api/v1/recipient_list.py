@@ -166,7 +166,7 @@ def save_recipient_list(doc: str | dict) -> dict:
 			"recipient_data": rec_data_str,
 		})
 
-	region = (data.get("default_region") or "").strip() or phone_validator.get_system_default_region()
+	region = (data.get("default_region") or "").strip()
 	added = 0
 	name = data.get("name")
 	if name and frappe.db.exists(DOCTYPE, name):
@@ -175,7 +175,7 @@ def save_recipient_list(doc: str | dict) -> dict:
 		recipient_list.check_permission("write")
 		recipient_list.description = data.get("description") or ""
 		recipient_list.source = source
-		recipient_list.default_region = region
+		recipient_list.default_region = region or recipient_list.region()
 		if contacts_data:
 			recipient_list.contacts = []
 			added = recipient_list.add_contacts(cleaned_contacts)
@@ -185,7 +185,7 @@ def save_recipient_list(doc: str | dict) -> dict:
 		recipient_list.list_name = data.get("list_name") or data.get("name")
 		recipient_list.description = data.get("description") or ""
 		recipient_list.source = source
-		recipient_list.default_region = region
+		recipient_list.default_region = region or phone_validator.get_system_default_region()
 		if cleaned_contacts:
 			added = recipient_list.add_contacts(cleaned_contacts)
 

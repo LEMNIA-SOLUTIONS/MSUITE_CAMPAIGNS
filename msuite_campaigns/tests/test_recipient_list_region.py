@@ -43,6 +43,12 @@ class TestSaveRecipientList(IntegrationTestCase):
 				_, doc = self.save([{"raw_phone": US_LOCAL}], default_region=blank)
 				self.assertEqual((doc.default_region, doc.contacts[0].phone_e164), ("US", US_E164))
 
+	def test_an_update_without_a_region_keeps_the_region_of_the_list(self):
+		_, doc = self.save([{"raw_phone": US_LOCAL}], default_region="US")
+		save_recipient_list({"name": doc.name, "description": "changed", "contacts": [{"raw_phone": US_LOCAL}]})
+		doc.reload()
+		self.assertEqual((doc.default_region, doc.contacts[0].phone_e164), ("US", US_E164))
+
 	def test_a_number_with_a_country_code_does_not_need_the_region(self):
 		for region in ("IN", "US"):
 			_, doc = self.save([{"raw_phone": "+1 (415) 555-2671"}, {"raw_phone": "+919876543210"}], default_region=region)
