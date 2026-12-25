@@ -43,6 +43,15 @@ class TestSaveRecipientList(IntegrationTestCase):
 				_, doc = self.save([{"raw_phone": US_LOCAL}], default_region=blank)
 				self.assertEqual((doc.default_region, doc.contacts[0].phone_e164), ("US", US_E164))
 
+	def test_a_list_made_in_desk_takes_the_region_of_the_site(self):
+		with patch(SITE_REGION, return_value="US"):
+			doc = frappe.new_doc("Recipient List")
+			self.assertFalse(doc.default_region)
+			doc.update({"list_name": f"ZZ region {frappe.generate_hash(length=8)}"})
+			doc.append("contacts", {"raw_phone": US_LOCAL})
+			doc.insert()
+		self.assertEqual((doc.default_region, doc.contacts[0].phone_e164), ("US", US_E164))
+
 	def test_an_update_without_a_region_keeps_the_region_of_the_list(self):
 		_, doc = self.save([{"raw_phone": US_LOCAL}], default_region="US")
 		save_recipient_list({"name": doc.name, "description": "changed", "contacts": [{"raw_phone": US_LOCAL}]})
@@ -58,6 +67,11 @@ class TestSaveRecipientList(IntegrationTestCase):
 		for region in ("ZZ", "INDIA", "1", "<b>"):
 			with self.subTest(region), self.assertRaisesRegex(frappe.ValidationError, "two-letter country code"):
 				self.save([{"raw_phone": US_LOCAL}], default_region=region)
+
+	def test_a_wrong_region_in_the_settings_does_not_stop_a_new_list(self):
+		with patch(SITE_REGION, return_value="INDIA"):
+			_, doc = self.save([{"raw_phone": "+919876543210"}])
+		self.assertEqual(doc.contacts[0].phone_status, "Valid")
 
 	def test_an_old_list_with_a_wrong_region_can_still_be_saved(self):
 		_, doc = self.save([{"raw_phone": "+919876543210"}], default_region="IN")

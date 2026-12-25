@@ -105,14 +105,19 @@ class RecipientList(Document):
 		self.recompute_rollups()
 
 	def check_region(self) -> None:
-		"""Refuse a new phone region that is not a country. An old wrong one does not stop a save.
+		"""Set the phone region of the site when there is none, and refuse a new one that is not a country.
+
+		An old wrong region does not stop a save.
 
 		Raises:
 			frappe.ValidationError: The region is not a two-letter country code.
 		"""
-		if not self.default_region or not self.has_value_changed("default_region"):
+		if not self.has_value_changed("default_region"):
 			return
-		region = self.default_region.strip().upper()
+		region = self.region()
+		if not (self.default_region or "").strip():
+			self.default_region = region
+			return
 		if region not in SUPPORTED_REGIONS:
 			frappe.throw(
 				_("Default Phone Region must be a two-letter country code, such as IN or US."), frappe.ValidationError
@@ -212,12 +217,7 @@ class RecipientList(Document):
 		Returns:
 			str: ISO 3166-1 alpha-2 country code.
 		"""
-		if self.default_region:
-			return self.default_region.upper()
-		return (
-			frappe.db.get_single_value("MSuite Settings", "default_phone_region")
-			or phone_validator.DEFAULT_REGION
-		).upper()
+		return (self.default_region or "").strip().upper() or phone_validator.get_system_default_region()
 
 	@frappe.whitelist(methods=["POST"])
 	def validate_contacts(self, force: int = 0) -> dict:

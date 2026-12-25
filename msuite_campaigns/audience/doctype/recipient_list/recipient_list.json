@@ -58,8 +58,7 @@
    "options": "Manual\nCSV Upload\nDocType Import"
   },
   {
-   "default": "IN",
-   "description": "ISO 3166-1 alpha-2. Used to parse phone numbers that arrive without a country code. Falls back to MSuite Settings.default_phone_region.",
+   "description": "Two-letter country code, such as IN or US. Used for phone numbers without a country code. Leave it empty to use the region of MSuite Settings.",
    "fieldname": "default_region",
    "fieldtype": "Data",
    "label": "Default Phone Region"
@@ -203,7 +202,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-24 10:00:00.000000",
+ "modified": "2026-12-25 21:20:00.000000",
  "modified_by": "Administrator",
  "module": "Audience",
  "name": "Recipient List",
