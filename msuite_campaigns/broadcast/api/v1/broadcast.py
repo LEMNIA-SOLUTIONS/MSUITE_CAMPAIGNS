@@ -162,18 +162,31 @@ def _loads(raw: Any, default: Any) -> Any:
 		return default
 
 
+def _channel_filters(channel: str) -> list[list]:
+	"""Return the filter for the broadcasts on one channel, or none for a blank channel.
+
+	Args:
+		channel: Channel name in any letter case. An unknown one gives a filter that matches nothing.
+	"""
+	channel = str(channel or "").strip()
+	if not channel:
+		return []
+	names = {name.lower(): name for name in CHANNELS}
+	return [["Broadcast Channel", "channel", "=", names.get(channel.lower(), channel)]]
+
+
 @frappe.whitelist()
 def list_broadcasts(
 	filters: str = "[]",
 	search: str = "",
 	status: str = "",
 	template: str = "",
-	channel: str = "",
 	date_range: str = "",
 	date_from: str = "",
 	date_to: str = "",
 	start: int = 0,
 	limit: int = 20,
+	channel: str = "",
 ) -> dict:
 	"""List Broadcasts matching filter, search, date range, and pagination criteria.
 
@@ -190,6 +203,7 @@ def list_broadcasts(
 		date_to: End date string when date_range is 'custom'.
 		start: 0-indexed pagination offset.
 		limit: Number of records to return, capped at MAX_PAGE_LENGTH.
+		channel: Optional channel, in any letter case. An unknown one matches nothing.
 
 	Returns:
 		dict: {"rows": list[dict], "total": int}.
@@ -238,28 +252,7 @@ def list_broadcasts(
 			return {"rows": [], "total": 0}
 		parsed_filters.append(["name", "in", matching_parents])
 
-	if channel and str(channel).strip():
-		ch_key = str(channel).strip().lower()
-		channel_map = {
-			"email": "Email",
-			"whatsapp": "WhatsApp",
-			"sms": "SMS",
-			"ai_call": "AI Call",
-			"ai call": "AI Call",
-		}
-		canonical_channel = channel_map.get(ch_key)
-		if canonical_channel:
-			channel_parents = frappe.db.sql_list(
-				"""
-				SELECT DISTINCT parent FROM `tabBroadcast Channel`
-				WHERE channel = %(channel)s
-				""",
-				{"channel": canonical_channel},
-			)
-			if not channel_parents:
-				return {"rows": [], "total": 0}
-			parsed_filters.append(["name", "in", channel_parents])
-
+	parsed_filters.extend(_channel_filters(channel))
 	if date_range:
 		parsed_filters.extend(_build_date_filters(date_range, date_from, date_to))
 
@@ -419,13 +412,15 @@ def get_broadcast_metrics(
 	date_range: str = "",
 	date_from: str = "",
 	date_to: str = "",
+	channel: str = "",
 ) -> dict:
-	"""Return aggregate KPI counts of permitted Broadcast documents, optionally filtered by date range.
+	"""Return aggregate KPI counts of permitted Broadcast documents, optionally by date range and channel.
 
 	Params:
 		date_range: Optional date range preset ('today', '7days', '30days', 'month', 'quarter', 'custom').
 		date_from: Start date string when date_range is 'custom'.
 		date_to: End date string when date_range is 'custom'.
+		channel: Optional channel, as in `list_broadcasts`.
 
 	Returns:
 		dict: {
@@ -447,7 +442,7 @@ def get_broadcast_metrics(
 	"""
 	frappe.has_permission("Broadcast", "read", throw=True)
 
-	filters: list[Any] = []
+	filters = _channel_filters(channel)
 	if date_range:
 		filters.extend(_build_date_filters(date_range, date_from, date_to))
 
