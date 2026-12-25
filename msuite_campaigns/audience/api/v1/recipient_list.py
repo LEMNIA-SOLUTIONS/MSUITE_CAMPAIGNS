@@ -1054,6 +1054,8 @@ def get_validation_summary(recipient_list: str) -> dict:
 
 	return {
 		"total": len(doc.contacts or []),
+		"valid_phone_count": doc.valid_phone_count or 0,
+		"valid_email_count": doc.valid_email_count or 0,
 		"phone": phone,
 		"email": email,
 		"channels": channels,
@@ -1181,3 +1183,16 @@ def get_reachable_contacts(recipient_list: str, channel: str = "WhatsApp") -> li
 		}
 		for c in contacts
 	]
+
+
+@frappe.whitelist()
+def validate_phone(raw_phone: str, default_region: str | None = None) -> dict:
+	"""Validate a single phone number with the audience-layer libphonenumber parser.
+
+	Read-only helper so the Add Manually UI uses the exact same validation rules
+	as Recipient List save/validate without duplicating numbering-plan logic.
+	"""
+	frappe.has_permission(DOCTYPE, "read", throw=True)
+	from msuite_core.services.validation import phone as phone_validator
+
+	return phone_validator.normalize(raw_phone, default_region)
