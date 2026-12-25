@@ -550,14 +550,32 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 		Updates the recipient, channel and Broadcast status, clears the error of the earlier
 		launch, and enqueues delivery.
 	"""
-	from msuite_campaigns.broadcast import lifecycle, quick_retry
+	from msuite_campaigns.broadcast import aws, lifecycle, quick_retry
 
 	statuses = lifecycle.retry_recipient(broadcast, recipient)
 	if quick_retry.can_send_alone(broadcast, recipient):
-		frappe.db.set_value("Broadcast", broadcast, "launch_error", "", update_modified=False)
+		_clear_launch_error(broadcast, list(statuses))
+		for channel in statuses:
+			aws.close_launch(broadcast, channel)
 		quick_retry.send_alone(broadcast, recipient)
 		return statuses
 	return _send_again(broadcast, statuses)
+
+
+def _clear_launch_error(broadcast: str, channels: list[str]) -> None:
+	"""Clear the error of channels that are sent again. The Broadcast keeps the error of another channel.
+
+	Side effects:
+		Updates `launch_error` on the channel rows and on the Broadcast (no commit; caller commits).
+	"""
+	rows = {"parent": broadcast, "channel": ["in", channels]}
+	frappe.db.set_value("Broadcast Channel", rows, "launch_error", "", update_modified=False)
+	other_error = frappe.db.get_value(
+		"Broadcast Channel",
+		{"parent": broadcast, "launch_error": ["is", "set"], "status": ["!=", "Completed"]},
+		"launch_error",
+	)
+	frappe.db.set_value("Broadcast", broadcast, "launch_error", other_error or "", update_modified=False)
 
 
 def _send_again(broadcast: str, statuses: dict[str, str]) -> dict[str, str]:
@@ -571,7 +589,7 @@ def _send_again(broadcast: str, statuses: dict[str, str]) -> dict[str, str]:
 
 	queued = [channel for channel, status in statuses.items() if status == "Queued"]
 	if queued:
-		frappe.db.set_value("Broadcast", broadcast, "launch_error", "", update_modified=False)
+		_clear_launch_error(broadcast, queued)
 	for channel in queued:
 		forget_launch(broadcast, channel)
 		start_channel(broadcast, channel)

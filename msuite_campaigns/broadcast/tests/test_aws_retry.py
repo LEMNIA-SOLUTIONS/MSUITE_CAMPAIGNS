@@ -237,6 +237,64 @@ class TestRejectedFile(AwsBroadcastCase):
 			self.assertEqual((person.status, self.status(name)), ("Queued", "In Progress"))
 			self.assertIn("category", frappe.db.get_value("Broadcast", name, "launch_error"))
 
+	def test_a_second_report_keeps_the_first_reason(self):
+		name, person = self.launch()
+		self.report(name, reason="Throttled", some_queued=True)
+		self.report(name, reason="AWS stopped", some_queued=True)
+		for doctype, filters in (("Broadcast", name), ("Broadcast Channel", {"parent": name})):
+			self.assertIn("Throttled", frappe.db.get_value(doctype, filters, "launch_error"))
+		self.assertEqual(self.status(name), "In Progress")
+
+		# The first report could not tell whether somebody was queued, this one can
+		self.assertEqual(self.report(name, reason="AWS stopped", some_queued=False)["status"], "ok")
+		person.reload()
+		self.assertEqual((person.status, self.status(name)), ("Failed", "Failed"))
+		self.assertIn("Throttled", person.failure_reason)
+
+		# A Retry starts afresh
+		retry_failed_broadcast(name)
+		self.report(name, reason="Another error", some_queued=True)
+		self.assertIn("Another error", frappe.db.get_value("Broadcast", name, "launch_error"))
+		self.assertNotIn("Throttled", frappe.db.get_value("Broadcast Channel", {"parent": name}, "launch_error"))
+
+	def test_the_message_does_not_say_that_nobody_got_it_when_some_may_have(self):
+		name, _person = self.launch()
+		self.report(name, some_queued=True)
+		self.assertIn("may not have sent this broadcast to everyone", frappe.db.get_value("Broadcast", name, "launch_error"))
+
+	def test_a_late_report_does_not_stop_the_retry_of_one_person(self):
+		# AWS reports a failed file, and once more 16 minutes later
+		for some_queued in (False, True):
+			name, person = self.launch()
+			self.report(name)
+			with patch.object(quick_retry.frappe, "enqueue"):
+				retry_broadcast_recipient(name, person.name)
+			self.assertEqual(self.report(name, some_queued=some_queued)["status"], "ignored")
+			person.reload()
+			self.assertEqual((person.status, self.status(name)), ("Retrying", "In Progress"))
+			for doctype, filters in (("Broadcast", name), ("Broadcast Channel", {"parent": name})):
+				self.assertFalse(frappe.db.get_value(doctype, filters, "launch_error"))
+
+			# Retry failed still sends through AWS after that
+			person.db_set("status", "Failed")
+			frappe.db.set_value("Broadcast Channel", {"parent": name}, "status", "Failed")
+			files = len(self.files)
+			retry_failed_broadcast(name)
+			self.assertEqual(len(self.files), files + 1)
+			self.assertEqual(self.report(name, some_queued=True)["status"], "ok")
+
+	def test_a_retry_of_one_channel_keeps_the_reason_of_another(self):
+		name, _person = self.launch()
+		self.report(name, some_queued=True)
+		doc = frappe.get_doc("Broadcast", name)
+		email = doc.append("channels", {"channel": "Email", "status": "Failed", "delivery_engine": "Standard", "launch_error": "SMTP down"})
+		email.db_insert()
+		frappe.db.set_value("Broadcast", name, "launch_error", "SMTP down")
+		with patch("msuite_campaigns.broadcast.hub.start_channel"):
+			retry_failed_broadcast(name, channel="Email")
+		self.assertIn("category", frappe.db.get_value("Broadcast", name, "launch_error"))
+		self.assertFalse(frappe.db.get_value("Broadcast Channel", email.name, "launch_error"))
+
 	def test_a_rejected_retry_keeps_the_people_who_got_the_message(self):
 		name = self.make()
 		delivered, failed = self.person(name, status="Delivered"), self.person(name)

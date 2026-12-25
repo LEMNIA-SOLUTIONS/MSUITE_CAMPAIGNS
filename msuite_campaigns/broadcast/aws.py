@@ -321,6 +321,16 @@ def forget_launch(broadcast: str, channel: str) -> None:
 	frappe.cache.delete_value(_launch_key(broadcast, channel))
 
 
+def close_launch(broadcast: str, channel: str) -> None:
+	"""Stop taking reports about the last file of a channel, because the site now sends by itself.
+
+	AWS can report a failed file again after 16 minutes. That must not fail a message which someone
+	retried since. The marker stays, so the channel does not launch on AWS again before `forget_launch`.
+	"""
+	if launched_file(broadcast, channel):
+		frappe.cache.set_value(_launch_key(broadcast, channel), {"s3_key": ""}, expires_in_sec=86400)
+
+
 def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	"""Export recipient manifest to S3 and trigger AWS campaign execution for a channel.
 

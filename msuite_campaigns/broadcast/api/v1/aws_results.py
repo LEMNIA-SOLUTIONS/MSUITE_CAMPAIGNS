@@ -51,7 +51,8 @@ def apply_rejected_file(data: Any) -> dict:
 
 	Side effects:
 		Commits the work so far (not in tests) and locks the Broadcast. Saves the reason on it and
-		on the channel. When nobody was queued, it also fails the people who wait, and the channel.
+		on the channel, unless an earlier report already gave one. When nobody was queued, it also
+		fails the people who wait, and the channel.
 	"""
 	data = data if isinstance(data, dict) else {}
 	broadcast = data.get("bulk_doc_name")
@@ -70,8 +71,16 @@ def apply_rejected_file(data: Any) -> dict:
 		return {"status": "ignored"}
 
 	reason = data.get("reason") if isinstance(data.get("reason"), str) else ""
-	message = _("AWS did not send this broadcast: {0}").format(reason or _("no reason given"))[:MAX_LAUNCH_ERROR_LENGTH]
-	if data.get("some_queued") is False:
+	is_unsent = data.get("some_queued") is False
+	text = (
+		_("AWS did not send this broadcast: {0}")
+		if is_unsent
+		else _("AWS may not have sent this broadcast to everyone: {0}")
+	)
+	# A launch clears the reason, so one that is there came from an earlier report of this file.
+	# That one is more exact: the last report only says that AWS stopped
+	message = row.launch_error or text.format(reason or _("no reason given"))[:MAX_LAUNCH_ERROR_LENGTH]
+	if is_unsent:
 		# Else somebody may still get the message, and a Retry would send it twice
 		fail_waiting_recipients(broadcast, channel, message)
 		refresh_counters(broadcast, channel)

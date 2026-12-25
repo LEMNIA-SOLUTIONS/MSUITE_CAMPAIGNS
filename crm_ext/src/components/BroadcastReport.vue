@@ -49,10 +49,11 @@
       </div>
 
       <div
-        v-if="showLaunchError"
+        v-for="reason in launchErrors"
+        :key="reason"
         class="rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
       >
-        {{ broadcast.launch_error }}
+        {{ reason }}
       </div>
 
       <!-- performance -->
@@ -486,14 +487,13 @@ const busy = ref('')
 
 const channels = computed(() => props.broadcast.channels || [])
 
-// An error left by an earlier failed launch stays on the record until a launch
-// clears it; once the broadcast went out with no failed channel it is not news.
-const WENT_OUT = ['Queued', 'In Progress', 'Paused', 'Completed']
-const showLaunchError = computed(
-  () =>
-    Boolean(props.broadcast.launch_error) &&
-    !(WENT_OUT.includes(props.broadcast.status) && !channels.value.some((c) => c.status === 'Failed')),
-)
+// Why channels were not sent. It is also shown while a broadcast is still going out, because AWS
+// can stop halfway through a list. For a channel that completed it is not news any more.
+const launchErrors = computed(() => {
+  if (!props.broadcast.launch_error) return []
+  const open = channels.value.filter((c) => c.launch_error && c.status !== 'Completed')
+  return [...new Set(open.map((c) => c.launch_error))]
+})
 const name = computed(() => props.broadcast.name)
 
 const breadcrumbs = computed(() => [
