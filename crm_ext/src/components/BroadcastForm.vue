@@ -1272,6 +1272,7 @@ watch(
         if (template === rows.Email.email_template) {
           templateVariables.value = names?.variables || []
           requiredVariables.value = names?.required || []
+          if (templateVariables.value.length) adoptEmailSource(template)
         }
       } catch {
         templateVariables.value = []
@@ -1297,12 +1298,46 @@ watch(
       if (template !== rows.WhatsApp.whatsapp_template) return
       whatsappSource.value = res?.reference_doctype || ''
       whatsappVariables.value = res?.variables || []
+      if (whatsappVariables.value.length) adoptSource(whatsappSource.value, 'WhatsApp', template)
     } catch {
       // the rows can still be added by hand
     }
   },
   { immediate: true },
 )
+
+// A newly picked template brings the record type its variables come from, unless
+// one was chosen here. A loaded draft keeps what it was saved with.
+let adoptedSource = ''
+function canAdoptSource(channel, template) {
+  const field = { Email: 'email_template', WhatsApp: 'whatsapp_template' }[channel]
+  const savedTemplate = savedDoc?.channels?.find((row) => row.channel === channel)?.[field]
+  return editable.value && template !== savedTemplate && (!doc.reference_doctype || doc.reference_doctype === adoptedSource)
+}
+
+function adoptSource(doctype, channel, template) {
+  if (!VARIABLE_SOURCES.includes(doctype) || doctype === doc.reference_doctype || !canAdoptSource(channel, template)) return
+  setReferenceDoctype(doctype)
+  adoptedSource = doctype
+}
+
+// CRM gives every email template a record type, so it counts only when it has one of the fields
+async function adoptEmailSource(template) {
+  if (!canAdoptSource('Email', template)) return
+  try {
+    const { reference_doctype: doctype } = await call('frappe.client.get_value', {
+      doctype: 'Email Template',
+      filters: { name: template },
+      fieldname: 'reference_doctype',
+    })
+    if (!VARIABLE_SOURCES.includes(doctype)) return
+    const fields = await call('crm.api.doc.get_fields', { doctype })
+    if (template !== rows.Email.email_template) return
+    if (fields.some((f) => templateVariables.value.includes(f.fieldname))) adoptSource(doctype, 'Email', template)
+  } catch {
+    // the record type can still be chosen by hand
+  }
+}
 
 // The variables of the templates of the channels that are on, each once.
 const usedVariables = computed(() => [
@@ -1325,8 +1360,12 @@ function matchingField(variable) {
   return [mapped, variable].find((name) => name && fieldOptions.value.some((o) => o.value === name)) || ''
 }
 
+// The text the WhatsApp template fills a variable with for everyone
+const fixedValue = (variable) => (rows.WhatsApp.enabled && whatsappVariables.value.find((v) => v.variable === variable)?.value) || ''
+
 function isUntouched(row) {
-  return Boolean(row._auto) && row.fill_type !== FIXED_TEXT && row.field === (row._matched || '')
+  if (!row._auto) return false
+  return row.fill_type === FIXED_TEXT ? Boolean(row._fixed) && row.value === row._fixed : row.field === (row._matched || '')
 }
 
 function syncVariableRows() {
@@ -1340,6 +1379,10 @@ function syncVariableRows() {
       doc.template_variable_map.push({ variable, fill_type: FILL_FIELD, field: '', value: '', _auto: true })
   }
   for (const row of doc.template_variable_map) {
+    const text = fixedValue((row.variable || '').trim())
+    if (isUntouched(row) && (text || row._fixed)) {
+      Object.assign(row, text ? { fill_type: FIXED_TEXT, field: '', _matched: '' } : { fill_type: FILL_FIELD }, { value: text, _fixed: text })
+    }
     if (row.fill_type !== FIXED_TEXT && (!row.field || isUntouched(row))) {
       const field = matchingField((row.variable || '').trim())
       if (field || row._auto) {
@@ -1358,6 +1401,7 @@ watch(
 )
 
 function setReferenceDoctype(doctype) {
+  adoptedSource = ''
   doc.reference_doctype = doctype || ''
   // Field rows belonged to the old record type; fixed text still applies.
   doc.template_variable_map = doc.template_variable_map.filter((row) => row.fill_type === FIXED_TEXT)

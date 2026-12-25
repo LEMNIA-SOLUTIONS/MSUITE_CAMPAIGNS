@@ -2,10 +2,26 @@
 // Route names match what the pages navigate to.
 import BroadcastForm from '@/components/BroadcastForm.vue'
 import RecipientListForm from '@/components/RecipientListForm.vue'
+import EmailTemplateForm from '@/pages/EmailTemplateForm.vue'
+import TemplateList from '@/pages/TemplateList.vue'
+import WhatsAppTemplateForm from '@/pages/WhatsAppTemplateForm.vue'
 import UnsubscribeList from '@/pages/UnsubscribeList.vue'
 import UnsubscribeRecord from '@/pages/UnsubscribeRecord.vue'
 
 export const SECTIONS = [
+  {
+    // Email and WhatsApp templates on one list page, each kind with its own record page.
+    // `docname` "new" opens an empty one.
+    label: 'Templates',
+    icon: 'file-text',
+    listRoute: 'Templates',
+    path: '/templates',
+    page: TemplateList,
+    records: [
+      { name: 'Email Template', path: '/templates/email/:docname', form: EmailTemplateForm },
+      { name: 'WhatsApp Template', path: '/templates/whatsapp/:docname', form: WhatsAppTemplateForm },
+    ],
+  },
   {
     label: 'Recipients',
     icon: 'users',
@@ -81,9 +97,15 @@ export const SECTIONS = [
 export const ROUTES = SECTIONS.flatMap((section) => [
   { name: section.listRoute, path: section.path, section, kind: 'list' },
   ...(section.recordRoute
-    ? [{ name: section.recordRoute, path: `${section.path}/:docname`, section, kind: 'record' }]
+    ? [{ name: section.recordRoute, path: `${section.path}/:docname`, section, kind: 'record', form: section.form }]
     : []),
+  ...(section.records || []).map((record) => ({ ...record, section, kind: 'record' })),
 ])
+
+/** The names of a section's routes: its list and its record pages. */
+export function sectionRouteNames(section) {
+  return ROUTES.filter((route) => route.section === section).map((route) => route.name)
+}
 
 export function routeFor(name) {
   return ROUTES.find((route) => route.name === name)

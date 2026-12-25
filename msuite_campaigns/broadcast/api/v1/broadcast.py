@@ -1661,7 +1661,8 @@ def whatsapp_template_variables(template: str) -> dict:
 
 	Returns:
 		dict: {"variables": [{"variable", "field"}] in the order of the message, "field" being
-			the one the template maps the variable to or "", "reference_doctype": the DocType
+			the one the template maps the variable to or "", and "value" too when the template
+			fills it with fixed text, "reference_doctype": the DocType
 			those fields belong to, or ""}. No variables without the msuite_whatsapp app.
 
 	Exceptions:
@@ -1669,13 +1670,20 @@ def whatsapp_template_variables(template: str) -> dict:
 	"""
 	if not template or "msuite_whatsapp" not in frappe.get_installed_apps():
 		return {"variables": [], "reference_doctype": ""}
+	from msuite_campaigns.broadcast.template_fixed_values import get_fixed_values
 	from msuite_whatsapp.services.templates.template_variables import get_template_rows
 
 	doc = frappe.get_doc("WhatsApp Templates", template)
 	doc.check_permission("read")
+	fixed = get_fixed_values(doc)
 	return {
 		"variables": [
-			{"variable": row["variable_name"], "field": row["source_field"]} for row in get_template_rows(doc)
+			{
+				"variable": row["variable_name"],
+				"field": row["source_field"],
+				**({"value": fixed[row["variable_name"]]} if row["variable_name"] in fixed else {}),
+			}
+			for row in get_template_rows(doc)
 		],
 		"reference_doctype": doc.for_doctype or "",
 	}

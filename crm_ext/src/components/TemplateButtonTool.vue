@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col gap-2" data-msuite-template-button>
+  <div class="flex flex-col gap-2" :class="open && 'w-full'" data-msuite-template-button>
     <div v-if="!open" class="flex justify-end">
       <Button variant="subtle" size="sm" :label="__('Insert Button')" @click="show">
         <template #prefix><LucidePlus class="size-3.5" /></template>

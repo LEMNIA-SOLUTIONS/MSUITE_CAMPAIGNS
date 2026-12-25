@@ -10,7 +10,7 @@
         :section="page.section"
       />
       <component
-        :is="page.section.form"
+        :is="page.form"
         v-else
         :key="docname"
         :docname="docname"
