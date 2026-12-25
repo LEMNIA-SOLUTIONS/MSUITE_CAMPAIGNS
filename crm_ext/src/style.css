@@ -14,3 +14,15 @@ html[data-msuite-page] [data-slot='sidebar-item'][data-state='active']:not([data
 html[data-theme='dark'] .msuite-options {
   color-scheme: dark;
 }
+
+/* So do the pages and their dialogs. */
+html[data-theme='dark'][data-msuite-page] {
+  color-scheme: dark;
+}
+
+/* A label for screen readers is positioned absolutely. It must belong to the
+   part that scrolls: else it makes the whole CRM page longer, and CRM gets
+   scrollbars of its own. */
+[data-msuite-pages] .overflow-y-auto {
+  position: relative;
+}

@@ -112,6 +112,9 @@ SEND_QUEUE: str = "long"
 SEND_TIMEOUT: int = 4000
 SENDABLE_RECIPIENT_STATUSES: tuple[str, ...] = ("Queued", "Retrying")
 
+# How long a retry of one WhatsApp message may wait to be sent before it is Failed again
+RETRY_WAIT_SECONDS: int = 5
+
 
 CHANNEL_WHATSAPP: str = "WhatsApp"
 CHANNEL_EMAIL: str = "Email"

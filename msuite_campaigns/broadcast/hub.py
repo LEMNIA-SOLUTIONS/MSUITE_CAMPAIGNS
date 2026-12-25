@@ -520,12 +520,17 @@ def retry(broadcast: str, channel: str | None = None) -> dict[str, str]:
 def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 	"""Send one failed recipient again: requeue it and start its channel.
 
+	One WhatsApp message is sent by itself, see `quick_retry`.
+
 	Side effects:
 		Updates the recipient, channel and Broadcast status, and enqueues delivery.
 	"""
-	from msuite_campaigns.broadcast import lifecycle
+	from msuite_campaigns.broadcast import lifecycle, quick_retry
 
 	res = lifecycle.retry_recipient(broadcast, recipient)
+	if quick_retry.can_send_alone(broadcast, recipient):
+		quick_retry.send_alone(broadcast, recipient)
+		return res
 	for ch, st in res.items():
 		if st == "Queued":
 			start_channel(broadcast, ch)
