@@ -5,7 +5,8 @@
 
 A broadcast used to have two records per person: a Broadcast Recipient, and a Channel
 Message in the Inbox when it was sent. Now the Channel Message is the only one. The old
-table is only read here. It is safe to run again: people already copied are skipped.
+DocType is gone, and its table is only read here. It is safe to run again: people already
+copied are skipped, and so are those of a deleted broadcast. drop_old_table then drops it.
 
 A frappe.ValidationError stops the migrate when the Inbox app is too old, or when a count per
 broadcast, channel and status is not what it was. Frappe then rolls the copy back.
@@ -38,6 +39,19 @@ from msuite_campaigns.broadcast.recipients import (
 	message_value,
 )
 
+OLD_DOCTYPE = "Broadcast Recipient"
+
+# The old recipients without a Channel Message. Those of a deleted broadcast do not count
+_NOT_COPIED = """
+	FROM `tabBroadcast Recipient` recipient
+	JOIN `tabBroadcast` broadcast ON broadcast.name = recipient.broadcast
+	LEFT JOIN `tabChannel Message` message
+		ON message.broadcast = recipient.broadcast
+		AND message.channel_type = recipient.channel
+		AND message.recipient_address = recipient.address
+	WHERE message.name IS NULL
+"""
+
 # A send through AWS was recorded in the Inbox under "{prefix}-{broadcast}-{recipient}"
 AWS_COPY_PREFIXES = {CHANNEL_EMAIL: "aws-em", CHANNEL_WHATSAPP: "aws-wa", CHANNEL_SMS: "aws-sms"}
 
@@ -50,45 +64,86 @@ SHOWN_DIFFERENCES = 5
 
 def execute() -> None:
 	"""Copy the recipients of old broadcasts to Channel Message, and compare the counts."""
-	# A migrate prints the text above. This adds the Broadcast field to Channel Message, which
-	# commits, and then updates and inserts rows there without a commit.
-	if not frappe.db.table_exists(MESSAGE_DOCTYPE):
+	# A migrate prints the text above. After the commit of prepare_channel_message, this
+	# updates and inserts rows in Channel Message without a commit.
+	if not prepare_channel_message() or not frappe.db.table_exists(OLD_DOCTYPE):
 		return
-	sync_custom_fields()
-	if not has_message_log():
-		# Not skipped: the patch would count as done, and nobody would ever be copied
-		frappe.throw(_("Update the MSuite Inbox app, then migrate again."))
 
 	expected = _count_messages()
 	last_name = ""
 	while recipients := _next_recipients(last_name):
-		_copy(recipients)
+		copy_recipients(recipients)
 		expected.update((r.broadcast, r.channel, message_value("status", r.status)) for r in recipients)
 		last_name = recipients[-1].name
 	_compare(expected, _count_messages())
 
 
+def drop_old_table() -> None:
+	"""Drop the old table when everybody in it has a Channel Message.
+
+	A migrate calls it last: Frappe has deleted the DocType by then, but it keeps the table.
+	If someone is missing, the table stays, and the output says how to copy them.
+
+	Side effects:
+		Commits, and drops tabBroadcast Recipient.
+	"""
+	is_due = (
+		frappe.db.table_exists(OLD_DOCTYPE, cached=False)
+		and not frappe.db.exists("DocType", OLD_DOCTYPE)
+		and has_message_log()
+	)
+	if not is_due:
+		return
+	missing = frappe.db.sql(f"SELECT COUNT(*) {_NOT_COPIED}")[0][0]
+	if missing:
+		print(
+			f"Kept the table of {OLD_DOCTYPE}: {missing} people in it have no {MESSAGE_DOCTYPE}. To copy them, "
+			f"run: bench --site {frappe.local.site} execute {__name__}.execute. Then migrate again."
+		)
+		return
+	frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{OLD_DOCTYPE}`")
+	print(f"Dropped the table of {OLD_DOCTYPE}.")
+
+
+def prepare_channel_message() -> bool:
+	"""Add the Broadcast field to Channel Message, so that it can hold recipients.
+
+	Returns:
+		bool: False on a site without the Inbox app.
+
+	Raises:
+		frappe.ValidationError: The Inbox app is too old.
+
+	Side effects:
+		See `sync_custom_fields`. It commits.
+	"""
+	if not frappe.db.table_exists(MESSAGE_DOCTYPE):
+		return False
+	sync_custom_fields()
+	if not has_message_log():
+		# Not skipped: the patch would count as done, and nobody would ever be copied
+		frappe.throw(_("Update the MSuite Inbox app, then migrate again."))
+	return True
+
+
 def _next_recipients(after: str) -> list[frappe._dict]:
 	"""Return the next old recipients, by name, that Channel Message does not have yet."""
 	return frappe.db.sql(
-		"""
-		SELECT recipient.*
-		FROM `tabBroadcast Recipient` recipient
-		LEFT JOIN `tabChannel Message` message
-			ON message.broadcast = recipient.broadcast
-			AND message.channel_type = recipient.channel
-			AND message.recipient_address = recipient.address
-		WHERE recipient.name > %s AND message.name IS NULL
-		ORDER BY recipient.name
-		LIMIT %s
-		""",
+		f"SELECT recipient.* {_NOT_COPIED} AND recipient.name > %s ORDER BY recipient.name LIMIT %s",
 		(after, RECIPIENT_INSERT_BATCH),
 		as_dict=True,
 	)
 
 
-def _copy(recipients: list[frappe._dict]) -> None:
-	"""Put each person's values on their message in the Inbox, or add a message in no conversation."""
+def copy_recipients(recipients: list[frappe._dict]) -> None:
+	"""Put each person's values on their message in the Inbox, or add a message in no conversation.
+
+	Args:
+		recipients: Rows of the old table, or the same fields of someone from a legacy bulk message.
+
+	Side effects:
+		Updates and inserts rows in tabChannel Message (no commit; caller commits).
+	"""
 	messages = _find_messages(recipients)
 	updates, missing = {}, []
 	for recipient in recipients:
@@ -146,7 +201,8 @@ def _message_values(recipient: frappe._dict, message: frappe._dict) -> dict:
 		recipient: The old recipient.
 		message: The message that gets them: its name, and its times when it is in the Inbox.
 	"""
-	values = {MESSAGE_FIELDS.get(f, f): message_value(f, recipient[f]) for f in COPIED_FIELDS}
+	# get: an older site never had the column `filled_from`
+	values = {MESSAGE_FIELDS.get(f, f): message_value(f, recipient.get(f)) for f in COPIED_FIELDS}
 	values["read_at"] = recipient.opened_at or recipient.read_at
 	if recipient.channel == CHANNEL_WHATSAPP:
 		# Webhooks saved these in UTC on the recipient, and in the time of the site on the message

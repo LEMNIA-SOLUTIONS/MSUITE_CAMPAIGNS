@@ -10,8 +10,13 @@ showed it as Retrying. An invalid address stays not retryable.
 
 import frappe
 
+from msuite_campaigns.patches.copy_recipients_to_channel_message import OLD_DOCTYPE
+
 
 def execute():
+	# copy_recipients_to_channel_message runs after this one
+	if not frappe.db.table_exists(OLD_DOCTYPE):
+		return
 	frappe.db.sql(
 		"""
 		UPDATE `tabBroadcast Recipient`

@@ -6,13 +6,17 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Any
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import now_datetime
 
 from msuite_campaigns.broadcast import migration
+from msuite_campaigns.patches import copy_recipients_to_channel_message as copy
+from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.tests._legacy import skip_without_legacy_doctypes
 
 
@@ -45,7 +49,7 @@ class TestBroadcastMigration(IntegrationTestCase):
 	def _cleanup_test_data(self):
 		"""Clean up test records created during test runs."""
 		for t in [
-			"Broadcast Recipient",
+			"Channel Message",
 			"Broadcast Channel",
 			"Broadcast Product",
 			"Broadcast",
@@ -62,7 +66,6 @@ class TestBroadcastMigration(IntegrationTestCase):
 			"Bulk SMS Message",
 			"Audience Member",
 			"Audience",
-			"Channel Message",
 			"Marketing Campaign",
 		]:
 			try:
@@ -79,9 +82,7 @@ class TestBroadcastMigration(IntegrationTestCase):
 				elif t == "Marketing Campaign":
 					frappe.db.sql(f"DELETE FROM `tab{t}` WHERE name LIKE 'ZZTest%' OR campaign_name LIKE 'ZZTest%'")
 				elif t == "Channel Message":
-					frappe.db.sql(f"DELETE FROM `tab{t}` WHERE reference_name LIKE 'ZZTest%'")
-				elif t == "Broadcast Recipient":
-					frappe.db.sql("DELETE FROM `tabBroadcast Recipient` WHERE broadcast LIKE 'ZZTest%' OR broadcast NOT IN (SELECT name FROM `tabBroadcast`)")
+					frappe.db.sql(f"DELETE FROM `tab{t}` WHERE reference_name LIKE 'ZZTest%' OR broadcast IN (SELECT name FROM `tabBroadcast` WHERE title LIKE 'ZZTest%')")
 				elif t in ("Broadcast Channel", "Broadcast Product"):
 					frappe.db.sql(f"DELETE FROM `tab{t}` WHERE parent LIKE 'ZZTest%' OR parent NOT IN (SELECT name FROM `tabBroadcast`)")
 				elif t in ("Recipient Contact", "Audience Member", "WhatsApp Recipient", "Email Recipient", "SMS Recipient", "Bulk WhatsApp Message Product"):
@@ -282,7 +283,7 @@ class TestBroadcastMigration(IntegrationTestCase):
 		self.assertEqual(bc_camp, camp.name)
 
 	def test_whatsapp_list_blast_rebuild_from_channel_message(self):
-		"""WhatsApp blast with Recipient List rebuilds recipient rows from Channel Message."""
+		"""WhatsApp blast with Recipient List: each message in the Inbox becomes the recipient itself."""
 		wal = self._insert({"doctype": "WhatsApp Recipient List", "list_name": "ZZTest CM Rebuild List"}, self.cleanup_wa_lists)
 
 		bw = self._insert(
@@ -319,10 +320,33 @@ class TestBroadcastMigration(IntegrationTestCase):
 		self.cleanup_broadcasts.append(bc_name)
 		self.cleanup_recipient_lists.append(report["name_map"][("WhatsApp Recipient List", wal.name)])
 
-		rec_row = frappe.db.get_value("Broadcast Recipient", {"broadcast": bc_name, "address": "+919876543210"}, ["status", "provider_message_id"], as_dict=True)
-		self.assertIsNotNone(rec_row)
-		self.assertEqual(rec_row.status, "Delivered")
-		self.assertEqual(rec_row.provider_message_id, "wamid.CM_TEST_123")
+		(person,) = recipient_rows.get_all({"broadcast": bc_name})
+		self.assertEqual((person.name, person.address, person.status), (cm.name, "+919876543210", "Delivered"))
+		self.assertEqual(person.provider_message_id, "wamid.CM_TEST_123")
+
+	def test_a_failed_email_can_be_retried(self):
+		"""Retry failed offers it, as it does an email that fails in a broadcast."""
+		be = self._insert(
+			{
+				"doctype": "Bulk Email Message",
+				"title": "ZZTest Failed Email",
+				"status": "Completed",
+				"recipient_type": "Individual",
+				"recipients": [
+					{"doctype": "Email Recipient", "email_address": "a@example.com", "status": "Failed", "error": "Timeout"},
+					{"doctype": "Email Recipient", "email_address": "b@example.com", "status": "Sent"},
+				],
+			},
+			self.cleanup_bulk_email,
+		)
+		migration.run(dry_run=False)
+		bc_name = frappe.db.get_value("Broadcast", {"legacy_doctype": "Bulk Email Message", "legacy_name": be.name})
+		self.cleanup_broadcasts.append(bc_name)
+		people = recipient_rows.get_all({"broadcast": bc_name}, order_by="recipient_address asc")
+		self.assertEqual(
+			[(person.status, person.is_retryable, person.failure_reason) for person in people],
+			[("Failed", 1, "Timeout"), ("Sent", 0, None)],
+		)
 
 	def test_whatsapp_list_blast_without_channel_message_migrates_counters_only(self):
 		"""WhatsApp blast with Recipient List and no Channel Message migrates counters only."""
@@ -347,7 +371,7 @@ class TestBroadcastMigration(IntegrationTestCase):
 		self.cleanup_recipient_lists.append(report["name_map"][("WhatsApp Recipient List", wal.name)])
 
 		# 0 recipient rows inserted
-		r_count = frappe.db.count("Broadcast Recipient", {"broadcast": bc_name})
+		r_count = recipient_rows.count({"broadcast": bc_name})
 		self.assertEqual(r_count, 0)
 
 		# Channel row counters migrated
@@ -518,8 +542,8 @@ class TestBroadcastMigration(IntegrationTestCase):
 
 		self.assertEqual(before_hash, after_hash)
 
-	def test_grouped_recipient_status_updates_count_and_integrity(self):
-		"""450 recipients across 3 statuses update via grouped queries in a handful of calls, not 450."""
+	def test_many_recipients_take_a_handful_of_queries(self):
+		"""450 recipients with 3 statuses are added together, not one by one."""
 		statuses = ["Sent", "Delivered", "Failed"]
 		recipients = []
 		for i in range(450):
@@ -544,12 +568,12 @@ class TestBroadcastMigration(IntegrationTestCase):
 			self.cleanup_bulk_sms,
 		)
 
-		update_recipient_sql_calls: list[str] = []
+		writes: list[str] = []
 		original_sql = frappe.db.sql
 
 		def tracking_sql(query, *args, **kwargs):
-			if isinstance(query, str) and "UPDATE `tabBroadcast Recipient`" in query:
-				update_recipient_sql_calls.append(query)
+			if re.match(r"\s*(INSERT|UPDATE)\b.*tabChannel Message", str(query), re.IGNORECASE):
+				writes.append(str(query)[:100])
 			return original_sql(query, *args, **kwargs)
 
 		with patch.object(frappe.db, "sql", side_effect=tracking_sql):
@@ -559,30 +583,11 @@ class TestBroadcastMigration(IntegrationTestCase):
 		self.assertIsNotNone(bc_name)
 		self.cleanup_broadcasts.append(bc_name)
 
-		# Expect a handful (3 calls for 3 statuses <= MIGRATION_BATCH 200), not 450
-		self.assertEqual(len(update_recipient_sql_calls), 3)
-
-		# Verify resulting statuses are identical to expected behaviour
-		rec_counts = frappe.db.sql(
-			"SELECT status, count(*) FROM `tabBroadcast Recipient` WHERE broadcast=%s GROUP BY status",
-			bc_name,
-			as_list=True,
+		self.assertIn(len(writes), range(1, 4), writes)
+		self.assertEqual(
+			{person.address: person.status for person in recipient_rows.get_all({"broadcast": bc_name})},
+			{f"+91980000{i:04d}": statuses[i % 3] for i in range(450)},
 		)
-		status_map = dict(rec_counts)
-		self.assertEqual(status_map.get("Sent"), 150)
-		self.assertEqual(status_map.get("Delivered"), 150)
-		self.assertEqual(status_map.get("Failed"), 150)
-		self.assertEqual(sum(status_map.values()), 450)
-
-		# Verify spot check addresses
-		for i in [0, 1, 2, 100, 200, 300, 449]:
-			expected_st = statuses[i % 3]
-			actual_st = frappe.db.get_value(
-				"Broadcast Recipient",
-				{"broadcast": bc_name, "address": f"+91980000{i:04d}"},
-				"status",
-			)
-			self.assertEqual(actual_st, expected_st)
 
 	def test_verify_chunks_in_clauses(self):
 		"""verify() chunks old_names list when querying migrated Broadcast records."""
@@ -613,3 +618,106 @@ class TestBroadcastMigration(IntegrationTestCase):
 			for chunk_size in count_calls:
 				self.assertLessEqual(chunk_size, 5)
 
+
+class TestRecipientsOfBulkMessages(IntegrationTestCase):
+	"""The people of a bulk message become recipients in Channel Message. It needs no legacy DocType."""
+
+	def setUp(self) -> None:
+		"""Name a broadcast, and the bulk message it was made from."""
+		super().setUp()
+		if not frappe.db.exists("DocType", "Channel Message"):
+			self.skipTest("msuite_inbox is not installed")
+		self.addCleanup(frappe.db.rollback)
+		self.broadcast, self.bulk_message = (f"ZZTest-{frappe.generate_hash(length=8)}" for _name in range(2))
+
+	def _add(self, channel: str, *rows: dict[str, Any]) -> int:
+		"""Add the people of the bulk message to the broadcast."""
+		return migration._add_recipients(self.broadcast, channel, f"Bulk {channel} Message", self.bulk_message, list(rows))
+
+	def _people(self) -> list[frappe._dict]:
+		"""Return the broadcast's recipients, by address."""
+		return recipient_rows.get_all({"broadcast": self.broadcast}, order_by="recipient_address asc")
+
+	def _message(self, message_id: str, **values: Any) -> str:
+		"""Add a message that the bulk message sent, as the Inbox has it, and return its name."""
+		row = {
+			"name": f"ZZ-{frappe.generate_hash(length=10)}",
+			"platform_message_id": message_id,
+			"reference_doctype": "Bulk WhatsApp Message",
+			"reference_name": self.bulk_message,
+			"channel_type": "WhatsApp",
+			"direction": "Outbound",
+			"status": "sent",
+			"conversation": "ZZ-CONV",
+			"text_content": "Hello",
+			**values,
+		}
+		frappe.db.bulk_insert("Channel Message", list(row), [tuple(row.values())])
+		return row["name"]
+
+	def test_every_address_is_one_person(self) -> None:
+		"""The values stay. A blank address is nobody, and the first of two rows is the person."""
+		at = now_datetime().replace(microsecond=0)
+		added = self._add(
+			"SMS",
+			{
+				"address": " +919800000001 ", "status": "Delivered", "recipient_name": "Zoë 🎉",
+				"recipient_data": '{"city": "Pune"}', "provider_message_id": "gw-1", "sent_at": at,
+				"segments": "2", "credits": 2.5,
+			},
+			{"address": "+919800000001", "status": "Failed"},
+			{"address": "+919800000002", "status": "Failed", "failure_reason": "DND", "is_retryable": 1, "retry_count": 1},
+			{"address": "  ", "status": "Queued"},
+			{"address": None, "status": "Queued"},
+		)
+		self.assertEqual(added, 2)
+		sent, failed = self._people()
+		self.assertEqual((sent.address, sent.status, sent.provider_message_id), ("+919800000001", "Delivered", "gw-1"))
+		self.assertEqual((sent.recipient_name, sent.recipient_data), ("Zoë 🎉", '{"city": "Pune"}'))
+		self.assertEqual((sent.sent_at, sent.segments, sent.credits, sent.is_retryable), (at, "2", 2.5, 0))
+		self.assertEqual((failed.status, failed.failure_reason), ("Failed", "DND"))
+		self.assertEqual((failed.is_retryable, failed.retry_count), (1, 1))
+
+	def test_nobody_to_add(self) -> None:
+		"""A bulk message without people is fine."""
+		self.assertEqual(self._add("Email"), 0)
+		self.assertEqual(self._people(), [])
+
+	def test_the_same_email_in_other_letters_is_one_person(self) -> None:
+		"""The unique key of Channel Message ignores the case, so a second row would stop the migrate."""
+		added = self._add(
+			"Email", {"address": "Asha@Example.com", "status": "Sent"}, {"address": "asha@example.com", "status": "Failed"}
+		)
+		self.assertEqual(added, 1)
+		self.assertEqual([(p.address, p.status) for p in self._people()], [("Asha@Example.com", "Sent")])
+
+	def test_the_message_in_the_inbox_becomes_the_person(self) -> None:
+		"""Only a message of this bulk message, found by the provider's id. It keeps its text and chat."""
+		message, other = self._message("wamid.1"), self._message("wamid.1", reference_name="ZZTest-other")
+		added = self._add("WhatsApp", {"address": "+919800000001", "status": "Read", "provider_message_id": "wamid.1"})
+		self.assertEqual(added, 1)
+		self.assertEqual([(p.name, p.address, p.status) for p in self._people()], [(message, "+919800000001", "Read")])
+		row = frappe.db.get_value("Channel Message", message, ["conversation", "text_content"])
+		self.assertEqual(row, ("ZZ-CONV", "Hello"))
+		self.assertIsNone(frappe.db.get_value("Channel Message", other, "broadcast"))
+
+	def test_someone_who_waits_is_found_by_their_name(self) -> None:
+		"""A paused bulk message can go on: the results of the next send use the name of the message."""
+		self._add("SMS", {"address": "+919800000001", "status": "Queued", "provider_message_id": "gw-1"})
+		(person,) = self._people()
+		self.assertEqual((person.status, person.provider_message_id), ("Queued", person.name))
+
+	def test_many_people_go_in_batches(self) -> None:
+		"""Nobody is lost at the edge of a batch."""
+		with (
+			patch.object(migration, "RECIPIENT_INSERT_BATCH", 2),
+			patch.object(migration, "copy_recipients", wraps=copy.copy_recipients) as copy_recipients,
+		):
+			added = self._add("SMS", *({"address": f"+91980000000{i}", "status": "Sent"} for i in range(5)))
+		self.assertEqual((added, len(self._people()), copy_recipients.call_count), (5, 5, 3))
+
+	def test_without_the_inbox_app_the_migration_stops(self) -> None:
+		"""The legacy records are deleted after it, so the people would be lost."""
+		with patch("msuite_campaigns.broadcast.recipients.has_message_log", return_value=False):
+			with self.assertRaisesRegex(frappe.ValidationError, "Inbox"):
+				self._add("SMS", {"address": "+919800000001", "status": "Sent"})

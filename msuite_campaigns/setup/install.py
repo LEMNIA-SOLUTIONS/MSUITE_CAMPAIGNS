@@ -37,6 +37,8 @@ def after_app_install(app_name: str) -> None:
 def after_migrate() -> None:
 	"""Post-migration hook to sync code-declared custom fields and add the CRM sidebar rows.
 
+	The patches of all apps are done here, so the old recipients' table can go too.
+
 	Args:
 		None.
 
@@ -48,3 +50,4 @@ def after_migrate() -> None:
 	sync_channel_message_broadcast_field()
 	add_crm_sidebar_rows()
 	frappe.db.commit()
+	copy_recipients_to_channel_message.drop_old_table()

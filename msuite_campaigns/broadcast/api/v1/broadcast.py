@@ -982,8 +982,7 @@ def unlink_broadcast_references(name: str) -> None:
 	Channel Message's broadcast) or a reference pair (its reference_doctype
 	and reference_name), are kept; only the reference is cleared, so the
 	broadcast can be deleted. Its messages that are in no conversation are deleted
-	first, because without the reference nothing would find them again. Old Broadcast
-	Recipient rows are left alone: the broadcast deletes them itself.
+	first, because without the reference nothing would find them again.
 
 	Params:
 		name: Broadcast document name.
@@ -998,7 +997,7 @@ def unlink_broadcast_references(name: str) -> None:
 	from frappe.model.rename_doc import get_link_fields
 
 	for field in get_link_fields("Broadcast"):
-		if field.get("issingle") or field["parent"] == "Broadcast Recipient":
+		if field.get("issingle"):
 			continue
 		table = frappe.qb.DocType(field["parent"])
 		(

@@ -13,8 +13,6 @@ from msuite_campaigns.broadcast.permissions import (
 	broadcast_query_conditions,
 	has_permission,
 	permitted_channels,
-	recipient_has_permission,
-	recipient_query_conditions,
 )
 from msuite_core.services.permissions.roles import MATRIX
 
@@ -63,8 +61,8 @@ class TestBroadcastPermissions(IntegrationTestCase):
 		May query and write temporary test documents.
 	"""
 
-	def test_roles_matrix_has_three_new_keys(self):
-		"""Validate that MATRIX has Recipient List, Broadcast, and Broadcast Recipient keys.
+	def test_roles_matrix(self):
+		"""Validate the roles of Recipient List and Broadcast in MATRIX.
 
 		Params: None.
 		Returns: None.
@@ -73,7 +71,6 @@ class TestBroadcastPermissions(IntegrationTestCase):
 		"""
 		self.assertIn("Recipient List", MATRIX)
 		self.assertIn("Broadcast", MATRIX)
-		self.assertIn("Broadcast Recipient", MATRIX)
 
 		expected_recipient_list = {
 			"Campaign Manager": "RWCDrEPMH",
@@ -100,19 +97,6 @@ class TestBroadcastPermissions(IntegrationTestCase):
 			"MSuite Viewer": "Rr",
 		}
 		self.assertEqual(MATRIX["Broadcast"], expected_broadcast)
-
-		expected_broadcast_recipient = {
-			"Campaign Manager": "RrEPM",
-			"Campaign User": "RrP",
-			"WhatsApp Manager": "RrEPM",
-			"WhatsApp User": "RrP",
-			"Email Manager": "RrEPM",
-			"Email User": "RrP",
-			"SMS Manager": "RrEPM",
-			"SMS User": "RrP",
-			"MSuite Viewer": "Rr",
-		}
-		self.assertEqual(MATRIX["Broadcast Recipient"], expected_broadcast_recipient)
 
 	def test_permitted_channels_per_role(self):
 		"""Validate permitted_channels for each role type.
@@ -350,42 +334,6 @@ class TestBroadcastPermissions(IntegrationTestCase):
 		with patch("frappe.get_roles", return_value=["Guest"]):
 			self.assertFalse(has_permission(doc, ptype="create", user="Guest"))
 
-	def test_broadcast_recipient_permission(self):
-		"""Validate recipient_has_permission filtering on recipient channel column.
-
-		Params: None.
-		Returns: None.
-		Raises: AssertionError if recipient permissions differ from expectations.
-		Side effects: None.
-		"""
-		doc = frappe._dict({
-			"doctype": "Broadcast Recipient",
-			"channel": "WhatsApp",
-		})
-
-		with patch("frappe.get_roles", return_value=["WhatsApp User"]):
-			self.assertTrue(recipient_has_permission(doc, ptype="read", user="wa@example.com"))
-			self.assertFalse(recipient_has_permission(doc, ptype="write", user="wa@example.com"))
-
-		with patch("frappe.get_roles", return_value=["WhatsApp Manager"]):
-			self.assertTrue(recipient_has_permission(doc, ptype="read", user="wam@example.com"))
-			self.assertTrue(recipient_has_permission(doc, ptype="write", user="wam@example.com"))
-
-		with patch("frappe.get_roles", return_value=["Email User"]):
-			self.assertFalse(recipient_has_permission(doc, ptype="read", user="em@example.com"))
-			self.assertFalse(recipient_has_permission(doc, ptype="write", user="em@example.com"))
-
-		with patch("frappe.get_roles", return_value=["MSuite Viewer"]):
-			self.assertTrue(recipient_has_permission(doc, ptype="read", user="viewer@example.com"))
-			self.assertFalse(recipient_has_permission(doc, ptype="write", user="viewer@example.com"))
-
-		with patch("frappe.get_roles", return_value=["Campaign Manager"]):
-			self.assertTrue(recipient_has_permission(doc, ptype="read", user="cm@example.com"))
-			self.assertTrue(recipient_has_permission(doc, ptype="write", user="cm@example.com"))
-
-		with patch("frappe.get_roles", return_value=["Guest"]):
-			self.assertFalse(recipient_has_permission(doc, ptype="read", user="Guest"))
-
 	def test_broadcast_query_conditions_sql_fragments(self):
 		"""Validate exact SQL fragments produced by broadcast_query_conditions.
 
@@ -422,24 +370,6 @@ class TestBroadcastPermissions(IntegrationTestCase):
 			)
 			self.assertEqual(broadcast_query_conditions("wa_em@example.com"), expected_wa_em)
 
-	def test_recipient_query_conditions(self):
-		"""Validate SQL conditions for Broadcast Recipient.
-
-		Params: None.
-		Returns: None.
-		Raises: AssertionError if SQL conditions do not match specification.
-		Side effects: None.
-		"""
-		with patch("frappe.get_roles", return_value=["Guest"]):
-			self.assertEqual(recipient_query_conditions("Guest"), "1=0")
-
-		with patch("frappe.get_roles", return_value=["MSuite Viewer"]):
-			self.assertEqual(recipient_query_conditions("viewer@example.com"), "")
-
-		with patch("frappe.get_roles", return_value=["WhatsApp User"]):
-			expected = "`tabBroadcast Recipient`.channel in ('WhatsApp')"
-			self.assertEqual(recipient_query_conditions("wa@example.com"), expected)
-
 	def test_broadcast_query_conditions_real_get_list(self):
 		"""Validate that broadcast_query_conditions executes cleanly against the real table.
 
@@ -471,20 +401,12 @@ class TestBroadcastPermissions(IntegrationTestCase):
 				frappe._dict({"channel": "Email"}),
 			],
 		})
-		rec_doc = frappe._dict({
-			"doctype": "Broadcast Recipient",
-			"name": "test-rec-cu",
-			"channel": "WhatsApp",
-		})
 
 		with patch("frappe.get_roles", return_value=["Campaign User"]):
 			user = "cu@example.com"
 			self.assertEqual(permitted_channels(user), {"WhatsApp", "Email", "SMS"})
 			self.assertEqual(broadcast_query_conditions(user), "")
-			self.assertEqual(recipient_query_conditions(user), "")
 			self.assertTrue(has_permission(doc, ptype="read", user=user))
 			self.assertFalse(has_permission(doc, ptype="write", user=user))
 			self.assertFalse(has_permission(doc, ptype="create", user=user))
 			self.assertFalse(has_permission(doc, ptype="delete", user=user))
-			self.assertTrue(recipient_has_permission(rec_doc, ptype="read", user=user))
-			self.assertFalse(recipient_has_permission(rec_doc, ptype="delete", user=user))

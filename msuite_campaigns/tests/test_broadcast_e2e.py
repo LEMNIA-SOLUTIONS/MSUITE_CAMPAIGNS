@@ -1128,7 +1128,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 	def test_09_hygiene_no_leaked_rows(self):
 		"""Hygiene check: Assert module cleans up all test records completely.
 
-		Tests that no Broadcast, Recipient List, or Broadcast Recipient rows with
+		Tests that no Broadcast, Recipient List or recipient rows with
 		module TEST_PREFIX remain in the database.
 		"""
 		bc_count = frappe.db.count("Broadcast", {"title": ["like", f"{TEST_PREFIX}%"]})
@@ -1139,7 +1139,7 @@ class TestBroadcastE2E(IntegrationTestCase):
 
 		self.assertEqual(bc_count, 0, f"Leaked {bc_count} Broadcast rows with prefix {TEST_PREFIX}")
 		self.assertEqual(rl_count, 0, f"Leaked {rl_count} Recipient List rows with prefix {TEST_PREFIX}")
-		self.assertEqual(rec_count, 0, f"Leaked {rec_count} Broadcast Recipient rows with prefix {TEST_PREFIX}")
+		self.assertEqual(rec_count, 0, f"Leaked {rec_count} recipient rows with prefix {TEST_PREFIX}")
 
 	def test_10_resume_stall_and_aws_pause_guard(self):
 		"""Scenario 10: Public API pause/resume stall fix and AWS In Progress pause guard.

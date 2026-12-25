@@ -17,7 +17,6 @@ from msuite_campaigns.broadcast.constants import (
 	CHANNEL_SMS,
 	CHANNEL_WHATSAPP,
 	CHANNELS,
-	RECIPIENT_INSERT_BATCH,
 	SCHEDULE_MODES,
 	SCHEDULE_PER_CHANNEL,
 	SCHEDULE_SAME,
@@ -724,26 +723,10 @@ class Broadcast(Document):
 	def on_trash(self) -> None:
 		"""Delete the recipients that are in no conversation; sent messages stay in the Inbox.
 
-		Also deletes the old Broadcast Recipient rows, which link to the broadcast.
-		Both go in chunks of RECIPIENT_INSERT_BATCH to prevent locking or memory pressure.
-
-		Raises:
-			None.
-
 		Side effects:
-			Deletes rows from tabChannel Message and tabBroadcast Recipient.
+			See `delete_unsent_recipients`.
 		"""
 		delete_unsent_recipients(self.name)
-		while True:
-			recipient_names = frappe.get_all(
-				"Broadcast Recipient",
-				filters={"broadcast": self.name},
-				pluck="name",
-				limit=RECIPIENT_INSERT_BATCH,
-			)
-			if not recipient_names:
-				break
-			frappe.db.delete("Broadcast Recipient", {"name": ["in", recipient_names]})
 
 
 # How many recipients a launch warning names for each empty variable

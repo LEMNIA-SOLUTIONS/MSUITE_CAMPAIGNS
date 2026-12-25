@@ -42,12 +42,10 @@ msuite_plan_gates = ["msuite_campaigns.audience.plan_gates.GATES"]
 
 has_permission = {
 	"Broadcast": "msuite_campaigns.broadcast.permissions.has_permission",
-	"Broadcast Recipient": "msuite_campaigns.broadcast.permissions.recipient_has_permission",
 }
 
 permission_query_conditions = {
 	"Broadcast": "msuite_campaigns.broadcast.permissions.broadcast_query_conditions",
-	"Broadcast Recipient": "msuite_campaigns.broadcast.permissions.recipient_query_conditions",
 }
 
 doc_events = {

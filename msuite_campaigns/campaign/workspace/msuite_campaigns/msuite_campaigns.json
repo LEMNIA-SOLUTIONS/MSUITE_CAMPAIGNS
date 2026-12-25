@@ -71,16 +71,6 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Broadcast Recipient",
-   "link_count": 0,
-   "link_to": "Broadcast Recipient",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
    "label": "Recipient List",
    "link_count": 0,
    "link_to": "Recipient List",
@@ -107,7 +97,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-25 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Campaign",
  "name": "MSuite Campaigns",

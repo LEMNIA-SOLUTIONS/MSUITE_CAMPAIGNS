@@ -79,7 +79,7 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 		is_retryable: int = 1,
 		retry_count: int = 0,
 	) -> "frappe.model.document.Document":
-		"""Helper to insert a Broadcast Recipient row."""
+		"""Helper to insert a recipient."""
 		rec = recipient_rows.insert(
 			**{"broadcast": broadcast,
 				"channel": channel,
@@ -438,42 +438,6 @@ class TestBroadcastLifecycle(IntegrationTestCase):
 
 		rec3.reload()
 		self.assertEqual(rec3.status, "Sent")
-
-	def test_failed_email_sends_from_before_are_retried(self):
-		"""The patch marks old emails that failed to send as retryable, but not an invalid address.
-
-		It runs on the old Broadcast Recipient rows, before they are copied to Channel Message.
-		"""
-		from msuite_campaigns.patches.make_failed_email_sends_retryable import execute
-
-		doc = self._make_broadcast(channels=[{"channel": "Email", "status": "Draft"}])
-		rows = {
-			error_code: frappe.get_doc(
-				{
-					"doctype": "Broadcast Recipient",
-					"broadcast": doc.name,
-					"channel": "Email",
-					"address": address,
-					"status": "Failed",
-					"is_retryable": 0,
-					"error_code": error_code,
-				}
-			).insert(ignore_permissions=True)
-			for error_code, address in (
-				("SEND_ERROR", "a@example.com"),
-				("", "b@example.com"),
-				("INVALID_ADDRESS", "c@example.com"),
-			)
-		}
-
-		execute()
-		self.assertEqual(
-			{
-				error_code: frappe.db.get_value("Broadcast Recipient", row.name, "is_retryable")
-				for error_code, row in rows.items()
-			},
-			{"SEND_ERROR": 1, "": 1, "INVALID_ADDRESS": 0},
-		)
 
 	def _wa_channel(self, status: str) -> dict:
 		return {

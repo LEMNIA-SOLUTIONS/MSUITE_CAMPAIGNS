@@ -18,7 +18,7 @@ def execute() -> dict:
 
 	Migrates legacy Audience, WhatsApp Recipient List, Email Recipient List to
 	Recipient List (+ Recipient Contact), and legacy Bulk WhatsApp/Email/SMS Message
-	to Broadcast (+ Broadcast Channel, Broadcast Product, Broadcast Recipient).
+	to Broadcast (+ Broadcast Channel, Broadcast Product, Channel Message).
 
 	Returns:
 		dict: Migration summary report.
