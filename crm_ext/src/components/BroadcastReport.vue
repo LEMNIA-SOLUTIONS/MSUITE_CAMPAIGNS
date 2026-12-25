@@ -117,6 +117,13 @@
                 :style="{ width: `${step.pct}%` }"
               />
             </div>
+            <!-- the same number for each channel -->
+            <dl v-if="step.split" class="mt-2 flex flex-col gap-1 text-sm">
+              <div v-for="part in step.split" :key="part.channel" class="flex justify-between gap-2">
+                <dt class="truncate text-ink-gray-6">{{ channelLabel(part.channel) }}</dt>
+                <dd class="font-medium tabular-nums text-ink-gray-9" :title="part.hint">{{ part.value }}</dd>
+              </div>
+            </dl>
           </div>
         </div>
         <!-- who it left out, and why -->
@@ -142,7 +149,7 @@
             >
               <span class="truncate text-ink-gray-9">{{ person.name || '—' }}</span>
               <span class="truncate text-ink-gray-6">
-                {{ person.address || '—' }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
+                {{ person.address || '—' }}<template v-if="channels.length > 1"> · {{ channelLabel(person.channel) }}</template>
               </span>
               <span class="truncate text-ink-gray-6">{{ __(person.reason) }}</span>
             </div>
@@ -178,19 +185,18 @@
             </TextInput>
           </div>
           <div
-            class="grid gap-3 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6"
-            :class="rowGrid"
+            class="grid gap-4 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6"
+            :style="rowGrid"
           >
             <span>{{ __('Contact') }}</span>
-            <span>{{ __('Status') }}</span>
-            <span>{{ openedLabel }}</span>
-            <span v-if="SHOW_CLICKS">{{ __('Clicked') }}</span>
+            <span v-for="ch in perfChannels" :key="ch.channel">{{ channelLabel(ch.channel) }}</span>
           </div>
+          <!-- one row per person, with a column for each channel -->
           <div
             v-for="person in recipients"
             :key="person.name"
-            :class="rowGrid"
-            class="grid items-center gap-3 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"
+            :style="rowGrid"
+            class="grid items-center gap-4 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"
           >
             <span class="flex min-w-0 items-center gap-3">
               <span
@@ -198,57 +204,65 @@
               >
                 {{ initial(person) }}
               </span>
-              <span class="flex min-w-0 flex-col items-start gap-0.5">
-                <span class="block w-full truncate font-medium leading-5 text-ink-gray-9">
-                  {{ person.recipient_name || person.address }}
+              <span class="flex min-w-0 flex-col gap-0.5">
+                <span class="truncate font-medium leading-5 text-ink-gray-9" :title="personName(person)">
+                  {{ personName(person) }}
                 </span>
-                <span class="block w-full truncate text-sm leading-5 text-ink-gray-5">
-                  {{ person.address }}<template v-if="channels.length > 1"> · {{ __(person.channel) }}</template>
+                <!-- the phone number and the email address, on two lines when they do not fit on one -->
+                <span class="flex min-w-0 flex-wrap gap-x-3 text-sm leading-5 text-ink-gray-5">
+                  <span v-for="address in addresses(person)" :key="address" class="max-w-full truncate" :title="address">
+                    {{ address }}
+                  </span>
                 </span>
-                <!-- its own small control: CRM styles every button with a fixed
-                     height, so a button around all three lines overflowed -->
+              </span>
+            </span>
+            <!-- one line per message: the status, then what can be done with it -->
+            <span v-for="ch in perfChannels" :key="ch.channel" class="flex min-w-0 flex-col gap-1">
+              <span v-if="!messagesOn(person, ch.channel).length" class="text-ink-gray-5">—</span>
+              <span
+                v-for="message in messagesOn(person, ch.channel)"
+                :key="message.name"
+                class="flex h-6 items-center gap-2 whitespace-nowrap"
+              >
+                <!-- why it failed, on hover or keyboard focus; an email's status opens the email.
+                     CRM styles every button with a fixed height, so this sets its own -->
+                <Tooltip :disabled="!statusHint(message)" :hover-delay="100">
+                  <button
+                    v-if="message.channel === 'Email'"
+                    type="button"
+                    class="inline-flex !h-auto !min-h-0 cursor-pointer rounded-full !border-0 !bg-transparent !p-0 hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
+                    :aria-label="`${__(message.status)}. ${statusHint(message)}`"
+                    @click="openSentEmail(message)"
+                  >
+                    <Badge variant="subtle" :theme="statusTheme(message.status)" :label="__(message.status)" />
+                  </button>
+                  <span
+                    v-else
+                    class="inline-flex rounded-full"
+                    :class="statusHint(message) && 'cursor-help focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'"
+                    :tabindex="statusHint(message) ? 0 : undefined"
+                    :aria-label="statusHint(message) ? `${__(message.status)}. ${statusHint(message)}` : undefined"
+                    :role="statusHint(message) ? 'note' : undefined"
+                  >
+                    <Badge variant="subtle" :theme="statusTheme(message.status)" :label="__(message.status)" />
+                  </span>
+                  <template #content>
+                    <span class="block max-w-72 whitespace-pre-line break-words">{{ statusHint(message) }}</span>
+                  </template>
+                </Tooltip>
+                <span v-if="openedText(message)" class="text-sm text-ink-gray-6">{{ openedText(message) }}</span>
                 <button
-                  v-if="person.channel === 'Email'"
+                  v-if="canRetry(message) || busy === `retry:${message.name}`"
                   type="button"
-                  class="inline-flex !h-auto !min-h-0 items-center gap-1 rounded !border-0 !bg-transparent !p-0 text-sm leading-5 text-ink-blue-link hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
-                  :title="__('View the email sent to {0}', [person.address])"
-                  @click="openSentEmail(person)"
+                  :class="ICON_BUTTON"
+                  :disabled="busy === `retry:${message.name}`"
+                  :title="busy === `retry:${message.name}` ? __('Retrying…') : __('Retry')"
+                  :aria-label="__('Send to {0} again', [message.address])"
+                  @click="retryRecipient(message)"
                 >
-                  <LucideMail class="size-3.5 shrink-0" />
-                  {{ __('View email and delivery') }}
+                  <LucideRotateCw class="size-4" :class="busy === `retry:${message.name}` && 'animate-spin'" />
                 </button>
               </span>
-            </span>
-            <span class="min-w-0">
-              <Badge variant="subtle" :theme="statusTheme(person.status)" :label="__(person.status)" />
-              <span
-                v-if="person.failure_label || person.failure_reason"
-                class="mt-0.5 block line-clamp-2 text-sm"
-                :class="['Failed', 'Bounced'].includes(person.status) ? 'text-ink-red-4' : 'text-ink-gray-5'"
-                :title="person.failure_reason || undefined"
-              >
-                {{ person.failure_label || person.failure_reason }}
-              </span>
-              <button
-                v-if="canRetry(person)"
-                type="button"
-                class="mt-0.5 inline-flex !h-auto !min-h-0 items-center gap-1 rounded !border-0 !bg-transparent !p-0 text-sm leading-5 text-ink-blue-link hover:underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
-                :disabled="busy === `retry:${person.name}`"
-                :title="__('Send to {0} again', [person.address])"
-                @click="retryRecipient(person)"
-              >
-                <LucideRotateCw class="size-3.5 shrink-0" />
-                {{ busy === `retry:${person.name}` ? __('Retrying…') : __('Retry') }}
-              </button>
-            </span>
-            <span :class="person.opened_at || person.read_at ? 'text-ink-gray-9' : 'text-ink-gray-5'">
-              {{ person.opened_at || person.read_at ? __('Yes') : '—' }}
-            </span>
-            <span
-              v-if="SHOW_CLICKS"
-              :class="person.clicked_at ? 'text-ink-gray-9' : 'text-ink-gray-5'"
-            >
-              {{ person.clicked_at ? __('Yes') : '—' }}
             </span>
           </div>
           <p v-if="!recipients.length" class="px-5 py-6 text-base text-ink-gray-5">
@@ -400,7 +414,6 @@ import LucideClock from '~icons/lucide/clock'
 import LucideCopy from '~icons/lucide/copy'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
-import LucideMail from '~icons/lucide/mail'
 import LucideRotateCw from '~icons/lucide/rotate-cw'
 import LucideSearch from '~icons/lucide/search'
 import {
@@ -411,6 +424,7 @@ import {
   Dropdown,
   FormControl,
   TextInput,
+  Tooltip,
   call,
   dayjs,
   toast,
@@ -448,9 +462,9 @@ const STATUS_THEMES = {
 }
 // Clicks are hidden in CRM for now. Set to true to show them again.
 const SHOW_CLICKS = false
-const rowGrid = SHOW_CLICKS
-  ? 'grid-cols-[minmax(0,2.5fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]'
-  : 'grid-cols-[minmax(0,2.5fr)_minmax(0,1.2fr)_minmax(0,1fr)]'
+
+const ICON_BUTTON =
+  'inline-flex !size-6 !min-h-0 shrink-0 items-center justify-center rounded !border-0 !bg-transparent !p-0 text-ink-gray-6 hover:!bg-surface-gray-3 hover:text-ink-gray-9 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'
 
 const EXPORT_COLUMNS = [
   ['recipient_name', 'Name'],
@@ -486,6 +500,11 @@ const breadcrumbs = computed(() => [
   { label: __('Broadcasts'), route: { name: 'Broadcasts' } },
   { label: props.broadcast.title || name.value, route: { name: 'Broadcast', params: { docname: name.value } } },
 ])
+
+// WhatsApp is a product name: a site's translation of the word must not rename the channel
+function channelLabel(channel) {
+  return channel === 'WhatsApp' ? channel : __(channel)
+}
 
 function statusTheme(status) {
   return STATUS_THEMES[status] || 'gray'
@@ -558,7 +577,7 @@ const sentAt = computed(() => {
 const perfChannel = ref('')
 const perfChoices = computed(() => [
   { value: '', label: __('All') },
-  ...channels.value.map((ch) => ({ value: ch.channel, label: __(ch.channel) })),
+  ...channels.value.map((ch) => ({ value: ch.channel, label: channelLabel(ch.channel) })),
 ])
 const perfChannels = computed(() =>
   perfChannel.value ? channels.value.filter((ch) => ch.channel === perfChannel.value) : channels.value,
@@ -640,7 +659,30 @@ const extras = computed(() => {
   ]
 })
 
-const metrics = computed(() => [...funnel.value, ...extras.value])
+// What each channel adds to a number, by the filter of its tile. Email has no delivery receipt.
+const CHANNEL_COUNTS = {
+  Sent: (ch) => ch.sent_count,
+  Delivered: (ch) => (ch.channel === 'Email' ? null : ch.delivered_count),
+  Opened: (ch) => (ch.channel === 'Email' ? ch.opened_count : ch.read_count),
+  Read: (ch) => ch.read_count,
+  Failed: (ch) => ch.failed_count,
+  Bounced: (ch) => ch.bounced_count,
+  Unsubscribed: (ch) => ch.unsubscribed_count,
+}
+function splitByChannel(filter) {
+  const count = CHANNEL_COUNTS[filter]
+  if (!count || perfChannels.value.length < 2) return null
+  return perfChannels.value.map((ch) => {
+    const value = count(ch)
+    return value === null
+      ? { channel: ch.channel, value: '—', hint: __('Email gives no delivery receipt') }
+      : { channel: ch.channel, value: value || 0 }
+  })
+}
+
+const metrics = computed(() =>
+  [...funnel.value, ...extras.value].map((step) => ({ ...step, split: splitByChannel(step.filter) })),
+)
 const GRID_COLS = { 4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-6', 7: 'grid-cols-7' }
 
 // --- setup ---
@@ -678,7 +720,7 @@ const setup = computed(() => {
   const b = props.broadcast
   const variables = (b.template_variable_map || []).filter((v) => v.variable)
   const groups = channels.value.map((ch) => ({
-    title: __(ch.channel),
+    title: channelLabel(ch.channel),
     items: channelItems(ch),
   }))
   groups.push({
@@ -697,6 +739,7 @@ const setup = computed(() => {
 })
 
 // --- recipients ---
+// People, each with their messages: a person on WhatsApp and Email is one row
 const recipients = ref([])
 const recipientTotal = ref(0)
 const search = ref('')
@@ -706,6 +749,42 @@ const statusFilter = ref('')
 function toggleStatusFilter(status) {
   statusFilter.value = statusFilter.value === status ? '' : status
   loadRecipients()
+}
+
+const rowGrid = computed(() => ({
+  gridTemplateColumns: `minmax(0, 2fr) repeat(${perfChannels.value.length || 1}, minmax(0, 1fr))`,
+}))
+
+function messagesOn(person, channel) {
+  return person.messages.filter((message) => message.channel === channel)
+}
+
+function personName(person) {
+  return person.recipient_name || person.messages[0].address
+}
+
+function addresses(person) {
+  return [...new Set(person.messages.map((message) => message.address))]
+}
+
+// The plain reason, then the provider's own words when they say more
+function failureText(message) {
+  return [...new Set([message.failure_label, message.failure_reason])].filter(Boolean).join(' — ')
+}
+
+// Shown on hover over a status: why it failed, and that an email opens on click
+function statusHint(message) {
+  const open = message.channel === 'Email' ? __('Click to view email and delivery') : ''
+  return [failureText(message), open].filter(Boolean).join('\n')
+}
+
+// What the status does not say: an email that was opened, and a click
+function openedText(message) {
+  const opened = message.opened_at || message.read_at
+  const parts = []
+  if (opened && message.status !== 'Read') parts.push(message.channel === 'Email' ? __('Opened') : __('Read'))
+  if (SHOW_CLICKS && message.clicked_at) parts.push(__('Clicked'))
+  return parts.join(' · ')
 }
 
 async function loadRecipients(more = false) {
@@ -721,6 +800,7 @@ async function loadRecipients(more = false) {
       channel,
       start: more ? recipients.value.length : 0,
       length: PAGE,
+      by_person: 1,
     })
     if (term !== search.value || status !== statusFilter.value || channel !== perfChannel.value) return
     recipients.value = more ? [...recipients.value, ...(res?.rows || [])] : res?.rows || []
@@ -786,6 +866,7 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(() => {
+  closed = true
   clearInterval(refreshTimer)
   clearTimeout(searchTimer)
 })
@@ -839,11 +920,43 @@ function canRetry(person) {
   return !ch || ['Failed', 'Partially Failed'].includes(ch.status)
 }
 
+// The server gives a WhatsApp retry up after 5 seconds. Only a message that is going out at
+// that moment takes longer, and then the page stops asking after RETRY_POLL_MS.
+const RETRY_POLL_MS = 20000
+let closed = false
+
+// Waits for the result of a retry, and shows each status in the row
+async function waitForRetry(recipient) {
+  const until = Date.now() + RETRY_POLL_MS
+  let result = null
+  while (!closed && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    result = await call(`${API}.get_retry_result`, { name: name.value, recipient })
+    // looked up each time: the list may have been loaded again
+    for (const person of recipients.value) {
+      const message = person.messages.find((m) => m.name === recipient)
+      if (message) Object.assign(message, result)
+    }
+    if (result.status !== 'Retrying') break
+  }
+  return result
+}
+
 async function retryRecipient(person) {
+  const who = person.recipient_name || person.address
   busy.value = `retry:${person.name}`
   try {
     await call(`${API}.retry_broadcast_recipient`, { name: name.value, recipient: person.name })
-    toast.success(__('Retrying {0}', [person.recipient_name || person.address]))
+    if (person.channel === 'WhatsApp') {
+      Object.assign(person, { status: 'Retrying', failure_label: '', failure_reason: '' })
+      const result = await waitForRetry(person.name)
+      if (closed) return
+      if (result?.status === 'Failed') toast.error(__('Could not send to {0}: {1}', [who, failureText(result)]))
+      else if (result?.status === 'Retrying') toast.success(__('Retrying {0}', [who]))
+      else toast.success(__('Sent to {0}', [who]))
+    } else {
+      toast.success(__('Retrying {0}', [who]))
+    }
     emit('reload')
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not retry'))
@@ -982,6 +1095,6 @@ async function saveNote() {
 }
 
 function initial(person) {
-  return (person.recipient_name || person.address || '?').trim().charAt(0).toUpperCase()
+  return (personName(person) || '?').trim().charAt(0).toUpperCase()
 }
 </script>

@@ -253,6 +253,7 @@ def launch(
 	4. Puts the rows in the sender account's Inbox, which is created when missing.
 	5. Invokes `lifecycle.launch(broadcast, channel)`.
 	6. If the channel transitioned to `Queued`, calls `hub.start_channel`.
+	7. When any channel got recipients, calls the `broadcast_after_launch` hooks.
 
 	Each channel executes inside its own database savepoint. A failure in one channel
 	rolls back only that channel's operations, records `launch_error` on the channel row
@@ -347,8 +348,34 @@ def launch(
 	launched = [r for r in results.values() if r["queued"]]
 	if launched and not any(r["error"] for r in results.values()) and doc.launch_error:
 		frappe.db.set_value("Broadcast", broadcast, "launch_error", "", update_modified=False)
+	if launched:
+		_run_after_launch_hooks(broadcast, results)
 
 	return results
+
+
+# Apps act on a launched broadcast through this hook, so Campaigns needs none of them:
+# custom_crm makes a CRM Lead for each recipient who has none.
+AFTER_LAUNCH_HOOK = "broadcast_after_launch"
+
+
+def _run_after_launch_hooks(broadcast: str, results: dict[str, dict[str, Any]]) -> None:
+	"""Call each `broadcast_after_launch` hook with the broadcast and the channels that launched.
+
+	A hook gets `(broadcast, channels)`, where channels lists the channels given
+	recipients. A hook that fails is logged and never fails the launch: the
+	broadcast is already on its way.
+	"""
+	channels = [channel for channel, result in results.items() if result["queued"]]
+	for path in frappe.get_hooks(AFTER_LAUNCH_HOOK) or []:
+		savepoint = f"sp_after_launch_{frappe.generate_hash(length=8)}"
+		frappe.db.savepoint(savepoint)
+		try:
+			frappe.get_attr(path)(broadcast, channels)
+			frappe.db.release_savepoint(savepoint)
+		except Exception:
+			frappe.db.rollback(save_point=savepoint)
+			frappe.log_error(title=f"Broadcast after-launch hook failed: {path}", message=frappe.get_traceback())
 
 
 def start_channel(broadcast: str, channel: str) -> None:
@@ -516,12 +543,21 @@ def retry(broadcast: str, channel: str | None = None) -> dict[str, str]:
 def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 	"""Send one failed recipient again: requeue it and start its channel.
 
-	Side effects:
-		Updates the recipient, channel and Broadcast status, and enqueues delivery.
-	"""
-	from msuite_campaigns.broadcast import lifecycle
+	One WhatsApp message is sent by itself, see `quick_retry`. Anything else goes the way of its
+	channel, which can be AWS (`_send_again`).
 
-	return _send_again(broadcast, lifecycle.retry_recipient(broadcast, recipient))
+	Side effects:
+		Updates the recipient, channel and Broadcast status, clears the error of the earlier
+		launch, and enqueues delivery.
+	"""
+	from msuite_campaigns.broadcast import lifecycle, quick_retry
+
+	statuses = lifecycle.retry_recipient(broadcast, recipient)
+	if quick_retry.can_send_alone(broadcast, recipient):
+		frappe.db.set_value("Broadcast", broadcast, "launch_error", "", update_modified=False)
+		quick_retry.send_alone(broadcast, recipient)
+		return statuses
+	return _send_again(broadcast, statuses)
 
 
 def _send_again(broadcast: str, statuses: dict[str, str]) -> dict[str, str]:

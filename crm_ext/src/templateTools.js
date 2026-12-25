@@ -47,6 +47,8 @@ function findEditors() {
   const editors = []
   for (const label of document.querySelectorAll('label')) {
     if (!startsWithLabel(label, 'Content Type')) continue
+    // MSuite's own template page has these tools built in
+    if (label.closest('[data-msuite-pages]')) continue
     let el = label.parentElement
     while (el && !labelStartingWith(el, 'Subject')) el = el.parentElement
     if (el) editors.push({ root: el, contentTypeLabel: label })

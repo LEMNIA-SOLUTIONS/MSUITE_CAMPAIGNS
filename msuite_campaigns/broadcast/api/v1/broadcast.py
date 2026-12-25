@@ -896,6 +896,32 @@ def retry_broadcast_recipient(name: str, recipient: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+def get_retry_result(name: str, recipient: str) -> dict:
+	"""Return how the retry of one recipient went. The report asks this after Retry.
+
+	A WhatsApp message that was not sent within RETRY_WAIT_SECONDS goes back to Failed.
+
+	Params:
+		name: Broadcast document name.
+		recipient: Name of the recipient's Channel Message.
+
+	Returns:
+		dict: status, failure_label, failure_reason, error_code and is_retryable.
+
+	Exceptions:
+		frappe.PermissionError: If user lacks write permission on Broadcast.
+		frappe.DoesNotExistError: If the recipient is not on this Broadcast.
+
+	Side effects:
+		See `quick_retry.get_result`.
+	"""
+	frappe.has_permission("Broadcast", "write", doc=name, throw=True)
+	from msuite_campaigns.broadcast import quick_retry
+
+	return _with_failure_labels([quick_retry.get_result(name, recipient)])[0]
+
+
+@frappe.whitelist(methods=["POST"])
 def delete_broadcasts(names: str, unlink: int | str = 0) -> dict:
 	"""Delete multiple Broadcast documents in batch, returning per-item outcomes.
 
@@ -1115,6 +1141,7 @@ def get_broadcast_recipients(
 	start: int = 0,
 	length: int = 50,
 	export: int = 0,
+	by_person: int = 0,
 ) -> dict:
 	"""Fetch recipient rows for a Broadcast with search, filtering, and export.
 
@@ -1130,9 +1157,12 @@ def get_broadcast_recipients(
 		start: 0-indexed pagination offset.
 		length: Page size, capped at MAX_PAGE_LENGTH.
 		export: 1 to export up to EXPORT_LIMIT rows with truncation flag.
+		by_person: 1 for one row per person instead of one per message. A page and the total then
+			count people. Not used by an export.
 
 	Returns:
-		dict: {"rows": list[dict], "total": int, ["truncated": bool]}.
+		dict: {"rows": list[dict], "total": int, ["truncated": bool]}. By person, each row is
+			{"name", "recipient_name", "messages"}: their messages, at most one per channel and address.
 
 	Exceptions:
 		frappe.PermissionError: If user lacks read permissions.
@@ -1206,6 +1236,9 @@ def get_broadcast_recipients(
 	length = cint(length) if cint(length) > 0 else 50
 	length = min(length, MAX_PAGE_LENGTH)
 
+	if cint(by_person):
+		return _recipients_by_person(b_doc, filters, or_filters, fields, start, length)
+
 	if target_channel and not status and not search:
 		ch_count = frappe.db.get_value(
 			"Broadcast Channel",
@@ -1223,6 +1256,37 @@ def get_broadcast_recipients(
 	rows = get_recipients(filters, fields, or_filters, start=start, limit=length)
 	hide_unreadable_values(b_doc, rows)
 	return {"rows": _with_failure_labels(rows), "total": total}
+
+
+def _recipients_by_person(
+	b_doc: Any, filters: list, or_filters: list, fields: list[str], start: int, length: int
+) -> dict:
+	"""Return one page of `get_broadcast_recipients` with one row per person.
+
+	The Recipient List tells which messages went to the same person, so a user who cannot read it
+	gets one row per message.
+	"""
+	from msuite_campaigns.broadcast.people import get_people
+
+	recipient_list = b_doc.recipient_list if b_doc.recipient_source == "Recipient List" else None
+	if recipient_list and not (
+		frappe.db.exists("Recipient List", recipient_list)
+		and frappe.has_permission("Recipient List", "read", doc=recipient_list)
+	):
+		recipient_list = None
+
+	people, total = get_people(recipient_list, filters, or_filters, start, length)
+	names = [name for messages in people for name in messages]
+	rows = get_recipients([["name", "in", names]], fields) if names else []
+	hide_unreadable_values(b_doc, rows)
+	by_name = {row["name"]: row for row in _with_failure_labels(rows)}
+	result = []
+	for messages in people:
+		found = [by_name[name] for name in messages if name in by_name]
+		if found:
+			recipient_name = next((row["recipient_name"] for row in found if row.get("recipient_name")), "")
+			result.append({"name": found[0]["name"], "recipient_name": recipient_name, "messages": found})
+	return {"rows": result, "total": total}
 
 
 def _visible_name_matches(b_doc: Any, filters: list) -> list[str]:
@@ -1597,7 +1661,8 @@ def whatsapp_template_variables(template: str) -> dict:
 
 	Returns:
 		dict: {"variables": [{"variable", "field"}] in the order of the message, "field" being
-			the one the template maps the variable to or "", "reference_doctype": the DocType
+			the one the template maps the variable to or "", and "value" too when the template
+			fills it with fixed text, "reference_doctype": the DocType
 			those fields belong to, or ""}. No variables without the msuite_whatsapp app.
 
 	Exceptions:
@@ -1605,13 +1670,20 @@ def whatsapp_template_variables(template: str) -> dict:
 	"""
 	if not template or "msuite_whatsapp" not in frappe.get_installed_apps():
 		return {"variables": [], "reference_doctype": ""}
+	from msuite_campaigns.broadcast.template_fixed_values import get_fixed_values
 	from msuite_whatsapp.services.templates.template_variables import get_template_rows
 
 	doc = frappe.get_doc("WhatsApp Templates", template)
 	doc.check_permission("read")
+	fixed = get_fixed_values(doc)
 	return {
 		"variables": [
-			{"variable": row["variable_name"], "field": row["source_field"]} for row in get_template_rows(doc)
+			{
+				"variable": row["variable_name"],
+				"field": row["source_field"],
+				**({"value": fixed[row["variable_name"]]} if row["variable_name"] in fixed else {}),
+			}
+			for row in get_template_rows(doc)
 		],
 		"reference_doctype": doc.for_doctype or "",
 	}

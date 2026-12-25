@@ -12,11 +12,12 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
-from msuite_campaigns.broadcast import hub
+from msuite_campaigns.broadcast import hub, quick_retry
 from msuite_campaigns.broadcast.api.v1 import aws_results
 from msuite_campaigns.broadcast.api.v1.broadcast import retry_broadcast_recipient, retry_failed_broadcast
 from msuite_campaigns.broadcast.aws import export_and_enqueue_channel, forget_launch
 from msuite_campaigns.broadcast.constants import AWS_META_LIMIT_RETRY_HOURS, META_LIMIT_ERROR_CODE
+from msuite_campaigns.broadcast.enqueue import run_chunk
 from msuite_campaigns.tests import recipient_rows
 
 CLIENT = "msuite_campaigns.aws_pipeline.client"
@@ -99,16 +100,25 @@ class TestAwsRetry(AwsBroadcastCase):
 		export_and_enqueue_channel(name, CHANNEL)
 		self.assertEqual(len(self.files), 2)
 
-	def test_each_retry_of_one_person_is_the_next_try(self):
+	def test_a_retry_of_one_message_goes_out_from_the_site_and_counts_as_a_try(self):
 		name = self.make()
 		person, other = self.person(name), self.person(name)
-		for expected in (1, 2):
+		frappe.db.set_value("Broadcast", name, "launch_error", "the first launch failed")
+		with patch.object(quick_retry.frappe, "enqueue") as queued:
 			retry_broadcast_recipient(name, person.name)
-			self.assertEqual(self.files[-1][1:], [{"recipient_id": person.name, "send_try": expected}])
-			person.db_set("status", "Failed")
-			frappe.db.set_value("Broadcast Channel", {"parent": name}, "status", "Partially Failed")
+		jobs = [c.kwargs for c in queued.call_args_list if c.args and c.args[0] is run_chunk]
+		self.assertEqual([(job["first_name"], job["last_name"]) for job in jobs], [(person.name, person.name)])
+		self.assertEqual(self.files, [])
+		self.assertFalse(frappe.db.get_value("Broadcast", name, "launch_error"))
 		other.reload()
 		self.assertEqual((other.status, other.retry_count), ("Failed", 0))
+
+		# AWS sends each try of a person once, so the next Retry must not carry the same number
+		person.db_set("status", "Failed")
+		frappe.db.set_value("Broadcast Channel", {"parent": name}, "status", "Partially Failed")
+		retry_failed_broadcast(name)
+		tries = {row["recipient_id"]: row["send_try"] for row in self.files[0][1:]}
+		self.assertEqual(tries, {person.name: 2, other.name: 1})
 
 	def test_meta_limit_is_left_to_aws_for_72_hours(self):
 		just_under, just_over = AWS_META_LIMIT_RETRY_HOURS - 0.1, AWS_META_LIMIT_RETRY_HOURS + 0.1

@@ -30,6 +30,23 @@ class TestWhatsAppTemplateVariables(unittest.TestCase):
 				},
 			)
 
+	def test_gives_the_fixed_text_of_a_variable(self):
+		values = '{"2": "Growth, yearly", "3": " ", "9": "not in the message"}'
+		with self._template(template="Hi {{1}}, {{2}}, {{3}}", msuite_fixed_values=values):
+			self.assertEqual(
+				whatsapp_template_variables("Any")["variables"],
+				[
+					{"variable": "1", "field": ""},
+					{"variable": "2", "field": "", "value": "Growth, yearly"},
+					{"variable": "3", "field": ""},
+				],
+			)
+
+	def test_unreadable_fixed_values_are_ignored(self):
+		for values in ("not json", "[1]", None):
+			with self.subTest(values=values), self._template(template="Hi {{1}}", msuite_fixed_values=values):
+				self.assertEqual(whatsapp_template_variables("Any")["variables"], [{"variable": "1", "field": ""}])
+
 	def test_a_message_without_variables_has_none(self):
 		with self._template(template="Hello"):
 			self.assertEqual(whatsapp_template_variables("Any"), {"variables": [], "reference_doctype": ""})
