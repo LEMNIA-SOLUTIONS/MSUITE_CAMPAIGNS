@@ -1203,4 +1203,4 @@ def validate_phone(raw_phone: str, default_region: str | None = None) -> dict:
 		frappe.PermissionError: If the caller cannot read Recipient Lists.
 	"""
 	frappe.has_permission(DOCTYPE, "read", throw=True)
-	return phone_validator.normalize(raw_phone, default_region)
+	return phone_validator.normalize(raw_phone, (default_region or "").strip())

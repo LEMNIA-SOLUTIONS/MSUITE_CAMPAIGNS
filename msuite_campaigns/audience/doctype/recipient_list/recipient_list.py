@@ -384,7 +384,9 @@ class RecipientList(Document):
 	def add_contacts(self, rows: list[dict]) -> int:
 		"""Append contact rows, skipping duplicates present in the list.
 
-		Deduplication runs on normalised values (E.164 phone and lowercase email).
+		A duplicate has the same phone and the same email as an earlier row, compared on the
+		normalised values, or as typed when an address is not valid. Rows with no usable
+		address all stay: they can be different people.
 
 		Args:
 			rows: List of dicts with full_name, raw_phone, raw_email, recipient_data.
@@ -394,7 +396,7 @@ class RecipientList(Document):
 		"""
 		region = self.region()
 		seen = {
-			(c.phone_e164 or "", (c.email_normalized or "").lower())
+			(c.phone_e164 or (c.raw_phone or "").strip(), (c.email_normalized or c.raw_email or "").strip().lower())
 			for c in (self.contacts or [])
 		}
 
@@ -410,9 +412,9 @@ class RecipientList(Document):
 			valid_email = (validate_email_address(raw_email, throw=False) or "").lower() if raw_email else ""
 			email_status = "Pending" if valid_email else (email_validator.INVALID if raw_email else "")
 			email_reason = EMAIL_STATUS_REASONS["invalid"] if (raw_email and not valid_email) else ""
-			key = (verdict["e164"], valid_email or raw_email.lower())
+			key = (verdict["e164"] or raw_phone, valid_email or raw_email.lower())
 
-			if key != ("", ""):
+			if verdict["e164"] or raw_email:
 				if key in seen:
 					continue
 				seen.add(key)

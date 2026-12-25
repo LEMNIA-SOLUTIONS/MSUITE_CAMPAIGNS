@@ -33,6 +33,14 @@ class TestRecount(IntegrationTestCase):
 		expected = (doc.valid_phone_count, doc.valid_email_count)
 		self.assertEqual(expected, (2, 2))
 
+		# everybody unsubscribed who has this address, in any letter case. A blank address is nobody
+		contact = doc.contacts[2]
+		for email in (contact.email_normalized.upper(), ""):
+			unsubscribed = frappe.get_doc({"doctype": "Email Unsubscribe", "email": email, "global_unsubscribe": 1})
+			unsubscribed.name = frappe.generate_hash()
+			unsubscribed.db_insert()
+		expected = (2, 1)
+
 		empty = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{doc.list_name} empty"}).insert()
 		for name in (doc.name, empty.name):
 			frappe.db.set_value("Recipient List", name, {"valid_phone_count": 99, "valid_email_count": 99})
@@ -43,3 +51,7 @@ class TestRecount(IntegrationTestCase):
 				for name in (doc.name, empty.name)
 			]
 			self.assertEqual(counts, [expected, (0, 0)])
+			flags = frappe.get_all(
+				"Recipient Contact", {"parent": doc.name}, "unsubscribed_email", order_by="idx", pluck="unsubscribed_email"
+			)
+			self.assertEqual(flags, [0, 0, 1, 1, 0, 0])

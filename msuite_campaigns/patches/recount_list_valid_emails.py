@@ -19,9 +19,10 @@ def execute():
 	frappe.db.sql(
 		"""
 		UPDATE `tabRecipient Contact` c
-		JOIN `tabEmail Unsubscribe` u ON LOWER(u.email) = LOWER(c.email_normalized) AND u.global_unsubscribe = 1
+		-- no LOWER(): the columns compare without letter case, and only so their indexes are used
+		JOIN `tabEmail Unsubscribe` u ON u.email = c.email_normalized AND u.global_unsubscribe = 1
 		SET c.unsubscribed_email = 1
-		WHERE c.parenttype = 'Recipient List' AND IFNULL(c.unsubscribed_email, 0) = 0
+		WHERE c.parenttype = 'Recipient List' AND c.email_normalized != '' AND IFNULL(c.unsubscribed_email, 0) = 0
 		"""
 	)
 	frappe.db.sql(

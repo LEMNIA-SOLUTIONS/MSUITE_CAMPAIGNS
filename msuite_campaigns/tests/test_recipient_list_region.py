@@ -103,6 +103,21 @@ class TestSaveRecipientList(IntegrationTestCase):
 		self.assertEqual([c.full_name for c in doc.contacts], ["Father", "Son"])
 		self.assertEqual((doc.valid_phone_count, answer["duplicates"]), (2, 0))
 
+	def test_people_with_a_bad_phone_are_duplicates_only_when_the_phone_is_the_same(self):
+		rows = [
+			{"full_name": "Ravi", "raw_phone": "N/A", "raw_email": "home@example.com"},
+			{"full_name": "Sita", "raw_phone": "123", "raw_email": "home@example.com"},
+			{"full_name": "Ravi again", "raw_phone": "N/A", "raw_email": "home@example.com"},
+			{"full_name": "Asha", "raw_phone": "N/A"},
+			{"full_name": "Meena", "raw_phone": "N/A"},
+			{"full_name": "Bad email", "raw_phone": "+919876543210", "raw_email": "abc@"},
+		]
+		answer, doc = self.save(rows)
+		names = ["Ravi", "Sita", "Asha", "Meena", "Bad email"]
+		self.assertEqual(([c.full_name for c in doc.contacts], answer["duplicates"]), (names, 1))
+		# the same people once more: those with an address are found, whatever is wrong with the rest
+		self.assertEqual(doc.add_contacts([rows[0], rows[1], rows[5]]), 0)
+
 	def test_the_first_of_real_duplicates_stays_and_the_rest_are_counted(self):
 		answer, doc = self.save(
 			[
@@ -148,9 +163,10 @@ class TestValidatePhone(IntegrationTestCase):
 				self.assertEqual(bool(answer["reason"]), status != "Valid")
 
 	def test_no_region_means_the_region_of_the_site(self):
-		for blank in ("", None):
+		for blank in ("", None, "  "):
 			with self.subTest(blank), patch(SITE_REGION, return_value="US"):
 				self.assertEqual(validate_phone(US_LOCAL, blank)["e164"], US_E164)
+		self.assertEqual(validate_phone(US_LOCAL, " us ")["e164"], US_E164)
 
 	def test_a_guest_is_refused(self):
 		self.addCleanup(frappe.set_user, "Administrator")
