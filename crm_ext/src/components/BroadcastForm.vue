@@ -706,7 +706,8 @@ const CHANNEL_OPTIONS = [
       { fieldname: 'is_mpm', label: 'Multi-product message', type: 'check' },
       { fieldname: 'mpm_header', label: 'Product message header', type: 'data', showIf: (r) => r.is_mpm },
       { fieldname: 'thumbnail_product_retailer_id', label: 'Thumbnail product ID', type: 'data', showIf: (r) => r.is_mpm },
-      { fieldname: 'is_carousel_template', label: 'Carousel template', type: 'check' },
+      // Not offered for new broadcasts. An older one that has it still shows it, so it can be cleared.
+      { fieldname: 'is_carousel_template', label: 'Carousel template', type: 'check', showIf: (r) => r.is_carousel_template },
       { fieldname: 'carousel_catalog', label: 'Carousel catalog', type: 'link', doctype: 'Meta Product Catalog', showIf: (r) => r.is_carousel_template },
       { fieldname: 'is_lead_automation_broadcast', label: 'Lead automation broadcast', type: 'check' },
       { fieldname: 'lead_automation_rule', label: 'Lead automation rule', type: 'link', doctype: 'Messaging Automation', showIf: (r) => r.is_lead_automation_broadcast },
@@ -1280,37 +1281,78 @@ watch(
   { immediate: true },
 )
 
-// Each variable the email template uses gets a row of its own, so it can be
-// filled. A row the form added (_auto) and nobody filled is not saved and stops
-// nothing; it goes when the template stops using the variable. Its Fill with is
-// the record type's field of the same name, when there is one.
+// --- the WhatsApp template's variables ---
+// { variable, field } each, with the field the template itself maps the variable to
+const whatsappVariables = ref([])
+// the record type those fields belong to
+const whatsappSource = ref('')
+watch(
+  () => rows.WhatsApp.whatsapp_template,
+  async (template) => {
+    whatsappVariables.value = []
+    whatsappSource.value = ''
+    if (!template) return
+    try {
+      const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.whatsapp_template_variables', { template })
+      if (template !== rows.WhatsApp.whatsapp_template) return
+      whatsappSource.value = res?.reference_doctype || ''
+      whatsappVariables.value = res?.variables || []
+    } catch {
+      // the rows can still be added by hand
+    }
+  },
+  { immediate: true },
+)
+
+// The variables of the templates of the channels that are on, each once.
+const usedVariables = computed(() => [
+  ...new Set([
+    ...(rows.WhatsApp.enabled ? whatsappVariables.value.map((v) => v.variable) : []),
+    ...(rows.Email.enabled ? templateVariables.value : []),
+  ]),
+])
+
+// Each variable a template uses gets a row of its own, so it can be filled. A
+// row the form added (_auto) and nobody filled is not saved and stops nothing;
+// it goes when no template uses the variable any more. Its Fill with starts as
+// the field the WhatsApp template maps it to, else the record type's field of
+// the same name (_matched), until a person picks something else.
 function matchingField(variable) {
-  return fieldOptions.value.some((o) => o.value === variable) ? variable : ''
+  const mapped =
+    whatsappSource.value === doc.reference_doctype
+      ? whatsappVariables.value.find((v) => v.variable === variable)?.field
+      : ''
+  return [mapped, variable].find((name) => name && fieldOptions.value.some((o) => o.value === name)) || ''
+}
+
+function isUntouched(row) {
+  return Boolean(row._auto) && row.fill_type !== FIXED_TEXT && row.field === (row._matched || '')
 }
 
 function syncVariableRows() {
-  if (!editable.value || !rows.Email?.enabled) return
-  const used = new Set(templateVariables.value)
-  const kept = doc.template_variable_map.filter(
-    (row) => !(row._auto && !isFilled(row) && !used.has(row.variable)),
-  )
+  if (!editable.value) return
+  const used = new Set(usedVariables.value)
+  const kept = doc.template_variable_map.filter((row) => !isUntouched(row) || used.has(row.variable))
   if (kept.length !== doc.template_variable_map.length) doc.template_variable_map = kept
   const present = new Set(doc.template_variable_map.map((row) => (row.variable || '').trim()))
-  for (const variable of templateVariables.value) {
+  for (const variable of usedVariables.value) {
     if (!present.has(variable))
       doc.template_variable_map.push({ variable, fill_type: FILL_FIELD, field: '', value: '', _auto: true })
   }
   for (const row of doc.template_variable_map) {
-    if (row.fill_type !== FIXED_TEXT && !row.field) {
+    if (row.fill_type !== FIXED_TEXT && (!row.field || isUntouched(row))) {
       const field = matchingField((row.variable || '').trim())
-      if (field) row.field = field
+      if (field || row._auto) {
+        row.field = field
+        row._matched = field
+      }
     }
   }
 }
 
 watch(
   // the map itself too: loading a draft replaces it
-  () => [templateVariables.value, doc.reference_doctype, fieldOptions.value, editable.value, rows.Email?.enabled, doc.template_variable_map],
+  () => [usedVariables.value, whatsappVariables.value, doc.reference_doctype, fieldOptions.value, editable.value, doc.template_variable_map],
   syncVariableRows,
   { deep: false },
 )
@@ -1655,7 +1697,7 @@ function buildDoc() {
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
     template_variable_map: doc.template_variable_map
       .filter((r) => r.variable?.trim() && isFilled(r))
-      .map(({ _auto, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
+      .map(({ _auto, _matched, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
     products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
     channels,
     ...(isNew.value && { status: 'Draft' }),

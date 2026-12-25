@@ -1590,6 +1590,35 @@ def email_template_variables(template: str, subject_override: str = "") -> dict:
 
 
 @frappe.whitelist()
+def whatsapp_template_variables(template: str) -> dict:
+	"""The variables a WhatsApp Template's message uses, for the broadcast form.
+
+	Params:
+		template: WhatsApp Templates name.
+
+	Returns:
+		dict: {"variables": [{"variable", "field"}] in the order of the message, "field" being
+			the one the template maps the variable to or "", "reference_doctype": the DocType
+			those fields belong to, or ""}. No variables without the msuite_whatsapp app.
+
+	Exceptions:
+		frappe.PermissionError: If user cannot read the WhatsApp Template.
+	"""
+	if not template or "msuite_whatsapp" not in frappe.get_installed_apps():
+		return {"variables": [], "reference_doctype": ""}
+	from msuite_whatsapp.services.templates.template_variables import get_template_rows
+
+	doc = frappe.get_doc("WhatsApp Templates", template)
+	doc.check_permission("read")
+	return {
+		"variables": [
+			{"variable": row["variable_name"], "field": row["source_field"]} for row in get_template_rows(doc)
+		],
+		"reference_doctype": doc.for_doctype or "",
+	}
+
+
+@frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def sending_email_accounts(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict | None = None
