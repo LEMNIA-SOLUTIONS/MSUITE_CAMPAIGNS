@@ -85,12 +85,13 @@ class TestManifest(IntegrationTestCase):
 		with (
 			patch("msuite_whatsapp.queries.account_repository.get_account_doc", return_value=account),
 			patch("msuite_whatsapp.queries.account_repository.get_phone_number_id", return_value="PN"),
+			patch("msuite_whatsapp.services.bulk.bulk_channel.get_template_category", return_value="MARKETING"),
 			patch("msuite_whatsapp.services.channels.inbox_channel._build_send_body", return_value={"to": "x"}) as build,
 			patch("msuite_whatsapp.services.bulk.bulk_send_service.get_mpm_action_json", return_value=None),
 		):
 			header, lines = manifest.build(doc, [{"name": "R-1", "mobile_number": "+919800000001", "recipient_name": "A", "recipient_data": "{}"}])
 			lines = [json.loads(line) for line in lines]
-		self.assertEqual((header["channel"], header["phone_number_id"]), ("whatsapp", "PN"))
+		self.assertEqual((header["channel"], header["phone_number_id"], header["category"]), ("whatsapp", "PN", "marketing"))
 		self.assertEqual(lines[0], header)
 		self.assertEqual(lines[1]["meta_body"], {"to": "x"})
 		self.assertEqual(build.call_args.args[0], "+919800000001")
