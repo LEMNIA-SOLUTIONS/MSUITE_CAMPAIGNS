@@ -15,6 +15,7 @@ from typing import Any
 
 import frappe
 from frappe import _
+from frappe.utils import cint
 
 from msuite_campaigns.aws_pipeline import client
 from msuite_campaigns.aws_pipeline.dispatch import (
@@ -304,6 +305,22 @@ def record_outbound(broadcast: str, channel: str, after: str = "") -> None:
 		_queue_recording(broadcast, channel, after=recipients[-1]["name"])
 
 
+def _launch_key(broadcast: str, channel: str) -> str:
+	"""Return the cache key that remembers the file AWS got for a channel."""
+	return f"broadcast_aws_triggered:{broadcast}:{channel}"
+
+
+def launched_file(broadcast: str, channel: str) -> str | None:
+	"""Return the S3 key of the last file AWS got for a channel, or None when it is not known (any more)."""
+	launch = frappe.cache.get_value(_launch_key(broadcast, channel))
+	return launch.get("s3_key") if isinstance(launch, dict) else None
+
+
+def forget_launch(broadcast: str, channel: str) -> None:
+	"""Let the channel launch on AWS again. Only a Retry may do this: the marker stops double sends."""
+	frappe.cache.delete_value(_launch_key(broadcast, channel))
+
+
 def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	"""Export recipient manifest to S3 and trigger AWS campaign execution for a channel.
 
@@ -318,6 +335,8 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	  A crash after trigger must not re-trigger on retry. Uses frappe.cache marker
 	  ('broadcast_aws_triggered:{broadcast}:{channel}') for idempotency.
 	  Subsequent invocations detect the cached result and return without triggering again.
+	  A Retry clears it first (`forget_launch`). Its rows carry `send_try`, because AWS sends
+	  each try of a person only once.
 
 	Args:
 		broadcast: Name of the Broadcast document.
@@ -334,7 +353,7 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 		Uploads NDJSON to S3, dispatches SQS trigger via provider, writes to tabBroadcast Channel
 		and frappe.cache. Enqueues `record_outbound`.
 	"""
-	cache_key = f"broadcast_aws_triggered:{broadcast}:{channel}"
+	cache_key = _launch_key(broadcast, channel)
 	cached = frappe.cache.get_value(cache_key)
 	if cached and isinstance(cached, dict):
 		return cached
@@ -371,6 +390,8 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	count = 0
 	for recipient in _recipients_generator(broadcast, channel):
 		row_data = row_fn(broadcast_doc, channel_row, recipient)
+		if send_try := cint(recipient.get("retry_count")):
+			row_data["send_try"] = send_try
 		lines.append(json.dumps(row_data, separators=(",", ":")))
 		count += 1
 

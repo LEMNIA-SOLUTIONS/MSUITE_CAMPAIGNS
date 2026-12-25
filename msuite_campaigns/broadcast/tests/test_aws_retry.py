@@ -1,0 +1,268 @@
+# Copyright (c) 2026, MSuite and contributors
+# For license information, please see license.txt
+
+"""Retry of a broadcast that AWS sent, and the report of AWS that a whole file was not sent."""
+
+from __future__ import annotations
+
+import json
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date, now_datetime
+
+from msuite_campaigns.broadcast import hub
+from msuite_campaigns.broadcast.api.v1 import aws_results
+from msuite_campaigns.broadcast.api.v1.broadcast import retry_broadcast_recipient, retry_failed_broadcast
+from msuite_campaigns.broadcast.aws import export_and_enqueue_channel, forget_launch
+from msuite_campaigns.broadcast.constants import AWS_META_LIMIT_RETRY_HOURS, META_LIMIT_ERROR_CODE
+from msuite_campaigns.tests import recipient_rows
+
+CLIENT = "msuite_campaigns.aws_pipeline.client"
+CHANNEL = "WhatsApp"
+
+
+class AwsBroadcastCase(IntegrationTestCase):
+	"""A broadcast on AWS. Uploads are kept in `self.files`; nothing leaves the site."""
+
+	def setUp(self) -> None:
+		super().setUp()
+		frappe.set_user("Administrator")
+		self.files: list[list[dict]] = []
+		adapter = {
+			"channel": CHANNEL,
+			"manifest_header": lambda doc, row: {"category": "marketing"},
+			"manifest_row": lambda doc, row, r: {"recipient_id": r["name"]},
+		}
+		for patcher in (
+			patch(f"{CLIENT}.request_upload_url", side_effect=lambda *a: {"url": "u", "key": f"file-{len(self.files) + 1}"}),
+			patch(f"{CLIENT}.upload_manifest", side_effect=self._keep_file),
+			patch(f"{CLIENT}.trigger_campaign", return_value={"message_id": "m"}),
+			patch("msuite_campaigns.broadcast.aws._require_feature"),
+			patch("msuite_campaigns.broadcast.aws._get_channel_adapter", return_value=adapter),
+		):
+			patcher.start()
+			self.addCleanup(patcher.stop)
+
+	def _keep_file(self, _url: str, body: str) -> None:
+		self.files.append([json.loads(line) for line in body.split("\n")])
+
+	def make(self, status: str = "Partially Failed", engine: str = "AWS") -> str:
+		"""Make a broadcast whose WhatsApp channel has this status, and return its name."""
+		doc = frappe.get_doc(
+			{
+				"doctype": "Broadcast",
+				"title": f"ZZ AWS retry {frappe.generate_hash(length=6)}",
+				"recipient_source": "Individual",
+				"channels": [{"channel": CHANNEL, "whatsapp_account": "A", "whatsapp_template": "T", "delivery_engine": engine}],
+			}
+		).insert(ignore_links=True)
+		frappe.db.set_value("Broadcast Channel", doc.channels[0].name, "status", status)
+		frappe.db.set_value("Broadcast", doc.name, "status", status)
+		self.addCleanup(forget_launch, doc.name, CHANNEL)
+		return doc.name
+
+	def person(self, broadcast: str, status: str = "Failed", hours_ago: float = 1, **values) -> recipient_rows.Recipient:
+		"""Add a recipient. A failed one can be sent again, unless `values` say otherwise."""
+		row = recipient_rows.insert(
+			broadcast=broadcast,
+			channel=CHANNEL,
+			address=f"+9198{frappe.generate_hash(length=8)}",
+			status=status,
+			**{"is_retryable": 1, "error_code": "131026", **values},
+		)
+		if status == "Failed":
+			frappe.db.set_value("Channel Message", row.name, "failed_at", add_to_date(now_datetime(), hours=-hours_ago))
+		return row
+
+	def status(self, broadcast: str) -> str:
+		return frappe.db.get_value("Broadcast Channel", {"parent": broadcast, "channel": CHANNEL}, "status")
+
+
+class TestAwsRetry(AwsBroadcastCase):
+	def test_retry_failed_uploads_only_the_retried_people_as_a_new_try(self):
+		name = self.make(status="Queued")
+		failing, sent = self.person(name, status="Queued"), self.person(name, status="Queued")
+		hub.start_channel(name, CHANNEL)
+		self.assertEqual([row.get("send_try") for row in self.files[0][1:]], [None, None])
+
+		sent.db_set("status", "Delivered")
+		failing.db_set({"status": "Failed", "is_retryable": 1})
+		frappe.db.set_value("Broadcast Channel", {"parent": name}, "status", "Partially Failed")
+		self.assertEqual(retry_failed_broadcast(name), {CHANNEL: "Queued"})
+		self.assertEqual(self.files[1][1:], [{"recipient_id": failing.name, "send_try": 1}])
+		self.assertEqual(self.status(name), "In Progress")
+
+		# A second click, and a job that runs twice, send nothing more
+		self.assertEqual(retry_failed_broadcast(name), {})
+		export_and_enqueue_channel(name, CHANNEL)
+		self.assertEqual(len(self.files), 2)
+
+	def test_each_retry_of_one_person_is_the_next_try(self):
+		name = self.make()
+		person, other = self.person(name), self.person(name)
+		for expected in (1, 2):
+			retry_broadcast_recipient(name, person.name)
+			self.assertEqual(self.files[-1][1:], [{"recipient_id": person.name, "send_try": expected}])
+			person.db_set("status", "Failed")
+			frappe.db.set_value("Broadcast Channel", {"parent": name}, "status", "Partially Failed")
+		other.reload()
+		self.assertEqual((other.status, other.retry_count), ("Failed", 0))
+
+	def test_meta_limit_is_left_to_aws_for_72_hours(self):
+		just_under, just_over = AWS_META_LIMIT_RETRY_HOURS - 0.1, AWS_META_LIMIT_RETRY_HOURS + 0.1
+		name = self.make()
+		held = self.person(name, hours_ago=just_under, error_code=META_LIMIT_ERROR_CODE)
+		free = self.person(name, hours_ago=just_over, error_code=META_LIMIT_ERROR_CODE)
+		other = self.person(name)
+		permanent = self.person(name, is_retryable=0)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "AWS"):
+			retry_broadcast_recipient(name, held.name)
+		self.assertEqual(self.files, [])
+		self.assertEqual(self.status(name), "Partially Failed")
+
+		retry_failed_broadcast(name)
+		self.assertEqual({row["recipient_id"] for row in self.files[0][1:]}, {free.name, other.name})
+		for person in (held, permanent):
+			person.reload()
+			self.assertEqual((person.status, person.retry_count), ("Failed", 0))
+
+	def test_nobody_to_send_to_says_so_and_changes_nothing(self):
+		for values in ({"error_code": META_LIMIT_ERROR_CODE}, {"is_retryable": 0}):
+			name = self.make()
+			self.person(name, **values)
+			with self.assertRaisesRegex(frappe.ValidationError, "None of the failed messages"):
+				retry_failed_broadcast(name)
+			self.assertEqual(self.status(name), "Partially Failed")
+		self.assertEqual(self.files, [])
+
+	def test_people_who_still_wait_are_sent_after_a_failed_launch(self):
+		name = self.make(status="Failed")
+		waiting = self.person(name, status="Queued")
+		retry_failed_broadcast(name)
+		self.assertEqual(self.files[0][1:], [{"recipient_id": waiting.name}])
+
+	def test_the_limit_does_not_hold_back_a_broadcast_without_aws(self):
+		name = self.make(engine="Standard")
+		person = self.person(name, error_code=META_LIMIT_ERROR_CODE)
+		with patch("msuite_campaigns.broadcast.hub.start_channel"):
+			retry_broadcast_recipient(name, person.name)
+			person.reload()
+			self.assertEqual(person.status, "Retrying")
+
+	def test_an_invalid_address_is_never_sent_again(self):
+		name = self.make()
+		person = self.person(name, error_code="INVALID_ADDRESS")
+		with self.assertRaises(frappe.ValidationError):
+			retry_broadcast_recipient(name, person.name)
+		self.assertEqual(self.files, [])
+
+	def test_retry_needs_write_permission(self):
+		name = self.make()
+		person = self.person(name)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("Guest")
+		for call in (lambda: retry_failed_broadcast(name), lambda: retry_broadcast_recipient(name, person.name)):
+			with self.assertRaises(frappe.PermissionError):
+				call()
+		self.assertEqual(self.files, [])
+
+	def test_an_error_of_aws_shows_and_the_next_retry_sends(self):
+		name = self.make()
+		self.person(name)
+		with patch(f"{CLIENT}.trigger_campaign", side_effect=frappe.ValidationError("provider down")):
+			with self.assertRaisesRegex(frappe.ValidationError, "provider down"):
+				retry_failed_broadcast(name)
+		self.assertEqual(self.status(name), "Failed")
+		retry_failed_broadcast(name)
+		self.assertEqual(len(self.files), 2)
+		self.assertEqual(self.files[0], self.files[1])  # the same try: AWS sends it once
+		self.assertFalse(frappe.db.get_value("Broadcast", name, "launch_error"))
+
+
+class TestRejectedFile(AwsBroadcastCase):
+	def launch(self) -> tuple[str, recipient_rows.Recipient]:
+		"""Hand a broadcast with one person to AWS."""
+		name = self.make(status="Queued")
+		person = self.person(name, status="Queued", is_retryable=0, error_code=None)
+		hub.start_channel(name, CHANNEL)
+		return name, person
+
+	def report(self, broadcast: str, **values) -> dict:
+		"""Report the last file, as AWS does."""
+		data = {
+			"bulk_doctype": "Broadcast", "bulk_doc_name": broadcast, "channel": "whatsapp",
+			"s3_key": f"file-{len(self.files)}", "reason": "Invalid message category: undefined", "some_queued": False,
+		}
+		return aws_results.apply_rejected_file({**data, **values})
+
+	def test_the_channel_fails_with_the_reason_and_retry_works(self):
+		name, person = self.launch()
+		self.assertEqual(self.report(name)["status"], "ok")
+		self.assertEqual(self.status(name), "Failed")
+		self.assertIn("category", frappe.db.get_value("Broadcast", name, "launch_error"))
+		self.assertIn("category", frappe.db.get_value("Broadcast Channel", {"parent": name}, "launch_error"))
+		person.reload()
+		self.assertEqual((person.status, person.is_retryable), ("Failed", 1))
+		self.assertIn("category", person.failure_reason)
+
+		# SQS can deliver a report twice
+		self.assertEqual(self.report(name)["status"], "ignored")
+
+		retry_failed_broadcast(name)
+		self.assertEqual(self.files[1][1:], [{"recipient_id": person.name, "send_try": 1}])
+		self.assertFalse(frappe.db.get_value("Broadcast", name, "launch_error"))
+
+		# The report of the first file comes late: the second one is still being sent
+		self.assertEqual(self.report(name, s3_key="file-1")["status"], "ignored")
+		self.assertEqual(self.status(name), "In Progress")
+
+	def test_nobody_is_failed_when_some_may_be_queued(self):
+		for some_queued in (True, None, "false", 0):
+			name, person = self.launch()
+			self.assertEqual(self.report(name, some_queued=some_queued)["status"], "ok")
+			person.reload()
+			self.assertEqual((person.status, self.status(name)), ("Queued", "In Progress"))
+			self.assertIn("category", frappe.db.get_value("Broadcast", name, "launch_error"))
+
+	def test_a_rejected_retry_keeps_the_people_who_got_the_message(self):
+		name = self.make()
+		delivered, failed = self.person(name, status="Delivered"), self.person(name)
+		retry_failed_broadcast(name)
+		self.report(name)
+		self.assertEqual(self.status(name), "Partially Failed")
+		delivered.reload()
+		failed.reload()
+		self.assertEqual((delivered.status, failed.status), ("Delivered", "Failed"))
+
+	def test_reports_that_do_not_fit_are_ignored(self):
+		name, person = self.launch()
+		for values in (
+			{"bulk_doc_name": "BC-NOT-THERE"}, {"bulk_doc_name": ""}, {"bulk_doc_name": ["x"]},
+			{"bulk_doctype": "Bulk WhatsApp Message"}, {"channel": "email"}, {"channel": "fax"}, {"channel": None},
+		):
+			with self.subTest(values):
+				self.assertEqual(self.report(name, **values)["status"], "ignored")
+		for status in ("Cancelled", "Completed", "Failed"):
+			frappe.db.set_value("Broadcast Channel", {"parent": name}, "status", status)
+			self.assertEqual(self.report(name)["status"], "ignored")
+		person.reload()
+		self.assertEqual(person.status, "Queued")
+		for data in (None, [], "x", {}):
+			self.assertEqual(aws_results.apply_rejected_file(data)["status"], "ignored")
+
+	def test_a_long_or_empty_reason_is_safe(self):
+		for reason in ("x" * 5000, "", None, {"a": 1}):
+			name, _person = self.launch()
+			self.assertEqual(self.report(name, reason=reason)["status"], "ok")
+			self.assertTrue(frappe.db.get_value("Broadcast", name, "launch_error"))
+
+	def test_a_wrong_signature_changes_nothing(self):
+		with patch(
+			"msuite_core.integrations.provider_auth.validate_provider_auth", side_effect=frappe.AuthenticationError
+		), patch.object(aws_results, "apply_rejected_file") as apply:
+			with self.assertRaises(frappe.AuthenticationError):
+				aws_results.receive_rejected_file()
+			apply.assert_not_called()

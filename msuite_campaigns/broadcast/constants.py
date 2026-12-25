@@ -219,6 +219,13 @@ DATE_RANGE_CUSTOM: str = "custom"
 STALE_QUEUED_MINUTES: int = 30
 ERROR_NO_RECIPIENTS_QUEUED: str = "No recipients were queued"
 
+# Meta did not deliver a marketing message because the person gets too many of them
+META_LIMIT_ERROR_CODE: str = "131049"
+# AWS sends such a message again by itself for this long (`window_h` in aws-bulk-messaging)
+AWS_META_LIMIT_RETRY_HOURS: int = 72
+# On the people of a file that AWS did not send
+FILE_REJECTED_ERROR_CODE: str = "AWS_FILE_REJECTED"
+
 # In-flight recipient statuses preventing completion
 PENDING_RECIPIENT_STATUSES: tuple[str, ...] = ("Queued", "Retrying", "Sending")
 

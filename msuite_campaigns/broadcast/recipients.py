@@ -10,11 +10,14 @@ from typing import Any
 
 import frappe
 from frappe import _
-from frappe.utils import cint, create_batch, now_datetime
+from frappe.utils import add_to_date, cint, create_batch, now_datetime
 
 from msuite_campaigns.broadcast.constants import (
-	CHANNEL_EMAIL,
+	AWS_META_LIMIT_RETRY_HOURS,
 	CHANNELS,
+	CHANNEL_EMAIL,
+	FILE_REJECTED_ERROR_CODE,
+	META_LIMIT_ERROR_CODE,
 	RECIPIENT_INSERT_BATCH,
 	RECIPIENT_NAME_LENGTH,
 	RECIPIENT_STATUS_RANK,
@@ -768,7 +771,88 @@ def update_recipient(
 	return True
 
 
-def requeue_failed_recipients(broadcast: str, channel: str) -> int:
+# A failed message that AWS still sends again by itself. A Retry would send it twice
+_LEFT_TO_AWS = "(IFNULL(`error_code`, '') = %(limit_code)s AND `failed_at` > %(limit_since)s)"
+
+
+def _meta_limit_values() -> dict[str, Any]:
+	"""Return the values for `_LEFT_TO_AWS`."""
+	return {
+		"limit_code": META_LIMIT_ERROR_CODE,
+		"limit_since": add_to_date(now_datetime(), hours=-AWS_META_LIMIT_RETRY_HOURS),
+	}
+
+
+def is_left_to_aws(recipient: str) -> bool:
+	"""Say whether AWS still sends this failed message again by itself."""
+	return bool(
+		frappe.db.sql(
+			f"SELECT 1 FROM `tabChannel Message` WHERE `name` = %(name)s AND `status` = 'failed' AND {_LEFT_TO_AWS}",
+			{"name": recipient, **_meta_limit_values()},
+		)
+	)
+
+
+def has_people_to_retry(broadcast: str, channel: str) -> bool:
+	"""Say whether a Retry of an AWS channel has anybody to send to.
+
+	These are the failed people who can be sent again and are not left to AWS, and those who
+	still wait because an earlier launch failed.
+	"""
+	return bool(
+		frappe.db.sql(
+			f"""
+			SELECT 1 FROM `tabChannel Message`
+			WHERE `broadcast` = %(broadcast)s
+			  AND `channel_type` = %(channel)s
+			  AND `recipient_address` IS NOT NULL
+			  AND (`status` IN %(waiting)s OR (`status` = 'failed' AND `is_retryable` = 1 AND NOT {_LEFT_TO_AWS}))
+			LIMIT 1
+			""",
+			{
+				"broadcast": broadcast,
+				"channel": channel,
+				"waiting": message_value("status", SENDABLE_RECIPIENT_STATUSES),
+				**_meta_limit_values(),
+			},
+		)
+	)
+
+
+def fail_waiting_recipients(broadcast: str, channel: str, reason: str) -> None:
+	"""Fail the people who still wait on a channel, so that a Retry sends to them.
+
+	Args:
+		broadcast: Name of the Broadcast document.
+		channel: Channel name ('WhatsApp', 'Email', or 'SMS').
+		reason: Why nothing was sent, as shown to the user.
+
+	Side effects:
+		One UPDATE on tabChannel Message (no commit; caller commits).
+	"""
+	frappe.db.sql(
+		"""
+		UPDATE `tabChannel Message`
+		SET `status` = 'failed', `is_retryable` = 1, `error_code` = %(code)s,
+			`failure_reason` = %(reason)s, `status_error` = %(reason)s,
+			`failed_at` = %(now)s, `modified` = %(now)s
+		WHERE `broadcast` = %(broadcast)s
+		  AND `channel_type` = %(channel)s
+		  AND `recipient_address` IS NOT NULL
+		  AND `status` IN %(waiting)s
+		""",
+		{
+			"broadcast": broadcast,
+			"channel": channel,
+			"code": FILE_REJECTED_ERROR_CODE,
+			"reason": reason,
+			"now": now_datetime(),
+			"waiting": message_value("status", SENDABLE_RECIPIENT_STATUSES),
+		},
+	)
+
+
+def requeue_failed_recipients(broadcast: str, channel: str, leave_to_aws: bool = False) -> int:
 	"""Re-queue retryable failed recipients for a broadcast and channel.
 
 	Updates tabChannel Message rows where status is 'Failed' and is_retryable is 1,
@@ -778,6 +862,7 @@ def requeue_failed_recipients(broadcast: str, channel: str) -> int:
 	Args:
 		broadcast: Name of the Broadcast document.
 		channel: Channel name ('WhatsApp', 'Email', or 'SMS').
+		leave_to_aws: Skip the people that AWS still sends to by itself (see `_LEFT_TO_AWS`).
 
 	Returns:
 		int: Number of affected recipient rows updated to 'Retrying'.
@@ -795,7 +880,7 @@ def requeue_failed_recipients(broadcast: str, channel: str) -> int:
 		return 0
 
 	now_val = now_datetime()
-	sql = """
+	sql = f"""
 		UPDATE `tabChannel Message`
 		SET `status` = 'retrying',
 			`retry_count` = `retry_count` + 1,
@@ -810,8 +895,9 @@ def requeue_failed_recipients(broadcast: str, channel: str) -> int:
 		  AND `recipient_address` IS NOT NULL
 		  AND `status` = 'failed'
 		  AND `is_retryable` = 1
+		  {f"AND NOT {_LEFT_TO_AWS}" if leave_to_aws else ""}
 	"""
-	frappe.db.sql(sql, {"broadcast": broadcast, "channel": channel, "now": now_val})
+	frappe.db.sql(sql, {"broadcast": broadcast, "channel": channel, "now": now_val, **_meta_limit_values()})
 	return int(frappe.db._cursor.rowcount or 0)
 
 

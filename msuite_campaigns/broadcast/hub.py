@@ -510,11 +510,7 @@ def retry(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	"""
 	from msuite_campaigns.broadcast import lifecycle
 
-	res = lifecycle.retry_failed(broadcast, channel=channel)
-	for ch, st in res.items():
-		if st == "Queued":
-			start_channel(broadcast, ch)
-	return res
+	return _send_again(broadcast, lifecycle.retry_failed(broadcast, channel=channel))
 
 
 def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
@@ -525,11 +521,25 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 	"""
 	from msuite_campaigns.broadcast import lifecycle
 
-	res = lifecycle.retry_recipient(broadcast, recipient)
-	for ch, st in res.items():
-		if st == "Queued":
-			start_channel(broadcast, ch)
-	return res
+	return _send_again(broadcast, lifecycle.retry_recipient(broadcast, recipient))
+
+
+def _send_again(broadcast: str, statuses: dict[str, str]) -> dict[str, str]:
+	"""Start the channels that a Retry moved to Queued, and return `statuses`.
+
+	Side effects:
+		Clears the error of the earlier launch and the marker that stops a second launch on AWS.
+		Enqueues delivery.
+	"""
+	from msuite_campaigns.broadcast.aws import forget_launch
+
+	queued = [channel for channel, status in statuses.items() if status == "Queued"]
+	if queued:
+		frappe.db.set_value("Broadcast", broadcast, "launch_error", "", update_modified=False)
+	for channel in queued:
+		forget_launch(broadcast, channel)
+		start_channel(broadcast, channel)
+	return statuses
 
 
 def cancel(broadcast: str, channel: str | None = None) -> dict[str, str]:

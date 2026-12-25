@@ -16,9 +16,11 @@ import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 
-from msuite_campaigns.broadcast.constants import ALLOWED_TRANSITIONS
+from msuite_campaigns.broadcast.constants import ALLOWED_TRANSITIONS, AWS_META_LIMIT_RETRY_HOURS
 from msuite_campaigns.broadcast.recipients import (
 	get_recipient,
+	has_people_to_retry,
+	is_left_to_aws,
 	requeue_failed_recipient,
 	requeue_failed_recipients,
 )
@@ -425,6 +427,7 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 
 	Moves Failed and Partially Failed rows to Queued and calls
 	recipients.requeue_failed_recipients for that channel. Other statuses are skipped.
+	On AWS, so is a channel with nobody to send to: AWS would never report a result for it.
 
 	Lifecycle functions are INTERNAL (not whitelisted, no permission check):
 	the Task 12 API checks permission before calling them.
@@ -437,7 +440,8 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 		dict[str, str]: Mapping of touched channel names to their new status.
 
 	Raises:
-		frappe.ValidationError: If channel is absent or transition is illegal.
+		frappe.ValidationError: If channel is absent or transition is illegal, or none of the
+			failed messages can be sent again now.
 
 	Side effects:
 		Row-locks tabBroadcast, updates tabChannel Message rows,
@@ -447,15 +451,23 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	doc = frappe.get_doc("Broadcast", broadcast, for_update=True)
 	target_rows = _get_target_rows(doc, channel)
 
-	transitions: list[tuple[Any, str]] = []
-	for row in target_rows:
-		if row.status in ("Failed", "Partially Failed"):
-			transitions.append((row, "Queued"))
-		else:
-			continue
+	failed_rows = [row for row in target_rows if row.status in ("Failed", "Partially Failed")]
+	transitions = [
+		(row, "Queued")
+		for row in failed_rows
+		if row.delivery_engine != "AWS" or has_people_to_retry(broadcast, row.channel)
+	]
+	if failed_rows and not transitions:
+		frappe.throw(
+			_(
+				"None of the failed messages can be sent again now. Messages that Meta held back because of its "
+				"marketing limit are sent again automatically within {0} hours."
+			).format(AWS_META_LIMIT_RETRY_HOURS),
+			frappe.ValidationError,
+		)
 
 	def _before_retry(b_doc: Any, b_row: Any) -> None:
-		requeue_failed_recipients(b_doc.name, b_row.channel)
+		requeue_failed_recipients(b_doc.name, b_row.channel, leave_to_aws=b_row.delivery_engine == "AWS")
 
 	return _apply_action_transitions(doc, transitions, before_apply_fn=_before_retry)
 
@@ -473,7 +485,7 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 
 	Raises:
 		frappe.ValidationError: When the recipient is not a failed one that can be
-			sent again, or its channel is still sending.
+			sent again, its channel is still sending, or AWS sends the message again itself.
 
 	Side effects:
 		Row-locks tabBroadcast, updates the recipient, its channel row and the
@@ -488,6 +500,14 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 	if row.status not in ("Failed", "Partially Failed"):
 		frappe.throw(
 			_("{0} is still sending. Try again once it has finished.").format(_(channel)),
+			frappe.ValidationError,
+		)
+	if row.delivery_engine == "AWS" and is_left_to_aws(recipient):
+		frappe.throw(
+			_(
+				"Meta limits how many marketing messages a person gets. AWS sends this one again by itself within "
+				"{0} hours after it failed, so it cannot be retried now."
+			).format(AWS_META_LIMIT_RETRY_HOURS),
 			frappe.ValidationError,
 		)
 	if not requeue_failed_recipient(broadcast, recipient):
