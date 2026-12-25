@@ -55,6 +55,11 @@ doc_events = {
 		# a rich text editor's curly quotes break {{ first_name or 'there' }}
 		"before_validate": "msuite_campaigns.broadcast.template_check.straighten_template_quotes",
 	},
+	# The fixed texts of its variables, typed in Desk or saved by a web editor
+	"WhatsApp Templates": {
+		"before_validate": "msuite_campaigns.broadcast.template_fixed_values.read_table",
+		"validate": "msuite_campaigns.broadcast.template_fixed_values.fill_table",
+	},
 	# The "Email Unsubscribed" checkbox on CRM leads and deals (see crm_unsubscribe_flag.py).
 	"CRM Lead": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},
 	"CRM Deal": {"validate": f"{_UNSUB}.set_record_flag", "on_update": f"{_UNSUB}.apply_record_flag"},

@@ -462,7 +462,16 @@ mit
 - Tests: `bench --site <site> run-tests --module msuite_campaigns.tests.test_broadcast_engine_resolution` and `msuite_campaigns.tests.test_broadcast_engine_undecided`.
 - `clone_broadcast` clears the engine on the copy, and `pause` and `resume` read the stored engine only. They never decide it, so a running broadcast cannot change engine.
 - Known limit: the engine is read-only in the UI and `save_broadcast` ignores it, but a user with write access to `Broadcast` can still set it through the generic `/api/resource` endpoints. The value then skips the threshold and mailbox guards at send time. Fixing it needs a field permission level, which was not verified for a non-admin user.
-- The CRM Broadcast form (`crm_ext/src/components/BroadcastForm.vue`) no longer sends `delivery_engine` on new channel rows. The committed bundle in `public/crm_ext/` was patched by hand for the same two lines, because a full rebuild also pulls in source changes that were never built. The next full `yarn build` will produce a large diff.
+- The CRM Broadcast form (`crm_ext/src/components/BroadcastForm.vue`) no longer sends `delivery_engine` on new channel rows.
+
+### Fixed text for the variables of a WhatsApp template (2026-12-25)
+
+- A variable can have one text for everyone, instead of a field. The broadcast form starts such a variable as "Fixed text".
+- The texts are kept in one place: the custom field `msuite_fixed_values` (JSON) of `WhatsApp Templates`. The CRM Templates page saves it.
+- Desk shows them as the column **Fixed Text** (`msuite_fixed_text`) of the variables table. `broadcast/template_fixed_values.py` keeps both sides equal on each save. Only a row that was changed counts, so a save by a web editor does not lose a text.
+- Both fields are made after each migrate, only when `msuite_whatsapp` is installed.
+- Backend-only install: the CRM Templates page opens a WhatsApp template in Desk when `msuite_frontend` is not installed. See `crm_ext/README.md`.
+- Tests: `bench --site <site> run-tests --module msuite_campaigns.tests.test_template_fixed_values`.
 
 ### One Channel Message per person (2026-12-23)
 

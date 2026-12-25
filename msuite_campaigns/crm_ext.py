@@ -141,14 +141,19 @@ CAMPAIGNS_PRODUCT = "CAMPAIGNS"
 
 @frappe.whitelist()
 def get_campaigns_access() -> dict:
-	"""Whether the subscription includes Campaigns, for the CRM pages to show or lock.
+	"""What the CRM pages need to know about this site: whether to show or lock them, and which apps it has.
 
 	Display only: the server still checks each write against the plan.
 
 	Returns:
-		dict: {"allowed": bool}
+		dict: {"allowed": the subscription includes Campaigns,
+			"has_msuite_frontend": the MSuite editor for WhatsApp templates is there}
 	"""
-	# perm: no data, only whether the site's plan includes Campaigns
+	# perm: no data, only whether the site's plan includes Campaigns and whether an app is installed
 	from msuite_core.services.plans.plan_enforcer import is_product_enabled
+	from msuite_core.utils.apps import is_app_installed
 
-	return {"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT))}
+	return {
+		"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT)),
+		"has_msuite_frontend": is_app_installed("msuite_frontend"),
+	}

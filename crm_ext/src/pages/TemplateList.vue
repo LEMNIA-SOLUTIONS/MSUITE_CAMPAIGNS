@@ -68,6 +68,7 @@
           v-for="row in rows"
           :key="row.name"
           :href="href(row.name)"
+          :target="opensInDesk ? '_blank' : undefined"
           class="grid items-center gap-3 border-b border-outline-gray-1 px-4 py-2.5 text-base text-ink-gray-8 last:border-b-0 hover:bg-surface-gray-1"
           :style="grid"
           @click="(event) => open(event, row.name)"
@@ -104,7 +105,10 @@
 <script setup>
 // The Templates page: Email and WhatsApp templates, one tab each. "New template"
 // makes one of the open tab's kind. A row opens its record page; so does "new".
+// Without MSuite's editor on this site, a WhatsApp template opens in Desk, in a new tab.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { campaignsAccess } from '@/stores/access.js'
+import { deskTemplateUrl } from '@/utils/deskTemplate.js'
 import { templateStatus } from '@/utils/templateStatus.js'
 import { Badge, Breadcrumbs, LoadingIndicator, call, dayjs } from 'frappe-ui'
 import { computed, reactive, ref } from 'vue'
@@ -168,6 +172,7 @@ const kinds = computed(() =>
   KINDS.filter((k) => access[k.key]?.read).map((k) => ({ ...k, canCreate: access[k.key].create })),
 )
 const kind = computed(() => kinds.value.find((k) => k.key === active.value) || kinds.value[0] || null)
+const opensInDesk = computed(() => kind.value?.key === 'whatsapp' && !campaignsAccess.hasMsuiteFrontend)
 const grid = computed(() => ({ gridTemplateColumns: (kind.value?.columns || []).map((c) => c.width).join(' ') }))
 
 // Which kinds the user may read and create: a kind whose app is missing is left out
@@ -245,16 +250,19 @@ function routeTo(key, docname) {
 }
 
 function href(name) {
+  if (opensInDesk.value) return deskTemplateUrl(name)
   return router.resolve(routeTo(kind.value.key, name)).href
 }
 
 function open(event, name) {
+  if (opensInDesk.value) return // the link does it
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
   event.preventDefault()
   router.push(routeTo(kind.value.key, name))
 }
 
 function openNew(key) {
+  if (opensInDesk.value) return window.open(deskTemplateUrl('new'), '_blank', 'noopener')
   router.push(routeTo(key, 'new'))
 }
 

@@ -10,15 +10,22 @@
 
   <div class="relative min-h-0 flex-1">
     <div v-if="!ready" class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center">
-      <template v-if="failed">
+      <template v-if="!hasEditor">
+        <span class="text-base font-medium text-ink-gray-8">{{ __('WhatsApp templates open in Desk on this site') }}</span>
+        <Button variant="solid" :label="__('Open in Desk')" :href="deskTemplateUrl(docname)" />
+      </template>
+      <template v-else-if="failed">
         <span class="text-base font-medium text-ink-gray-8">{{ __('The template editor could not open') }}</span>
-        <span class="text-sm text-ink-gray-6">{{ __('It needs the MSuite app and access to WhatsApp templates. Ask your administrator, or try again.') }}</span>
-        <Button :label="__('Try again')" @click="retry" />
+        <span class="text-sm text-ink-gray-6">{{ __('Try again, or open the template in Desk. You need access to WhatsApp templates.') }}</span>
+        <div class="flex gap-2">
+          <Button :label="__('Try again')" @click="retry" />
+          <Button :label="__('Open in Desk')" :href="deskTemplateUrl(docname)" />
+        </div>
       </template>
       <LoadingIndicator v-else class="size-5 text-ink-gray-5" />
     </div>
     <iframe
-      v-if="!failed"
+      v-if="hasEditor && !failed"
       :key="attempt"
       ref="frame"
       :src="src"
@@ -35,8 +42,11 @@
 // The editor is a page of the same site, shown in a frame without MSuite's sidebar
 // and top bar. It leaves for MSuite's template list when the template is saved or
 // cancelled: that opens CRM's list instead. Any other MSuite page opens in a new tab.
+// A site without msuite_frontend has no such editor: the page points to the Desk form.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { campaignsAccess } from '@/stores/access.js'
 import { globalStore } from '@/stores/global'
+import { deskTemplateUrl } from '@/utils/deskTemplate.js'
 import { addVariableFields } from '@/utils/editorVariables.js'
 import { useLeaveGuard } from '@/utils/leaveGuard.js'
 import { joinValues, splitValues, variableNames } from '@/utils/templateVariables.js'
@@ -100,6 +110,7 @@ const CRM_COLOURS = {
 
 const router = useRouter()
 const { $dialog } = globalStore()
+const hasEditor = campaignsAccess.hasMsuiteFrontend
 const isNew = computed(() => props.docname === 'new')
 const src = computed(() => `/msuite/whatsapp/templates/new${isNew.value ? '' : `?name=${encodeURIComponent(props.docname)}`}`)
 const label = ref(isNew.value ? __('New WhatsApp template') : props.docname)

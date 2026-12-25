@@ -8,7 +8,7 @@ var e = Object.defineProperty, t = (t, n) => {
 	return n || e(r, Symbol.toStringTag, { value: "Module" }), r;
 };
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@vue/shared/dist/shared.esm-bundler.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@vue/shared/dist/shared.esm-bundler.js
 // @__NO_SIDE_EFFECTS__
 function n(e) {
 	let t = /* @__PURE__ */ Object.create(null);
@@ -107,7 +107,7 @@ function Te(e) {
 	return e == null ? "initial" : typeof e == "string" ? e === "" ? " " : e : String(e);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
 var Ee, De = class {
 	constructor(e = !1) {
 		this.detached = e, this._active = !0, this._on = 0, this.effects = [], this.cleanups = [], this._isPaused = !1, this.__v_skip = !0, this.parent = Ee, !e && Ee && (this.index = (Ee.scopes || (Ee.scopes = [])).push(this) - 1);
@@ -986,7 +986,7 @@ function jn(e, t = Infinity, n) {
 	return e;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
 var Mn = [];
 function Nn(e) {
 	Mn.push(e);
@@ -4864,7 +4864,7 @@ var iu = !1, au = () => {
 	}
 };
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/debounce.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/debounce.ts
 function wu(e, t, n) {
 	let r, i = function(...i) {
 		let a = this, o = function() {
@@ -4877,7 +4877,7 @@ function wu(e, t, n) {
 	}, i;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/request.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/request.ts
 function Tu(e) {
 	let t = Object.assign({}, e);
 	if (!t.url) throw Error("[request] options.url is required");
@@ -4907,7 +4907,7 @@ function Tu(e) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/idb-keyval/dist/index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/idb-keyval/dist/index.js
 function Eu(e) {
 	return new Promise((t, n) => {
 		e.oncomplete = e.onsuccess = () => t(e.result), e.onabort = e.onerror = () => n(e.error);
@@ -4934,7 +4934,7 @@ function ju(e, t, n = ku()) {
 	return n("readwrite", (n) => (n.put(t, e), Eu(n.transaction)));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/resources/local.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/resources/local.ts
 function Mu(e, t) {
 	return typeof indexedDB > "u" ? Promise.resolve(null) : e ? ju(e, JSON.stringify(t)) : Promise.resolve();
 }
@@ -4942,13 +4942,13 @@ function Nu(e) {
 	return typeof indexedDB > "u" ? Promise.resolve(null) : Au(e).then((e) => e && JSON.parse(e));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/moduleSingleton.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/moduleSingleton.ts
 function Pu(e, t) {
 	let n = Symbol.for(`frappe-ui.${e}`), r = globalThis;
 	return n in r || (r[n] = t()), r[n];
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/config.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/config.ts
 var Fu = Pu("config", () => ({}));
 function Iu(e, t) {
 	Fu[e] = t;
@@ -4957,7 +4957,7 @@ function Lu(e) {
 	return Fu[e] ?? null;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/resources/resources.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/resources/resources.js
 var Ru = {};
 function zu(e, t) {
 	let n = null;
@@ -5057,7 +5057,7 @@ function Bu(e) {
 	return e ? (typeof e == "string" && (e = [e]), JSON.stringify(e)) : null;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/ohash/dist/shared/ohash.D__AXeF1.mjs
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/ohash/dist/shared/ohash.D__AXeF1.mjs
 function Vu(e) {
 	return typeof e == "string" ? `'${e}'` : new Hu().serialize(e);
 }
@@ -5162,7 +5162,7 @@ function Uu(e, t) {
 	return e === t || Vu(e) === Vu(t);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/arrays.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/arrays.js
 function Wu(e, t, n) {
 	let r = e.findIndex((e) => Uu(e, t)), i = e.findIndex((e) => Uu(e, n));
 	if (r === -1 || i === -1) return [];
@@ -5170,12 +5170,12 @@ function Wu(e, t, n) {
 	return e.slice(a, o + 1);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/clamp.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/clamp.js
 function Gu(e, t = -Infinity, n = Infinity) {
 	return Math.min(n, Math.max(t, e));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/createContext.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/createContext.js
 function Ku(e, t) {
 	let n = typeof e == "string" && !t ? `${e}Context` : t, r = Symbol(n);
 	return [(t) => {
@@ -5185,7 +5185,7 @@ function Ku(e, t) {
 	}, (e) => (hr(r, e), e)];
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/getActiveElement.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/getActiveElement.js
 function qu() {
 	let e = document.activeElement;
 	if (e == null) return null;
@@ -5193,7 +5193,7 @@ function qu() {
 	return e;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/handleAndDispatchCustomEvent.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/handleAndDispatchCustomEvent.js
 function Ju(e, t, n) {
 	let r = n.originalEvent.target, i = new CustomEvent(e, {
 		bubbles: !1,
@@ -5203,12 +5203,12 @@ function Ju(e, t, n) {
 	t && r.addEventListener(e, t, { once: !0 }), r.dispatchEvent(i);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/nullish.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/nullish.js
 function Yu(e) {
 	return e == null;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@vueuse/shared/dist/index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@vueuse/shared/dist/index.js
 function Xu(e, t) {
 	return ke() ? (Ae(e, t), !0) : !1;
 }
@@ -5370,7 +5370,7 @@ function bd(e, t, n) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@vueuse/core/dist/index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@vueuse/core/dist/index.js
 var xd = $u ? window : void 0;
 $u && window.document, $u && window.navigator, $u && window.location;
 function Sd(e) {
@@ -5467,12 +5467,12 @@ function Ad(e, t, n, r = {}) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/renderSlotFragments.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/renderSlotFragments.js
 function jd(e) {
 	return e ? e.flatMap((e) => e.type === U ? jd(e.children) : [e]) : [];
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useArrowNavigation.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useArrowNavigation.js
 var Md = ["INPUT", "TEXTAREA"];
 function Nd(e, t, n, r = {}) {
 	if (!t || r.enableIgnoredElement && Md.includes(t.nodeName)) return null;
@@ -5502,10 +5502,10 @@ function Pd(e, t, n, r = e.includes(t) ? e.length : e.length + 1) {
 	return o ? o.hasAttribute("disabled") && o.getAttribute("disabled") !== "false" ? Pd(e, o, n, r) : o : null;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/ConfigProvider/ConfigProvider.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/ConfigProvider/ConfigProvider.js
 var [Fd, Id] = /*#__PURE__*/ Ku("ConfigProvider");
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/defu/dist/defu.mjs
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/defu/dist/defu.mjs
 function Ld(e) {
 	if (typeof e != "object" || !e) return !1;
 	let t = Object.getPrototypeOf(e);
@@ -5580,7 +5580,7 @@ function Wd(e) {
 	return n instanceof Element && Ud(n) ? !1 : t.touches.length > 1 || (t.preventDefault && t.cancelable && t.preventDefault(), !1);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useComposing.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useComposing.js
 function Gd(e) {
 	let t = /* @__PURE__ */ I(!1);
 	function n() {
@@ -5598,13 +5598,13 @@ function Gd(e) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useDirection.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useDirection.js
 function Kd(e) {
 	let t = Fd({ dir: /* @__PURE__ */ I("ltr") });
 	return Z(() => e?.value || t.dir?.value || "ltr");
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useEmitAsProps.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useEmitAsProps.js
 function qd(e) {
 	let t = Cs(), n = t?.type.emits, r = {};
 	return n?.length || console.warn(`No emitted event found. Please check component: ${t?.type.__name}`), n?.forEach((t) => {
@@ -5612,7 +5612,7 @@ function qd(e) {
 	}), r;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useFilter.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useFilter.js
 function Jd(e) {
 	let t = Z(() => L(e)), n = Z(() => new Intl.Collator("en", {
 		usage: "search",
@@ -5634,7 +5634,7 @@ function Jd(e) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useFocusGuards.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useFocusGuards.js
 var Yd = 0;
 function Xd() {
 	br((e) => {
@@ -5650,12 +5650,12 @@ function Zd() {
 	return e.setAttribute("data-reka-focus-guard", ""), e.tabIndex = 0, e.style.outline = "none", e.style.opacity = "0", e.style.position = "fixed", e.style.pointerEvents = "none", e;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useFormControl.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useFormControl.js
 function Qd(e) {
 	return Z(() => !dn(e) || !!Sd(e)?.closest("form"));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardExpose.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardExpose.js
 function $d() {
 	let e = Cs(), t = /* @__PURE__ */ I(), n = Z(() => r());
 	Ui(() => {
@@ -5702,7 +5702,7 @@ function $d() {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardProps.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardProps.js
 function ef(e) {
 	let t = Cs(), n = Object.keys(t?.type.props ?? {}).reduce((e, n) => {
 		let r = (t?.type.props[n]).default;
@@ -5719,7 +5719,7 @@ function ef(e) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardPropsEmits.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardPropsEmits.js
 function tf(e, t) {
 	let n = ef(e), r = t ? qd(t) : {};
 	return Z(() => ({
@@ -5728,13 +5728,13 @@ function tf(e, t) {
 	}));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardScopeId.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useForwardScopeId.js
 function nf() {
 	let e = Cs()?.vnode?.scopeId;
 	return e ? { [e]: "" } : {};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useGraceArea.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useGraceArea.js
 function rf(e, t) {
 	let n = hd(!1, 300);
 	Xu(() => {
@@ -5885,7 +5885,7 @@ function uf(e) {
 	return n.pop(), t.length === 1 && n.length === 1 && t[0].x === n[0].x && t[0].y === n[0].y ? t : t.concat(n);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/aria-hidden/dist/es2015/index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/aria-hidden/dist/es2015/index.js
 var df = function(e) {
 	return typeof document > "u" ? null : (Array.isArray(e) ? e[0] : e).ownerDocument.body;
 }, ff = /* @__PURE__ */ new WeakMap(), pf = /* @__PURE__ */ new WeakMap(), mf = {}, hf = 0, gf = function(e) {
@@ -5930,7 +5930,7 @@ var df = function(e) {
 	};
 };
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useHideOthers.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useHideOthers.js
 function bf(e) {
 	let t;
 	z(() => Sd(e), (e) => {
@@ -5944,7 +5944,7 @@ function bf(e) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useId.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useId.js
 var xf = 0;
 function Sf(e, t = "reka") {
 	if (e) return e;
@@ -5952,7 +5952,7 @@ function Sf(e, t = "reka") {
 	return n = r.useId ? r.useId() : "useId" in ou ? ti?.() : `${++xf}`, t ? `${t}-${n}` : n;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useKbd.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useKbd.js
 function Cf() {
 	return {
 		ALT: "Alt",
@@ -5992,7 +5992,7 @@ function Cf() {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useSize.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useSize.js
 function wf(e) {
 	let t = /* @__PURE__ */ I(), n = Z(() => t.value?.width ?? 0), r = Z(() => t.value?.height ?? 0), i;
 	return Vi(() => {
@@ -6020,7 +6020,7 @@ function wf(e) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useStateMachine.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useStateMachine.js
 function Tf(e, t) {
 	let n = /* @__PURE__ */ I(e);
 	function r(e) {
@@ -6034,7 +6034,7 @@ function Tf(e, t) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useTypeahead.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useTypeahead.js
 function Ef(e) {
 	let t = hd("", 1e3);
 	return {
@@ -6064,7 +6064,7 @@ function Of(e, t, n) {
 	return o === n ? void 0 : o;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Presence/usePresence.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Presence/usePresence.js
 function kf(e, t) {
 	let n = /* @__PURE__ */ I({}), r = /* @__PURE__ */ I("none"), i = /* @__PURE__ */ I(e), a = e.value ? "mounted" : "unmounted", o, s = t.value?.ownerDocument.defaultView ?? xd, { state: c, dispatch: l } = Tf(a, {
 		mounted: {
@@ -6117,7 +6117,7 @@ function Af(e) {
 	return e && getComputedStyle(e).animationName || "none";
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Presence/Presence.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Presence/Presence.js
 var jf = /*#__PURE__*/ B({
 	name: "Presence",
 	props: {
@@ -6189,7 +6189,7 @@ var jf = /*#__PURE__*/ B({
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Primitive/usePrimitiveElement.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Primitive/usePrimitiveElement.js
 function Ff() {
 	let e = /* @__PURE__ */ I();
 	return {
@@ -6198,7 +6198,7 @@ function Ff() {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Dialog/DialogRoot.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Dialog/DialogRoot.js
 var [If, Lf] = /*#__PURE__*/ Ku("DialogRoot"), Rf = /* @__PURE__ */ B({
 	inheritAttrs: !1,
 	__name: "DialogRoot",
@@ -6335,7 +6335,7 @@ function Wf(e, t, n = !0) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/DismissableLayer/DismissableLayer.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/DismissableLayer/DismissableLayer.js
 var Gf = /*#__PURE__*/ Kt({
 	layersRoot: /* @__PURE__ */ new Set(),
 	layersWithOutsidePointerEventsDisabled: /* @__PURE__ */ new Set(),
@@ -6438,7 +6438,7 @@ function Yf(e, t) {
 	return r !== -1 && n.splice(r, 1), n;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/FocusScope/utils.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/FocusScope/utils.js
 var Xf = "focusScope.autoFocusOnMount", Zf = "focusScope.autoFocusOnUnmount", Qf = {
 	bubbles: !1,
 	cancelable: !0
@@ -6481,7 +6481,7 @@ function ap(e, { select: t = !1 } = {}) {
 	}
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/FocusScope/FocusScope.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/FocusScope/FocusScope.js
 var op = /* @__PURE__ */ B({
 	__name: "FocusScope",
 	props: {
@@ -6637,7 +6637,7 @@ function vp(e) {
 	return e.pointerType === "mouse";
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Dialog/DialogContentImpl.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Dialog/DialogContentImpl.js
 var yp = /* @__PURE__ */ B({
 	__name: "DialogContentImpl",
 	props: {
@@ -7151,7 +7151,7 @@ function Ap(e = {}) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/VisuallyHidden/VisuallyHidden.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/VisuallyHidden/VisuallyHidden.js
 var jp = /* @__PURE__ */ B({
 	__name: "VisuallyHidden",
 	props: {
@@ -7312,7 +7312,7 @@ var jp = /* @__PURE__ */ B({
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Listbox/utils.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Listbox/utils.js
 function Pp(e, t, n) {
 	return e === void 0 ? !1 : Array.isArray(e) ? e.some((e) => Fp(e, t, n)) : Fp(e, t, n);
 }
@@ -7320,7 +7320,7 @@ function Fp(e, t, n) {
 	return e === void 0 || t === void 0 ? !1 : typeof e == "string" ? e === t : typeof n == "function" ? n(e, t) : typeof n == "string" ? e?.[n] === t?.[n] : Uu(e, t);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/RovingFocus/utils.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/RovingFocus/utils.js
 var Ip = "rovingFocusGroup.onEntryFocus", Lp = {
 	bubbles: !1,
 	cancelable: !0
@@ -7346,7 +7346,7 @@ function Vp(e, t = !1) {
 	for (let r of e) if (r === n || (r.focus({ preventScroll: t }), qu() !== n)) return;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Listbox/ListboxRoot.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Listbox/ListboxRoot.js
 var [Hp, Up] = /*#__PURE__*/ Ku("ListboxRoot"), Wp = /* @__PURE__ */ B({
 	__name: "ListboxRoot",
 	props: {
@@ -7872,7 +7872,7 @@ var [Hp, Up] = /*#__PURE__*/ Ku("ListboxRoot"), Wp = /* @__PURE__ */ B({
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@tanstack/virtual-core/dist/esm/utils.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@tanstack/virtual-core/dist/esm/utils.js
 function tm(e, t, n) {
 	let r = n.initialDeps ?? [], i, a = !0;
 	function o() {
@@ -8362,7 +8362,7 @@ function gm({ measurements: e, outerSize: t, scrollOffset: n, lanes: r }) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@tanstack/vue-virtual/dist/esm/index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@tanstack/vue-virtual/dist/esm/index.js
 function _m(e) {
 	let t = new mm(L(e)), n = /* @__PURE__ */ sn(t), r = t._didMount();
 	return z(() => L(e).getScrollElement(), (e) => {
@@ -8386,7 +8386,7 @@ function vm(e) {
 	})));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Popper/PopperRoot.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Popper/PopperRoot.js
 var [ym, bm] = /*#__PURE__*/ Ku("PopperRoot"), xm = /* @__PURE__ */ B({
 	inheritAttrs: !1,
 	__name: "PopperRoot",
@@ -8478,7 +8478,7 @@ var [ym, bm] = /*#__PURE__*/ Ku("PopperRoot"), xm = /* @__PURE__ */ B({
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Popper/utils.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Popper/utils.js
 function Em(e) {
 	return e !== null;
 }
@@ -8508,7 +8508,7 @@ function Om(e) {
 	return [t, n];
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs
 var km = [
 	"top",
 	"right",
@@ -8613,7 +8613,7 @@ function nh(e) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@floating-ui/core/dist/floating-ui.core.mjs
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@floating-ui/core/dist/floating-ui.core.mjs
 function rh(e, t, n) {
 	let { reference: r, floating: i } = e, a = Hm(t), o = Um(t), s = Vm(o), c = Rm(t), l = a === "y", u = r.x + r.width / 2 - i.width / 2, d = r.y + r.height / 2 - i.height / 2, f = r[s] / 2 - i[s] / 2, p;
 	switch (c) {
@@ -8966,7 +8966,7 @@ var mh = function(e) {
 	};
 };
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@floating-ui/utils/dist/floating-ui.utils.dom.mjs
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@floating-ui/utils/dist/floating-ui.utils.dom.mjs
 function vh() {
 	return typeof window < "u";
 }
@@ -9063,7 +9063,7 @@ function Hh(e) {
 	return e.parent && Object.getPrototypeOf(e.parent) ? e.frameElement : null;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs
 function Uh(e) {
 	let t = Lh(e), n = parseFloat(t.width) || 0, r = parseFloat(t.height) || 0, i = wh(e), a = i ? e.offsetWidth : n, o = i ? e.offsetHeight : r, s = Mm(n) !== a || Mm(r) !== o;
 	return s && (n = a, r = o), {
@@ -9387,7 +9387,7 @@ var yg = mh, bg = hh, xg = ch, Sg = _h, Cg = dh, wg = sh, Tg = gh, Eg = (e, t, n
 	});
 };
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@floating-ui/vue/dist/floating-ui.vue.mjs
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@floating-ui/vue/dist/floating-ui.vue.mjs
 function Dg(e) {
 	return typeof e == "object" && !!e && "$el" in e;
 }
@@ -9485,7 +9485,7 @@ function Ng(e, t, n) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Popper/PopperContent.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Popper/PopperContent.js
 var Pg = ["dir"], Fg = {
 	side: "bottom",
 	sideOffset: 0,
@@ -10706,13 +10706,13 @@ var Pg = ["dir"], Fg = {
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useNonce.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useNonce.js
 function i_(e) {
 	let t = Fd({ nonce: /* @__PURE__ */ I() });
 	return Z(() => e?.value || t.nonce?.value);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Combobox/ComboboxViewport.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Combobox/ComboboxViewport.js
 var a_ = /* @__PURE__ */ B({
 	__name: "ComboboxViewport",
 	props: {
@@ -10888,7 +10888,7 @@ var a_ = /* @__PURE__ */ B({
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useIsUsingKeyboard.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/shared/useIsUsingKeyboard.js
 function u_() {
 	let e = /* @__PURE__ */ I(!1);
 	return Vi(() => {
@@ -13245,7 +13245,7 @@ function sv(e) {
 	return e == null || e === "" || Array.isArray(e) && e.length === 0;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/reka-ui/dist/Select/SelectRoot.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/reka-ui/dist/Select/SelectRoot.js
 var cv = ["value"], [lv, uv] = /*#__PURE__*/ Ku("SelectRoot"), dv = /* @__PURE__ */ B({
 	inheritAttrs: !1,
 	__name: "SelectRoot",
@@ -15134,7 +15134,7 @@ var cv = ["value"], [lv, uv] = /*#__PURE__*/ Ku("SelectRoot"), dv = /* @__PURE__
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useAutofocusOnOpen.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useAutofocusOnOpen.ts
 function Xv(e, t) {
 	typeof window > "u" || z(() => dn(e), async (e) => {
 		e && (await Yn(), requestAnimationFrame(() => {
@@ -15210,7 +15210,7 @@ function oy(e) {
 	return Cs() && Gi(t), t;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Spinner/Spinner.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Spinner/Spinner.vue?vue&type=script&setup=true&lang.ts
 var sy = /*@__PURE__*/ B({
 	__name: "Spinner",
 	props: {
@@ -15269,7 +15269,7 @@ var sy = /*@__PURE__*/ B({
 	let n = e.__vccOpts || e;
 	for (let [e, r] of t) n[e] = r;
 	return n;
-}, ly = /*#__PURE__*/ cy(sy, [["__scopeId", "data-v-c343214f"]]), uy = {
+}, ly = /*#__PURE__*/ cy(sy, [["__scopeId", "data-v-f17bcf01"]]), uy = {
 	key: 1,
 	"data-slot": "bubble",
 	class: "rounded-4 bg-surface-gray-10 px-2 py-1 text-xs text-ink-base shadow-xl"
@@ -15306,7 +15306,7 @@ var sy = /*@__PURE__*/ B({
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/iconString.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/iconString.ts
 function fy(e) {
 	return typeof e == "string" && e.startsWith("lucide-");
 }
@@ -15317,7 +15317,7 @@ function my(e, t, n) {
 	typeof n != "string" || !n || fy(n) || py(n);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useSlotTick.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useSlotTick.ts
 var hy = /* @__PURE__ */ new WeakMap();
 function gy() {
 	let e = Cs();
@@ -15330,7 +15330,7 @@ function gy() {
 	}), hy.set(e, n), n;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useReactiveSlots.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useReactiveSlots.ts
 function _y() {
 	let e = ya(), t = gy();
 	return new Proxy(e, {
@@ -15346,7 +15346,7 @@ function _y() {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Button/types.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Button/types.ts
 var vy = {
 	type: [
 		String,
@@ -15789,20 +15789,20 @@ var vy = {
 			_: 3
 		}, 8, ["open"]));
 	}
-}), [["__scopeId", "data-v-9453d7a3"]]);
+}), [["__scopeId", "data-v-379f200a"]]);
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/useId.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/useId.ts
 function Ay() {
 	return "frappe-ui-" + ti();
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/resolvePropValue.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/resolvePropValue.ts
 function jy(e, t, n, r) {
 	return t !== void 0 && Object.prototype.hasOwnProperty.call(e, t) ? e[t] : (My(e, t, n, r), e[n]);
 }
 function My(e, t, n, { component: r, prop: i }) {}
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/errorLines.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/errorLines.ts
 function Ny(e) {
 	if (!e) return [];
 	if (typeof e == "string") return [e];
@@ -15815,7 +15815,7 @@ function Ny(e) {
 	return e.message ? [e.message] : [];
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useInputLabeling.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/composables/useInputLabeling.ts
 function Py(e, t = {}) {
 	let n = Ay(), r = Z(() => e.id ?? n), i = Z(() => `${r.value}-label`), a = Z(() => `${r.value}-description`), o = Z(() => `${r.value}-error`), s = Z(() => Ny(e.error)), c = Z(() => s.value.length > 0), l = Z(() => !!e.description && !c.value), u = gy(), d = Z(() => (u.value, l.value || !!t.hasDescriptionSlot?.())), f = Z(() => {
 		let e = [];
@@ -15839,7 +15839,7 @@ function Py(e, t = {}) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/InputLabeling/RequiredIndicator.vue
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/InputLabeling/RequiredIndicator.vue
 var Fy = /* @__PURE__ */ B({
 	__name: "RequiredIndicator",
 	props: { required: { type: Boolean } },
@@ -16126,7 +16126,7 @@ var Fy = /* @__PURE__ */ B({
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/useEmptyValueMapping.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/useEmptyValueMapping.ts
 function Ky(e, t) {
 	function n(n) {
 		return n.value === "" ? `${t}${dn(e).indexOf(n)}` : n.value;
@@ -16140,7 +16140,7 @@ function Ky(e, t) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/vnode.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/vnode.ts
 function qy(e) {
 	return e == null || typeof e == "boolean" ? [] : Array.isArray(e) ? e : [e];
 }
@@ -16170,7 +16170,7 @@ function Yy(e) {
 	return null;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/ItemListRow/ItemListRow.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/ItemListRow/ItemListRow.vue?vue&type=script&setup=true&lang.ts
 var Xy = {
 	key: 0,
 	"data-slot": "item-prefix",
@@ -16326,7 +16326,7 @@ function xb(e, t) {
 	return { ...e ?? {} };
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Select/utils.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Select/utils.ts
 var Sb = "__frappe_ui_select_empty__", Cb = {
 	xs: "px-1.5",
 	sm: "px-2",
@@ -16673,7 +16673,7 @@ var Eb = "relative inline-flex items-center gap-2 text-left transition-[backgrou
 			"wrapper-style"
 		]));
 	}
-}), [["__scopeId", "data-v-f311571b"]]), Pb = [
+}), [["__scopeId", "data-v-3de55421"]]), Pb = [
 	"placeholder",
 	"disabled",
 	"id",
@@ -16960,7 +16960,7 @@ var Eb = "relative inline-flex items-center gap-2 text-left transition-[backgrou
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/createItemSlotRender.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/createItemSlotRender.ts
 function Vb(e) {
 	return /* @__PURE__ */ B({
 		name: e,
@@ -16980,7 +16980,7 @@ function Vb(e) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Combobox/utils.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Combobox/utils.ts
 var Hb = "__frappe_ui_combobox_empty__:";
 function Ub(e) {
 	return typeof e == "object" && !!e && "group" in e;
@@ -17215,9 +17215,9 @@ var Qb = "min-w-0 flex-1 border-0 bg-transparent p-0 text-ink-gray-8 outline-non
 			_: 1
 		}));
 	}
-}), [["__scopeId", "data-v-cf301f1c"]]);
+}), [["__scopeId", "data-v-6460c44b"]]);
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/useFilteredGroups.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/useFilteredGroups.ts
 function ax(e) {
 	return Z(() => {
 		let t = e.alwaysMatch ?? (() => !0), n = (dn(e.filterable) ?? !0) && e.open.value && e.hasTypedSinceOpen.value;
@@ -17228,7 +17228,7 @@ function ax(e) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/useIsModelBound.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/selection/useIsModelBound.ts
 function ox(e) {
 	let t = Cs(), n = `onUpdate:${e}`;
 	return () => {
@@ -17237,7 +17237,7 @@ function ox(e) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Combobox/Combobox.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Combobox/Combobox.vue?vue&type=script&setup=true&lang.ts
 var sx = [
 	"disabled",
 	"data-state",
@@ -17707,7 +17707,7 @@ var sx = [
 			"wrapper-style"
 		]));
 	}
-}), [["__scopeId", "data-v-602dd271"]]), dx = "__frappe_ui_multiselect_empty__:";
+}), [["__scopeId", "data-v-6deddd27"]]), dx = "__frappe_ui_multiselect_empty__:";
 function fx(e) {
 	return typeof e == "object" && !!e && "group" in e;
 }
@@ -17748,7 +17748,7 @@ function hx(e, t) {
 	return yb(e, t);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/MultiSelect/MultiSelectResults.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/MultiSelect/MultiSelectResults.vue?vue&type=script&setup=true&lang.ts
 var gx = {
 	key: 0,
 	"data-slot": "loading",
@@ -17909,7 +17909,7 @@ var gx = {
 			_: 1
 		}));
 	}
-}), [["__scopeId", "data-v-46c9aac5"]]), Cx = [
+}), [["__scopeId", "data-v-1e047ebd"]]), Cx = [
 	"disabled",
 	"data-state",
 	"data-variant",
@@ -18305,7 +18305,7 @@ var gx = {
 			"wrapper-style"
 		]));
 	}
-}), [["__scopeId", "data-v-cad4b21a"]]), jx = 3600, Mx = jx * 24, Nx = Mx * 7, Px = 1e3, Fx = 60 * Px, Ix = jx * Px, Lx = Mx * Px, Rx = Nx * Px, zx = "millisecond", Bx = "second", Vx = "minute", Hx = "hour", Ux = "week", Wx = "month", Gx = "quarter", Kx = "year", qx = "date", Jx = "YYYY-MM-DDTHH:mm:ssZ", Yx = "Invalid Date", Xx = /^(\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[Tt\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?$/, Zx = /\[([^\]]+)]|Y{1,4}|M{1,4}|D{1,2}|d{1,4}|H{1,2}|h{1,2}|a|A|m{1,2}|s{1,2}|Z{1,2}|SSS/g, Qx = {
+}), [["__scopeId", "data-v-b8ba46d9"]]), jx = 3600, Mx = jx * 24, Nx = Mx * 7, Px = 1e3, Fx = 60 * Px, Ix = jx * Px, Lx = Mx * Px, Rx = Nx * Px, zx = "millisecond", Bx = "second", Vx = "minute", Hx = "hour", Ux = "week", Wx = "month", Gx = "quarter", Kx = "year", qx = "date", Jx = "YYYY-MM-DDTHH:mm:ssZ", Yx = "Invalid Date", Xx = /^(\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[Tt\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?$/, Zx = /\[([^\]]+)]|Y{1,4}|M{1,4}|D{1,2}|d{1,4}|H{1,2}|h{1,2}|a|A|m{1,2}|s{1,2}|Z{1,2}|SSS/g, Qx = {
 	name: "en",
 	weekdays: "Sunday_Monday_Tuesday_Wednesday_Thursday_Friday_Saturday".split("_"),
 	months: "January_February_March_April_May_June_July_August_September_October_November_December".split("_"),
@@ -18595,7 +18595,7 @@ oS.prototype = dS, [
 	return oS(e * 1e3);
 }, oS.en = nS[tS], oS.Ls = nS, oS.p = {};
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/dayjs/esm/plugin/relativeTime/index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/dayjs/esm/plugin/relativeTime/index.js
 var fS = (function(e, t, n) {
 	e ||= {};
 	var r = t.prototype, i = {
@@ -18720,7 +18720,7 @@ var fS = (function(e, t, n) {
 	};
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/dayjs/esm/plugin/updateLocale/index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/dayjs/esm/plugin/updateLocale/index.js
 function _S() {
 	return _S = Object.assign || function(e) {
 		for (var t = 1; t < arguments.length; t++) {
@@ -19289,7 +19289,7 @@ function SC(e, t) {
 	return !n || r ? [i, ""] : bC([n, i]);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/DatePicker/CalendarPanel.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/DatePicker/CalendarPanel.vue?vue&type=script&setup=true&lang.ts
 var CC = { class: "select-none text-base text-ink-gray-9" }, wC = {
 	key: 0,
 	class: "flex items-center justify-between p-2 pb-0 gap-1"
@@ -19579,7 +19579,7 @@ var CC = { class: "select-none text-base text-ink-gray-9" }, wC = {
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/DatePicker/composables.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/DatePicker/composables.ts
 function RC() {
 	let e = /* @__PURE__ */ I("date"), t = /* @__PURE__ */ I(mC().year()), n = /* @__PURE__ */ I(mC().month());
 	function r() {
@@ -19687,7 +19687,7 @@ function WC(e) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/DatePicker/DateCalendar.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/DatePicker/DateCalendar.vue?vue&type=script&setup=true&lang.ts
 var GC = "YYYY-MM-DD", KC = /* @__PURE__ */ B({
 	__name: "DateCalendar",
 	props: /*@__PURE__*/ wa({
@@ -20820,7 +20820,7 @@ function gw(e, t) {
 	return r < n.length && a.push(r), r - 1 >= 0 && a.push(r - 1), a.length ? a.sort((t, r) => Math.abs(n[t] - e) - Math.abs(n[r] - e))[0] : -1;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/TimePicker/TimePicker.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/TimePicker/TimePicker.vue?vue&type=script&setup=true&lang.ts
 var _w = [
 	"data-value",
 	"id",
@@ -23107,7 +23107,7 @@ function RE(e) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/call.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/call.ts
 function $(e, t = {}, n = {}) {
 	return RE({
 		url: e,
@@ -23124,7 +23124,7 @@ function $(e, t = {}, n = {}) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/action.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/action.ts
 function zE(e, t) {
 	let { onClick: n, ...r } = t;
 	return {
@@ -23133,7 +23133,7 @@ function zE(e, t) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/icons/AlertCircleSolidIcon.vue
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/icons/AlertCircleSolidIcon.vue
 var BE = {}, VE = {
 	xmlns: "http://www.w3.org/2000/svg",
 	fill: "none",
@@ -23181,7 +23181,7 @@ function eD(e, t) {
 	}, null, -1)]]);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/statusIcon.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/shared/statusIcon.ts
 var tD = {
 	gray: UE,
 	blue: UE,
@@ -23201,7 +23201,7 @@ function nD(e) {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Alert/types.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Alert/types.ts
 var rD = {
 	title: {
 		type: String,
@@ -23733,7 +23733,7 @@ function ND(e) {
 	].join(" ");
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Menu/MenuItemContent.vue?vue&type=script&setup=true&lang.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Menu/MenuItemContent.vue?vue&type=script&setup=true&lang.ts
 var PD = {
 	key: 3,
 	class: "min-w-0"
@@ -23846,7 +23846,7 @@ var PD = {
 			_: 1
 		}, 8, ["selected", "disabled"]));
 	}
-}), [["__scopeId", "data-v-bb09a55a"]]), LD = /* @__PURE__ */ B({
+}), [["__scopeId", "data-v-c41bc183"]]), LD = /* @__PURE__ */ B({
 	__name: "MenuRenderContentAsChild",
 	props: { content: { type: [
 		Object,
@@ -24042,7 +24042,7 @@ var PD = {
 			}, null, 8, ["content"])) : (W(), G(U, { key: 1 }, [ps("No options")], 64))]));
 		};
 	}
-}), [["__scopeId", "data-v-927a7b83"]]), VD = /* @__PURE__ */ B({
+}), [["__scopeId", "data-v-4e8c9a86"]]), VD = /* @__PURE__ */ B({
 	inheritAttrs: !1,
 	__name: "Dropdown",
 	props: /*@__PURE__*/ wa({
@@ -24302,7 +24302,7 @@ var PD = {
 	}
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/fileSize.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/fileSize.ts
 function QD() {
 	let e = Number(Lu("maxFileSize"));
 	return Number.isFinite(e) && e > 0 ? e : null;
@@ -24320,7 +24320,7 @@ function eO(e) {
 	return !t || e.size <= t ? null : `This file is ${$D(e.size)}; the limit is ${$D(t)}.`;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/useFileUpload.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/useFileUpload.ts
 function tO(e = {}) {
 	return e.private ?? !0;
 }
@@ -24449,7 +24449,7 @@ async function sO(e, t = {}, n = aO(), r = () => Object.assign(n, aO())) {
 	}));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/fileUploadHandler.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/utils/fileUploadHandler.ts
 function cO(e) {
 	if (!e?._server_messages) return [];
 	try {
@@ -24654,7 +24654,7 @@ var uO = class {
 }), mO = ky;
 mO.Title = Op, mO.Description = Cp, mO.Close = zf;
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Toast/toast.ts
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/frappe-ui/src/components/Toast/toast.ts
 var hO = [
 	"a",
 	"em",
@@ -25661,11 +25661,12 @@ var JO = { class: "flex min-h-0 flex-1 flex-col" }, YO = { class: "flex flex-wra
 	}
 }, mk = /* @__PURE__ */ Kt({
 	loaded: !1,
-	allowed: !0
+	allowed: !0,
+	hasMsuiteFrontend: !0
 }), hk = null;
 function gk() {
 	return hk ||= $("msuite_campaigns.crm_ext.get_campaigns_access").then((e) => {
-		mk.allowed = !!e?.allowed;
+		mk.allowed = !!e?.allowed, mk.hasMsuiteFrontend = !!e?.has_msuite_frontend;
 	}).catch(() => {
 		mk.allowed = !0;
 	}).finally(() => {
@@ -27228,7 +27229,7 @@ var mj = { class: "wa-chat" }, hj = {
 	}
 };
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-controllable.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-controllable.js
 function Yj(e, t, n) {
 	let r = /* @__PURE__ */ I(n?.value), i = Z(() => e.value !== void 0);
 	return [Z(() => i.value ? e.value : r.value), function(e) {
@@ -27236,14 +27237,14 @@ function Yj(e, t, n) {
 	}];
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/micro-task.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/micro-task.js
 function Xj(e) {
 	typeof queueMicrotask == "function" ? queueMicrotask(e) : Promise.resolve().then(e).catch((e) => setTimeout(() => {
 		throw e;
 	}));
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/disposables.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/disposables.js
 function Zj() {
 	let e = [], t = {
 		addEventListener(e, n, r, i) {
@@ -27293,13 +27294,13 @@ function Zj() {
 	return t;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-disposables.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-disposables.js
 function Qj() {
 	let e = Zj();
 	return Gi(() => e.dispose()), e;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-frame-debounce.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-frame-debounce.js
 function $j() {
 	let e = Qj();
 	return (t) => {
@@ -27307,19 +27308,19 @@ function $j() {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-id.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-id.js
 var eM = Symbol("headlessui.useid"), tM = 0, nM = ti ?? function() {
 	return gr(eM, () => `${++tM}`)();
 };
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/dom.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/dom.js
 function rM(e) {
 	if (e == null || e.value == null) return null;
 	let t = e.value.$el ?? e.value;
 	return t instanceof Node ? t : null;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/match.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/match.js
 function iM(e, t, ...n) {
 	if (e in t) {
 		let r = t[e];
@@ -27329,7 +27330,7 @@ function iM(e, t, ...n) {
 	throw Error.captureStackTrace && Error.captureStackTrace(r, iM), r;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/env.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/env.js
 var aM = Object.defineProperty, oM = (e, t, n) => t in e ? aM(e, t, {
 	enumerable: !0,
 	configurable: !0,
@@ -27359,7 +27360,7 @@ var aM = Object.defineProperty, oM = (e, t, n) => t in e ? aM(e, t, {
 	}
 }();
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/owner.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/owner.js
 function lM(e) {
 	if (cM.isServer) return null;
 	if (e instanceof Node) return e.ownerDocument;
@@ -27370,7 +27371,7 @@ function lM(e) {
 	return document;
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/focus-management.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/focus-management.js
 var uM = [
 	"[contentEditable=true]",
 	"[tabindex]",
@@ -27412,7 +27413,7 @@ function _M(e, t = (e) => e) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/platform.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/platform.js
 function vM() {
 	return /iPhone/gi.test(window.navigator.platform) || /Mac/gi.test(window.navigator.platform) && window.navigator.maxTouchPoints > 0;
 }
@@ -27423,21 +27424,21 @@ function bM() {
 	return vM() || yM();
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-document-event.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-document-event.js
 function xM(e, t, n) {
 	cM.isServer || br((r) => {
 		document.addEventListener(e, t, n), r(() => document.removeEventListener(e, t, n));
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-window-event.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-window-event.js
 function SM(e, t, n) {
 	cM.isServer || br((r) => {
 		window.addEventListener(e, t, n), r(() => window.removeEventListener(e, t, n));
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-outside-click.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-outside-click.js
 function CM(e, t, n = Z(() => !0)) {
 	function r(r, i) {
 		if (!n.value || r.defaultPrevented) return;
@@ -27463,7 +27464,7 @@ function CM(e, t, n = Z(() => !0)) {
 	}, !0), xM("touchend", (e) => r(e, () => e.target instanceof HTMLElement ? e.target : null), !0), SM("blur", (e) => r(e, () => window.document.activeElement instanceof HTMLIFrameElement ? window.document.activeElement : null), !0);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-tracked-pointer.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-tracked-pointer.js
 function wM(e) {
 	return [e.screenX, e.screenY];
 }
@@ -27480,7 +27481,7 @@ function TM() {
 	};
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-tree-walker.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/hooks/use-tree-walker.js
 function EM({ container: e, accept: t, walk: n, enabled: r }) {
 	br(() => {
 		let i = e.value;
@@ -27492,7 +27493,7 @@ function EM({ container: e, accept: t, walk: n, enabled: r }) {
 	});
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/render.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/render.js
 var DM = ((e) => (e[e.None = 0] = "None", e[e.RenderStrategy = 1] = "RenderStrategy", e[e.Static = 2] = "Static", e))(DM || {}), OM = ((e) => (e[e.Unmount = 0] = "Unmount", e[e.Hidden = 1] = "Hidden", e))(OM || {});
 function kM({ visible: e = !0, features: t = 0, ourProps: n, theirProps: r, ...i }) {
 	var a;
@@ -27573,7 +27574,7 @@ function FM(e) {
 	return e == null ? !1 : typeof e.type == "string" || typeof e.type == "object" || typeof e.type == "function";
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/internal/hidden.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/internal/hidden.js
 var IM = ((e) => (e[e.None = 1] = "None", e[e.Focusable = 2] = "Focusable", e[e.Hidden = 4] = "Hidden", e))(IM || {}), LM = /* @__PURE__ */ B({
 	name: "Hidden",
 	props: {
@@ -27624,10 +27625,10 @@ function VM(e) {
 	hr(RM, e);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/keyboard.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/keyboard.js
 var HM = ((e) => (e.Space = " ", e.Enter = "Enter", e.Escape = "Escape", e.Backspace = "Backspace", e.Delete = "Delete", e.ArrowLeft = "ArrowLeft", e.ArrowUp = "ArrowUp", e.ArrowRight = "ArrowRight", e.ArrowDown = "ArrowDown", e.Home = "Home", e.End = "End", e.PageUp = "PageUp", e.PageDown = "PageDown", e.Tab = "Tab", e))(HM || {}), UM = ((e) => (e[e.Left = 0] = "Left", e[e.Right = 2] = "Right", e))(UM || {});
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/document-ready.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/document-ready.js
 function WM(e) {
 	function t() {
 		document.readyState !== "loading" && (e(), document.removeEventListener("DOMContentLoaded", t));
@@ -27635,7 +27636,7 @@ function WM(e) {
 	typeof window < "u" && typeof document < "u" && (document.addEventListener("DOMContentLoaded", t), t());
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/active-element-history.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/active-element-history.js
 var GM = [];
 WM(() => {
 	function e(e) {
@@ -27644,7 +27645,7 @@ WM(() => {
 	window.addEventListener("click", e, { capture: !0 }), window.addEventListener("mousedown", e, { capture: !0 }), window.addEventListener("focus", e, { capture: !0 }), document.body.addEventListener("click", e, { capture: !0 }), document.body.addEventListener("mousedown", e, { capture: !0 }), document.body.addEventListener("focus", e, { capture: !0 });
 });
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/calculate-active-index.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/calculate-active-index.js
 function KM(e) {
 	throw Error("Unexpected object: " + e);
 }
@@ -27675,7 +27676,7 @@ function JM(e, t) {
 	}
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/form.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/utils/form.js
 function YM(e = {}, t = null, n = []) {
 	for (let [r, i] of Object.entries(e)) ZM(n, XM(t, r), i);
 	return n;
@@ -27688,7 +27689,7 @@ function ZM(e, t, n) {
 	else n instanceof Date ? e.push([t, n.toISOString()]) : typeof n == "boolean" ? e.push([t, n ? "1" : "0"]) : typeof n == "string" ? e.push([t, n]) : typeof n == "number" ? e.push([t, `${n}`]) : n == null ? e.push([t, ""]) : YM(n, t, e);
 }
 //#endregion
-//#region ../../../../../../../../Users/apple/.gemini/antigravity/scratch/MSUITE_SETUP/msuite/client-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/components/combobox/combobox.js
+//#region ../../../../../../../../Users/abhishek/Frappe/client/frappe-bench/apps/crm/frontend/node_modules/@headlessui/vue/dist/components/combobox/combobox.js
 function QM(e, t) {
 	return e === t;
 }
@@ -34514,7 +34515,15 @@ var eB = { class: "flex items-center gap-2" }, tB = {
 			])], 512)], 64);
 		};
 	}
-}, SB = {
+};
+//#endregion
+//#region src/utils/deskTemplate.js
+function SB(e) {
+	return `/desk/whatsapp-templates/${encodeURIComponent(e)}`;
+}
+//#endregion
+//#region src/utils/templateStatus.js
+var CB = {
 	Enabled: {
 		label: "Ready to use",
 		theme: "green"
@@ -34552,34 +34561,38 @@ var eB = { class: "flex items-center gap-2" }, tB = {
 		theme: "red"
 	}
 };
-function CB(e) {
+function wB(e) {
 	let t = String(e || "");
-	return SB[t] || {
+	return CB[t] || {
 		label: t ? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, " ") : "—",
 		theme: "gray"
 	};
 }
 //#endregion
 //#region src/pages/TemplateList.vue
-var wB = { class: "flex min-h-0 flex-1 flex-col" }, TB = { class: "flex flex-wrap items-center gap-2 px-5 py-3" }, EB = {
+var TB = { class: "flex min-h-0 flex-1 flex-col" }, EB = { class: "flex flex-wrap items-center gap-2 px-5 py-3" }, DB = {
 	class: "flex rounded-md bg-surface-gray-2 p-0.5",
 	role: "tablist"
-}, DB = ["aria-selected", "onClick"], OB = { class: "w-64 shrink-0" }, kB = { class: "ml-auto text-sm text-ink-gray-5" }, AB = { class: "min-h-0 flex-1 overflow-y-auto px-5 pb-5" }, jB = {
+}, OB = ["aria-selected", "onClick"], kB = { class: "w-64 shrink-0" }, AB = { class: "ml-auto text-sm text-ink-gray-5" }, jB = { class: "min-h-0 flex-1 overflow-y-auto px-5 pb-5" }, MB = {
 	key: 0,
 	class: "py-20 text-center text-base text-ink-gray-5"
-}, MB = {
+}, NB = {
 	key: 1,
 	class: "flex justify-center py-16 text-ink-gray-5"
-}, NB = {
+}, PB = {
 	key: 3,
 	class: "flex flex-col items-center gap-3 py-20 text-center"
-}, PB = { class: "text-base font-medium text-ink-gray-8" }, FB = {
+}, FB = { class: "text-base font-medium text-ink-gray-8" }, IB = {
 	key: 0,
 	class: "text-sm text-ink-gray-6"
-}, IB = {
+}, LB = {
 	key: 4,
 	class: "overflow-hidden rounded-lg border border-outline-gray-2"
-}, LB = ["href", "onClick"], RB = 50, zB = {
+}, RB = [
+	"href",
+	"target",
+	"onClick"
+], zB = 50, BB = {
 	__name: "TemplateList",
 	props: { section: {
 		type: Object,
@@ -34679,8 +34692,8 @@ var wB = { class: "flex min-h-0 flex-1 flex-col" }, TB = { class: "flex flex-wra
 		}], n = ny(), r = /* @__PURE__ */ Kt({}), i = /* @__PURE__ */ I(!0), a = /* @__PURE__ */ I(t.find((e) => e.key === n.currentRoute.value.query.kind)?.key || "email"), o = /* @__PURE__ */ I([]), s = /* @__PURE__ */ I(null), c = /* @__PURE__ */ I(!1), l = /* @__PURE__ */ I(""), u = /* @__PURE__ */ I(""), d = Z(() => t.filter((e) => r[e.key]?.read).map((e) => ({
 			...e,
 			canCreate: r[e.key].create
-		}))), f = Z(() => d.value.find((e) => e.key === a.value) || d.value[0] || null), p = Z(() => ({ gridTemplateColumns: (f.value?.columns || []).map((e) => e.width).join(" ") }));
-		async function m() {
+		}))), f = Z(() => d.value.find((e) => e.key === a.value) || d.value[0] || null), p = Z(() => f.value?.key === "whatsapp" && !mk.hasMsuiteFrontend), m = Z(() => ({ gridTemplateColumns: (f.value?.columns || []).map((e) => e.width).join(" ") }));
+		async function h() {
 			await Promise.all(t.map(async (e) => {
 				try {
 					let [t, n] = await Promise.all([$("frappe.client.has_permission", {
@@ -34702,14 +34715,14 @@ var wB = { class: "flex min-h-0 flex-1 flex-col" }, TB = { class: "flex flex-wra
 						create: !1
 					};
 				}
-			})), i.value = !1, f.value && (a.value = f.value.key, g());
+			})), i.value = !1, f.value && (a.value = f.value.key, _());
 		}
-		m();
-		let h = 0;
-		async function g(e = !1) {
+		h();
+		let g = 0;
+		async function _(e = !1) {
 			let t = f.value;
 			if (!t) return;
-			let n = ++h;
+			let n = ++g;
 			c.value = !0, l.value = "";
 			let r = u.value.trim() ? [[
 				t.searchField,
@@ -34723,54 +34736,55 @@ var wB = { class: "flex min-h-0 flex-1 flex-col" }, TB = { class: "flex flex-wra
 					filters: r,
 					order_by: "modified desc",
 					limit_start: e ? o.value.length : 0,
-					limit_page_length: RB
+					limit_page_length: zB
 				}), $("frappe.client.get_count", {
 					doctype: t.doctype,
 					filters: r
 				})]);
-				if (n !== h) return;
+				if (n !== g) return;
 				let c = i.map((e) => ({
 					...e,
 					state: "enabled" in e ? e.enabled ? "Enabled" : "Disabled" : void 0
 				}));
 				o.value = e ? [...o.value, ...c] : c, s.value = a;
 			} catch (e) {
-				if (n !== h) return;
+				if (n !== g) return;
 				l.value = e.messages?.[0] || __("Could not load the templates");
 			} finally {
-				n === h && (c.value = !1);
+				n === g && (c.value = !1);
 			}
 		}
-		let _ = null;
-		function v() {
-			clearTimeout(_), _ = setTimeout(() => g(), 300);
+		let v = null;
+		function y() {
+			clearTimeout(v), v = setTimeout(() => _(), 300);
 		}
-		function y(e) {
+		function b(e) {
 			e !== a.value && (a.value = e, o.value = [], s.value = null, n.replace({
 				name: "Templates",
 				query: { kind: e }
-			}).catch(() => {}), g());
+			}).catch(() => {}), _());
 		}
-		function b(e, n) {
+		function x(e, n) {
 			return {
 				name: t.find((t) => t.key === e).route,
 				params: { docname: n }
 			};
 		}
-		function x(e) {
-			return n.resolve(b(f.value.key, e)).href;
+		function S(e) {
+			return p.value ? SB(e) : n.resolve(x(f.value.key, e)).href;
 		}
-		function S(e, t) {
-			e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || (e.preventDefault(), n.push(b(f.value.key, t)));
-		}
-		function C(e) {
-			n.push(b(e, "new"));
+		function C(e, t) {
+			p.value || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || (e.preventDefault(), n.push(x(f.value.key, t)));
 		}
 		function w(e) {
+			if (p.value) return window.open(SB("new"), "_blank", "noopener");
+			n.push(x(e, "new"));
+		}
+		function T(e) {
 			return e ? mC(e).format("D MMM YYYY, h:mm a") : "—";
 		}
 		return (e, t) => {
-			let n = Qi("Button"), r = Qi("TextInput"), m = Qi("ErrorMessage");
+			let n = Qi("Button"), r = Qi("TextInput"), h = Qi("ErrorMessage");
 			return W(), G(U, null, [J(_u, null, ia({
 				"left-header": R(() => [J(L(XD), { items: [{ label: e.__("Templates") }] }, null, 8, ["items"])]),
 				_: 2
@@ -34779,36 +34793,36 @@ var wB = { class: "flex min-h-0 flex-1 flex-col" }, TB = { class: "flex flex-wra
 				fn: R(() => [J(n, {
 					variant: "solid",
 					label: e.__("New template"),
-					onClick: t[0] ||= (e) => C(f.value.key)
+					onClick: t[0] ||= (e) => w(f.value.key)
 				}, {
 					prefix: R(() => [J(L(xu), { class: "size-4" })]),
 					_: 1
 				}, 8, ["label"])]),
 				key: "0"
-			} : void 0]), 1024), q("div", wB, [q("div", TB, [
-				q("div", EB, [(W(!0), G(U, null, V(d.value, (t) => (W(), G("button", {
+			} : void 0]), 1024), q("div", TB, [q("div", EB, [
+				q("div", DB, [(W(!0), G(U, null, V(d.value, (t) => (W(), G("button", {
 					key: t.key,
 					type: "button",
 					role: "tab",
 					"aria-selected": t.key === a.value,
 					class: N(["rounded px-3 py-1 text-sm", t.key === a.value ? "bg-surface-base text-ink-gray-9 shadow-sm" : "text-ink-gray-6 hover:text-ink-gray-8"]),
-					onClick: (e) => y(t.key)
-				}, F(e.__(t.label)), 11, DB))), 128))]),
-				q("div", OB, [J(r, {
+					onClick: (e) => b(t.key)
+				}, F(e.__(t.label)), 11, OB))), 128))]),
+				q("div", kB, [J(r, {
 					modelValue: u.value,
-					"onUpdate:modelValue": [t[1] ||= (e) => u.value = e, v],
+					"onUpdate:modelValue": [t[1] ||= (e) => u.value = e, y],
 					type: "text",
 					placeholder: e.__("Search by name")
 				}, {
 					prefix: R(() => [J(L(Bk), { class: "size-4 text-ink-gray-5" })]),
 					_: 1
 				}, 8, ["modelValue", "placeholder"])]),
-				q("span", kB, F(s.value === null ? "" : e.__("{0} templates", [s.value])), 1),
+				q("span", AB, F(s.value === null ? "" : e.__("{0} templates", [s.value])), 1),
 				J(n, {
 					"aria-label": e.__("Reload"),
 					title: e.__("Reload"),
 					loading: c.value,
-					onClick: t[2] ||= (e) => g()
+					onClick: t[2] ||= (e) => _()
 				}, {
 					default: R(() => [c.value ? Y("", !0) : (W(), K(L(FO), {
 						key: 0,
@@ -34820,57 +34834,58 @@ var wB = { class: "flex min-h-0 flex-1 flex-col" }, TB = { class: "flex flex-wra
 					"title",
 					"loading"
 				])
-			]), q("div", AB, [f.value ? c.value && !o.value.length ? (W(), G("div", MB, [J(L(ly), { class: "size-5" })])) : l.value ? (W(), K(m, {
+			]), q("div", jB, [f.value ? c.value && !o.value.length ? (W(), G("div", NB, [J(L(ly), { class: "size-5" })])) : l.value ? (W(), K(h, {
 				key: 2,
 				message: l.value
-			}, null, 8, ["message"])) : o.value.length ? (W(), G("div", IB, [
+			}, null, 8, ["message"])) : o.value.length ? (W(), G("div", LB, [
 				q("div", {
 					class: "grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6",
-					style: de(p.value)
+					style: de(m.value)
 				}, [(W(!0), G(U, null, V(f.value.columns, (t) => (W(), G("span", {
 					key: t.key,
 					class: "truncate"
 				}, F(e.__(t.label)), 1))), 128))], 4),
 				(W(!0), G(U, null, V(o.value, (t) => (W(), G("a", {
 					key: t.name,
-					href: x(t.name),
+					href: S(t.name),
+					target: p.value ? "_blank" : void 0,
 					class: "grid items-center gap-3 border-b border-outline-gray-1 px-4 py-2.5 text-base text-ink-gray-8 last:border-b-0 hover:bg-surface-gray-1",
-					style: de(p.value),
-					onClick: (e) => S(e, t.name)
+					style: de(m.value),
+					onClick: (e) => C(e, t.name)
 				}, [(W(!0), G(U, null, V(f.value.columns, (n, r) => (W(), G("span", {
 					key: n.key,
 					class: N(["truncate", r === 0 && "font-medium text-ink-gray-9"])
 				}, [n.type === "status" ? (W(), K(L(mD), {
 					key: 0,
 					variant: "subtle",
-					theme: L(CB)(t[n.key]).theme,
-					label: e.__(L(CB)(t[n.key]).label)
-				}, null, 8, ["theme", "label"])) : n.type === "datetime" ? (W(), G(U, { key: 1 }, [ps(F(w(t[n.key])), 1)], 64)) : (W(), G(U, { key: 2 }, [ps(F(e.__(n.words?.[t[n.key]] || t[n.key] || "—")), 1)], 64))], 2))), 128))], 12, LB))), 128)),
+					theme: L(wB)(t[n.key]).theme,
+					label: e.__(L(wB)(t[n.key]).label)
+				}, null, 8, ["theme", "label"])) : n.type === "datetime" ? (W(), G(U, { key: 1 }, [ps(F(T(t[n.key])), 1)], 64)) : (W(), G(U, { key: 2 }, [ps(F(e.__(n.words?.[t[n.key]] || t[n.key] || "—")), 1)], 64))], 2))), 128))], 12, RB))), 128)),
 				o.value.length < s.value ? (W(), G("button", {
 					key: 0,
 					type: "button",
 					class: "w-full py-2 text-sm text-ink-gray-7 hover:bg-surface-gray-1",
-					onClick: t[4] ||= (e) => g(!0)
+					onClick: t[4] ||= (e) => _(!0)
 				}, F(e.__("Show more ({0} left)", [s.value - o.value.length])), 1)) : Y("", !0)
-			])) : (W(), G("div", NB, [
-				q("span", PB, F(u.value ? e.__("No template matches \"{0}\"", [u.value]) : e.__(f.value.empty)), 1),
-				u.value ? Y("", !0) : (W(), G("span", FB, F(e.__(f.value.emptyHint)), 1)),
+			])) : (W(), G("div", PB, [
+				q("span", FB, F(u.value ? e.__("No template matches \"{0}\"", [u.value]) : e.__(f.value.empty)), 1),
+				u.value ? Y("", !0) : (W(), G("span", IB, F(e.__(f.value.emptyHint)), 1)),
 				!u.value && f.value.canCreate ? (W(), K(n, {
 					key: 1,
 					variant: "solid",
 					label: e.__(f.value.newLabel),
-					onClick: t[3] ||= (e) => C(f.value.key)
+					onClick: t[3] ||= (e) => w(f.value.key)
 				}, {
 					prefix: R(() => [J(L(xu), { class: "size-4" })]),
 					_: 1
 				}, 8, ["label"])) : Y("", !0)
-			])) : (W(), G("div", jB, F(i.value ? "" : e.__("You do not have access to any templates.")), 1))])])], 64);
+			])) : (W(), G("div", MB, F(i.value ? "" : e.__("You do not have access to any templates.")), 1))])])], 64);
 		};
 	}
 };
 //#endregion
 //#region src/utils/frameCombobox.js
-function BB(e, { id: t, placeholder: n, onPick: r }) {
+function VB(e, { id: t, placeholder: n, onPick: r }) {
 	let i = [], a = "", o = [], s = -1, c = e.createElement("div");
 	c.style.position = "relative";
 	let l = e.createElement("input");
@@ -34954,17 +34969,17 @@ function BB(e, { id: t, placeholder: n, onPick: r }) {
 }
 //#endregion
 //#region src/utils/editorVariables.js
-var VB = "data-msuite-crm-field", HB = "__fixed_text__";
-function UB(e, t) {
+var HB = "data-msuite-crm-field", UB = "__fixed_text__";
+function WB(e, t) {
 	let n = {
 		doctype: "",
 		sources: {},
 		fixed: {}
 	}, r = [], i = !1, a = e.querySelector(".editor-fields-grid")?.getAttributeNames().filter((e) => e.startsWith("data-v-")) || [], o = (e) => (a.forEach((t) => e.setAttribute(t, "")), e), s = e.createElement("div");
-	s.className = "form-group", s.setAttribute(VB, "doctype");
+	s.className = "form-group", s.setAttribute(HB, "doctype");
 	let c = e.createElement("label");
 	c.className = "form-label", c.htmlFor = "msuite-for-doctype", c.textContent = __("For DocType");
-	let l = BB(e, {
+	let l = VB(e, {
 		id: "msuite-for-doctype",
 		placeholder: __("Search all DocTypes"),
 		onPick(e) {
@@ -35031,14 +35046,14 @@ function UB(e, t) {
 		for (let t of e.querySelectorAll(".variable-samples-section .form-group > div")) {
 			let e = t.firstElementChild?.textContent.match(/\{\{\s*([^{}\s]+)\s*\}\}/)?.[1];
 			if (!e) continue;
-			let i = t.querySelector(`[${VB}="source"]`);
-			i || (i = p(), i.setAttribute(VB, "source"), i.addEventListener("change", () => v(i.dataset.name, i.value, t)), t.append(i)), i.dataset.name = e, i.setAttribute("aria-label", __("Field for {0}", [`{{${e}}}`]));
-			let a = r.some((t) => t.value === e) ? e : "", o = e in n.fixed, s = o ? HB : n.sources[e] ?? a, c = {
+			let i = t.querySelector(`[${HB}="source"]`);
+			i || (i = p(), i.setAttribute(HB, "source"), i.addEventListener("change", () => v(i.dataset.name, i.value, t)), t.append(i)), i.dataset.name = e, i.setAttribute("aria-label", __("Field for {0}", [`{{${e}}}`]));
+			let a = r.some((t) => t.value === e) ? e : "", o = e in n.fixed, s = o ? UB : n.sources[e] ?? a, c = {
 				label: n.doctype ? __("Choose a field") : __("Choose how to fill it"),
 				value: ""
 			}, l = {
 				label: __("Fixed text"),
-				value: HB
+				value: UB
 			};
 			m(i, [
 				c,
@@ -35049,7 +35064,7 @@ function UB(e, t) {
 	}
 	function v(e, r, i) {
 		let { [e]: a, ...o } = n.sources, { [e]: s = "", ...c } = n.fixed;
-		r === HB ? Object.assign(n, {
+		r === UB ? Object.assign(n, {
 			sources: o,
 			fixed: {
 				...c,
@@ -35061,16 +35076,16 @@ function UB(e, t) {
 				[e]: r
 			},
 			fixed: c
-		}), t(), _(), r === HB && i.querySelector(`[${VB}="text"]`)?.focus();
+		}), t(), _(), r === UB && i.querySelector(`[${HB}="text"]`)?.focus();
 	}
 	function y(r, i, a) {
-		let s = r.querySelector(`[${VB}="text"]`);
+		let s = r.querySelector(`[${HB}="text"]`);
 		if (!a) return s?.remove();
 		s || (s = o(e.createElement("input")), Object.assign(s, {
 			type: "text",
 			className: "form-control",
 			placeholder: __("Text for everyone")
-		}), s.setAttribute(VB, "text"), s.addEventListener("input", () => {
+		}), s.setAttribute(HB, "text"), s.addEventListener("input", () => {
 			n.fixed = {
 				...n.fixed,
 				[s.dataset.name]: s.value
@@ -35078,7 +35093,7 @@ function UB(e, t) {
 		}), s.addEventListener("blur", () => b(r, s.value)), r.append(s)), s.dataset.name = i, s.setAttribute("aria-label", __("Fixed text for {0}", [`{{${i}}}`])), s.value !== n.fixed[i] && (s.value = n.fixed[i]);
 	}
 	function b(t, n) {
-		let r = t.querySelector(`input:not([${VB}])`);
+		let r = t.querySelector(`input:not([${HB}])`);
 		!r || r.value.trim() || !n.trim() || (r.value = n.trim().replace(/\s*,\s*/g, (e) => /\s/.test(e) ? " " : ""), r.dispatchEvent(new e.defaultView.Event("input", { bubbles: !0 })));
 	}
 	let x = !1, S = new e.defaultView.MutationObserver(() => {
@@ -35103,10 +35118,10 @@ function UB(e, t) {
 }
 //#endregion
 //#region src/pages/WhatsAppTemplateForm.vue
-var WB = { class: "relative min-h-0 flex-1" }, GB = {
+var GB = { class: "relative min-h-0 flex-1" }, KB = {
 	key: 0,
 	class: "absolute inset-0 flex flex-col items-center justify-center gap-3 p-5 text-center"
-}, KB = { class: "text-base font-medium text-ink-gray-8" }, qB = { class: "text-sm text-ink-gray-6" }, JB = ["src", "title"], YB = "WhatsApp Templates", XB = "msuite_whatsapp.api.v1.app.crud", ZB = "WhatsAppTemplateEditor", QB = "WhatsAppTemplates", $B = "msuite_theme_mode", eV = 3e4, tV = "\n  .app-shell > :not(.main), .main > .topbar, .editor-page > .page-header, .tour, .aivo-launcher, flow-launcher, .ca-agent-root { display: none !important; }\n  /* Meta's link tracking notice; the setting keeps its value, on for a new template */\n  .editor-page div:has(> #use-link-tracking) { display: none !important; }\n  .app-shell { display: block !important; }\n  .main { margin: 0 !important; width: 100% !important; height: 100% !important; }\n  .content { padding: 20px !important; }\n  /* the field CRM adds beside each variable's sample */\n  [data-msuite-crm-field=\"source\"] { width: 45% !important; margin-left: 8px; flex-shrink: 0; }\n  [data-msuite-crm-field=\"source\"]:has(+ [data-msuite-crm-field=\"text\"]) { width: 18% !important; }\n  [data-msuite-crm-field=\"text\"] { width: calc(27% - 8px) !important; margin-left: 8px; flex-shrink: 0; }\n  .msuite-combobox-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: 280px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); font-size: 14px; color: var(--text-primary); }\n  .msuite-combobox-list[hidden] { display: none; }\n  .msuite-combobox-list [role=\"option\"] { padding: 7px 10px; border-radius: 6px; cursor: pointer; }\n  .msuite-combobox-list [role=\"option\"].is-active, .msuite-combobox-list [role=\"option\"]:hover { background: var(--bg-sunken); }\n  .msuite-combobox-list [aria-selected=\"true\"] { font-weight: 600; }\n  .msuite-combobox-group { padding: 8px 10px 4px; font-size: 12px; color: var(--text-tertiary); }\n  html, body, .app-shell, .main, .content { background: var(--bg-page) !important; }\n  .form-panel, .preview-panel { box-shadow: none !important; }\n  /* WhatsApp's own dark colours for the message preview */\n  [data-theme=\"dark\"] .phone-frame { border-color: var(--border) !important; }\n  [data-theme=\"dark\"] .wa-chat-bg { background: #0b141a !important; }\n  [data-theme=\"dark\"] .wa-message-card, [data-theme=\"dark\"] .wa-carousel-card { background: #202c33 !important; border-color: #2f3b43 !important; }\n  [data-theme=\"dark\"] .wa-message-card::before { border-right-color: #202c33 !important; }\n  [data-theme=\"dark\"] :is(.wa-msg-header, .wa-msg-body, .wa-msg-offer-text, .wa-msg-catalog-title, .wa-carousel-title) { color: #e9edef !important; }\n  [data-theme=\"dark\"] :is(.wa-msg-footer, .wa-msg-time, .wa-msg-offer-ends, .wa-msg-catalog-sub, .wa-carousel-price) { color: #8696a0 !important; }\n  [data-theme=\"dark\"] :is(.wa-card-button-row, .wa-btn-text, .wa-btn-icon, .wa-carousel-btn) { color: #53bdeb !important; }\n  [data-theme=\"dark\"] :is(.wa-msg-media, .wa-msg-doc) { background: #111b21 !important; }\n", nV = {
+}, qB = { class: "text-base font-medium text-ink-gray-8" }, JB = { class: "text-base font-medium text-ink-gray-8" }, YB = { class: "text-sm text-ink-gray-6" }, XB = { class: "flex gap-2" }, ZB = ["src", "title"], QB = "WhatsApp Templates", $B = "msuite_whatsapp.api.v1.app.crud", eV = "WhatsAppTemplateEditor", tV = "WhatsAppTemplates", nV = "msuite_theme_mode", rV = 3e4, iV = "\n  .app-shell > :not(.main), .main > .topbar, .editor-page > .page-header, .tour, .aivo-launcher, flow-launcher, .ca-agent-root { display: none !important; }\n  /* Meta's link tracking notice; the setting keeps its value, on for a new template */\n  .editor-page div:has(> #use-link-tracking) { display: none !important; }\n  .app-shell { display: block !important; }\n  .main { margin: 0 !important; width: 100% !important; height: 100% !important; }\n  .content { padding: 20px !important; }\n  /* the field CRM adds beside each variable's sample */\n  [data-msuite-crm-field=\"source\"] { width: 45% !important; margin-left: 8px; flex-shrink: 0; }\n  [data-msuite-crm-field=\"source\"]:has(+ [data-msuite-crm-field=\"text\"]) { width: 18% !important; }\n  [data-msuite-crm-field=\"text\"] { width: calc(27% - 8px) !important; margin-left: 8px; flex-shrink: 0; }\n  .msuite-combobox-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: 280px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); font-size: 14px; color: var(--text-primary); }\n  .msuite-combobox-list[hidden] { display: none; }\n  .msuite-combobox-list [role=\"option\"] { padding: 7px 10px; border-radius: 6px; cursor: pointer; }\n  .msuite-combobox-list [role=\"option\"].is-active, .msuite-combobox-list [role=\"option\"]:hover { background: var(--bg-sunken); }\n  .msuite-combobox-list [aria-selected=\"true\"] { font-weight: 600; }\n  .msuite-combobox-group { padding: 8px 10px 4px; font-size: 12px; color: var(--text-tertiary); }\n  html, body, .app-shell, .main, .content { background: var(--bg-page) !important; }\n  .form-panel, .preview-panel { box-shadow: none !important; }\n  /* WhatsApp's own dark colours for the message preview */\n  [data-theme=\"dark\"] .phone-frame { border-color: var(--border) !important; }\n  [data-theme=\"dark\"] .wa-chat-bg { background: #0b141a !important; }\n  [data-theme=\"dark\"] .wa-message-card, [data-theme=\"dark\"] .wa-carousel-card { background: #202c33 !important; border-color: #2f3b43 !important; }\n  [data-theme=\"dark\"] .wa-message-card::before { border-right-color: #202c33 !important; }\n  [data-theme=\"dark\"] :is(.wa-msg-header, .wa-msg-body, .wa-msg-offer-text, .wa-msg-catalog-title, .wa-carousel-title) { color: #e9edef !important; }\n  [data-theme=\"dark\"] :is(.wa-msg-footer, .wa-msg-time, .wa-msg-offer-ends, .wa-msg-catalog-sub, .wa-carousel-price) { color: #8696a0 !important; }\n  [data-theme=\"dark\"] :is(.wa-card-button-row, .wa-btn-text, .wa-btn-icon, .wa-carousel-btn) { color: #53bdeb !important; }\n  [data-theme=\"dark\"] :is(.wa-msg-media, .wa-msg-doc) { background: #111b21 !important; }\n", aV = {
 	__name: "WhatsAppTemplateForm",
 	props: { docname: {
 		type: String,
@@ -35187,64 +35202,64 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 				"accent",
 				"brand-color"
 			]
-		}, r = ny(), { $dialog: i } = UO(), a = Z(() => t.docname === "new"), o = Z(() => `/msuite/whatsapp/templates/new${a.value ? "" : `?name=${encodeURIComponent(t.docname)}`}`), s = /* @__PURE__ */ I(a.value ? __("New WhatsApp template") : t.docname), c = Z(() => [{
+		}, r = ny(), { $dialog: i } = UO(), a = mk.hasMsuiteFrontend, o = Z(() => t.docname === "new"), s = Z(() => `/msuite/whatsapp/templates/new${o.value ? "" : `?name=${encodeURIComponent(t.docname)}`}`), c = /* @__PURE__ */ I(o.value ? __("New WhatsApp template") : t.docname), l = Z(() => [{
 			label: __("Templates"),
 			route: {
 				name: "Templates",
 				query: { kind: "whatsapp" }
 			}
 		}, {
-			label: s.value,
+			label: c.value,
 			route: {
 				name: "WhatsApp Template",
 				params: { docname: t.docname }
 			}
-		}]), l = /* @__PURE__ */ I(null), u = /* @__PURE__ */ I(0), d = /* @__PURE__ */ I(!1), f = /* @__PURE__ */ I(!1), p = /* @__PURE__ */ I(!1), m = /* @__PURE__ */ I(!1), h = /* @__PURE__ */ I(!1);
-		$z(p);
-		let g = null, _ = null;
-		function v() {
-			let e = l.value?.contentDocument;
-			if (!e || !l.value.contentWindow.location.pathname.startsWith("/msuite/")) return T();
+		}]), u = /* @__PURE__ */ I(null), d = /* @__PURE__ */ I(0), f = /* @__PURE__ */ I(!1), p = /* @__PURE__ */ I(!1), m = /* @__PURE__ */ I(!1), h = /* @__PURE__ */ I(!1), g = /* @__PURE__ */ I(!1);
+		$z(m);
+		let _ = null, v = null;
+		function y() {
+			let e = u.value?.contentDocument;
+			if (!e || !u.value.contentWindow.location.pathname.startsWith("/msuite/")) return E();
 			let t = e.createElement("style");
-			t.textContent = tV, e.head.append(t);
-			for (let t of ["input", "change"]) e.addEventListener(t, () => p.value = d.value, !0);
-			y(e, Date.now());
-		}
-		function y(e, t) {
-			clearTimeout(g);
-			let n = e.getElementById("app")?.__vue_app__?.config.globalProperties.$router;
-			n && e.querySelector(".editor-page") ? (n.beforeEach((e) => b(n, e)), x(e), S = UB(e, () => p.value = !0), C && S.set(...C), w(e.defaultView), d.value = !0) : Date.now() - t > eV ? T() : g = setTimeout(() => y(e, t), 100);
+			t.textContent = iV, e.head.append(t);
+			for (let t of ["input", "change"]) e.addEventListener(t, () => m.value = f.value, !0);
+			b(e, Date.now());
 		}
 		function b(e, t) {
-			return t.name === ZB || (t.name === QB ? (p.value = !1, r.push({
+			clearTimeout(_);
+			let n = e.getElementById("app")?.__vue_app__?.config.globalProperties.$router;
+			n && e.querySelector(".editor-page") ? (n.beforeEach((e) => x(n, e)), S(e), C = WB(e, () => m.value = !0), w && C.set(...w), T(e.defaultView), f.value = !0) : Date.now() - t > rV ? E() : _ = setTimeout(() => b(e, t), 100);
+		}
+		function x(e, t) {
+			return t.name === eV || (t.name === tV ? (m.value = !1, r.push({
 				name: "Templates",
 				query: { kind: "whatsapp" }
 			})) : window.open(e.resolve(t.fullPath).href, "_blank", "noopener"), !1);
 		}
-		function x(e) {
+		function S(e) {
 			let t = document.documentElement, r = e.createElement("style");
 			e.head.append(r);
 			let i = () => {
 				let i = t.getAttribute("data-theme") === "dark" ? "dark" : "light", a = getComputedStyle(t), o = Object.entries(n).flatMap(([e, t]) => t.map((t) => `--${t}: ${a.getPropertyValue(`--${e}`)} !important;`));
 				if (r.textContent = `html { color-scheme: ${i}; ${o.join(" ")} }`, e.documentElement.getAttribute("data-theme") === i) return;
-				let s = localStorage.getItem($B);
-				e.querySelector(`.topbar [role="radio"][title="${i === "dark" ? "Dark" : "Light"}"]`)?.click(), s === null ? localStorage.removeItem($B) : localStorage.setItem($B, s);
+				let s = localStorage.getItem(nV);
+				e.querySelector(`.topbar [role="radio"][title="${i === "dark" ? "Dark" : "Light"}"]`)?.click(), s === null ? localStorage.removeItem(nV) : localStorage.setItem(nV, s);
 			};
-			i(), _?.disconnect(), _ = new MutationObserver(i), _.observe(t, {
+			i(), v?.disconnect(), v = new MutationObserver(i), v.observe(t, {
 				attributes: !0,
 				attributeFilter: ["data-theme"]
 			});
 		}
-		let S = null, C = a.value ? [
+		let C = null, w = o.value ? [
 			"",
 			{},
 			{}
 		] : null;
-		function w(e) {
+		function T(e) {
 			let t = e.fetch;
 			e.fetch = (n, r) => {
-				if (C && String(n).includes(".save_whatsapp_template")) {
-					let e = JSON.parse(r.body), t = JSON.parse(e.doc), { doctype: n, sources: i, fixed: a } = S.value, o = t.category === "AUTHENTICATION" ? [] : Cz(t.template);
+				if (w && String(n).includes(".save_whatsapp_template")) {
+					let e = JSON.parse(r.body), t = JSON.parse(e.doc), { doctype: n, sources: i, fixed: a } = C.value, o = t.category === "AUTHENTICATION" ? [] : Cz(t.template);
 					t.for_doctype = o.length ? n : "", t.field_names = n ? wz(o, i) : "";
 					let s = o.filter((e) => a[e]?.trim()).map((e) => [e, a[e].trim()]);
 					t.msuite_fixed_values = s.length ? JSON.stringify(Object.fromEntries(s)) : "", r = {
@@ -35258,43 +35273,43 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 				return t.call(e, n, r);
 			};
 		}
-		function T() {
-			clearTimeout(g), f.value = !0;
-		}
 		function E() {
-			f.value = !1, u.value++;
+			clearTimeout(_), p.value = !0;
+		}
+		function D() {
+			p.value = !1, d.value++;
 		}
 		Gi(() => {
-			clearTimeout(g), _?.disconnect(), S?.stop();
+			clearTimeout(_), v?.disconnect(), C?.stop();
 		});
-		function D(e) {
+		function O(e) {
 			let t = Tz(Cz(e.template), e.field_names);
 			return Object.fromEntries(Object.entries(t).filter(([, e]) => e));
 		}
-		function O(e) {
+		function k(e) {
 			try {
 				return JSON.parse(e.msuite_fixed_values || "{}") || {};
 			} catch {
 				return {};
 			}
 		}
-		async function k() {
-			if (!a.value) try {
-				let [e, n] = await Promise.all([$(`${XB}.get_whatsapp_template`, { name: t.docname }), $("frappe.client.get_doc_permissions", {
-					doctype: YB,
+		async function A() {
+			if (!o.value) try {
+				let [e, n] = await Promise.all([$(`${$B}.get_whatsapp_template`, { name: t.docname }), $("frappe.client.get_doc_permissions", {
+					doctype: QB,
 					docname: t.docname
 				})]);
-				s.value = e.template_name, C = [
+				c.value = e.template_name, w = [
 					e.for_doctype || "",
-					D(e),
-					O(e)
-				], S?.set(...C), m.value = e.status === "Draft" && !e.id && !!n?.permissions?.delete;
+					O(e),
+					k(e)
+				], C?.set(...w), h.value = e.status === "Draft" && !e.id && !!n?.permissions?.delete;
 			} catch {}
 		}
-		k();
-		function A() {
+		A();
+		function j() {
 			i({
-				title: __("Delete {0}?", [s.value]),
+				title: __("Delete {0}?", [c.value]),
 				message: __("The draft is deleted. It was never sent to Meta. This cannot be undone."),
 				size: "sm",
 				actions: [{
@@ -35304,86 +35319,93 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 					label: __("Delete"),
 					variant: "solid",
 					theme: "red",
-					onClick: ({ close: e }) => (e(), j())
+					onClick: ({ close: e }) => (e(), ee())
 				}]
 			});
 		}
-		async function j() {
-			h.value = !0;
+		async function ee() {
+			g.value = !0;
 			try {
-				await $(`${XB}.delete_whatsapp_template`, {
+				await $(`${$B}.delete_whatsapp_template`, {
 					name: t.docname,
 					delete_from_whatsapp: 0
-				}), p.value = !1, bO.success(__("Template deleted")), r.push({
+				}), m.value = !1, bO.success(__("Template deleted")), r.push({
 					name: "Templates",
 					query: { kind: "whatsapp" }
 				});
 			} catch (e) {
 				bO.error(e.messages?.[0] || __("Could not delete the template"));
 			} finally {
-				h.value = !1;
+				g.value = !1;
 			}
 		}
-		return (e, t) => {
-			let n = Qi("Button");
+		return (t, n) => {
+			let r = Qi("Button");
 			return W(), G(U, null, [J(_u, null, ia({
-				"left-header": R(() => [J(L(XD), { items: c.value }, null, 8, ["items"])]),
+				"left-header": R(() => [J(L(XD), { items: l.value }, null, 8, ["items"])]),
 				_: 2
-			}, [m.value ? {
+			}, [h.value ? {
 				name: "right-header",
-				fn: R(() => [J(n, {
+				fn: R(() => [J(r, {
 					theme: "red",
-					label: e.__("Delete"),
-					loading: h.value,
-					onClick: A
+					label: t.__("Delete"),
+					loading: g.value,
+					onClick: j
 				}, null, 8, ["label", "loading"])]),
 				key: "0"
-			} : void 0]), 1024), q("div", WB, [d.value ? Y("", !0) : (W(), G("div", GB, [f.value ? (W(), G(U, { key: 0 }, [
-				q("span", KB, F(e.__("The template editor could not open")), 1),
-				q("span", qB, F(e.__("It needs the MSuite app and access to WhatsApp templates. Ask your administrator, or try again.")), 1),
-				J(n, {
-					label: e.__("Try again"),
-					onClick: E
-				}, null, 8, ["label"])
+			} : void 0]), 1024), q("div", GB, [f.value ? Y("", !0) : (W(), G("div", KB, [L(a) ? p.value ? (W(), G(U, { key: 1 }, [
+				q("span", JB, F(t.__("The template editor could not open")), 1),
+				q("span", YB, F(t.__("Try again, or open the template in Desk. You need access to WhatsApp templates.")), 1),
+				q("div", XB, [J(r, {
+					label: t.__("Try again"),
+					onClick: D
+				}, null, 8, ["label"]), J(r, {
+					label: t.__("Open in Desk"),
+					href: L(SB)(e.docname)
+				}, null, 8, ["label", "href"])])
 			], 64)) : (W(), K(L(ly), {
-				key: 1,
+				key: 2,
 				class: "size-5 text-ink-gray-5"
-			}))])), f.value ? Y("", !0) : (W(), G("iframe", {
-				key: u.value,
+			})) : (W(), G(U, { key: 0 }, [q("span", qB, F(t.__("WhatsApp templates open in Desk on this site")), 1), J(r, {
+				variant: "solid",
+				label: t.__("Open in Desk"),
+				href: L(SB)(e.docname)
+			}, null, 8, ["label", "href"])], 64))])), L(a) && !p.value ? (W(), G("iframe", {
+				key: d.value,
 				ref_key: "frame",
-				ref: l,
-				src: o.value,
-				title: e.__("WhatsApp template editor"),
-				class: N(["absolute inset-0 size-full border-0", !d.value && "invisible"]),
-				onLoad: v
-			}, null, 42, JB))])], 64);
+				ref: u,
+				src: s.value,
+				title: t.__("WhatsApp template editor"),
+				class: N(["absolute inset-0 size-full border-0", !f.value && "invisible"]),
+				onLoad: y
+			}, null, 42, ZB)) : Y("", !0)])], 64);
 		};
 	}
-}, rV = { class: "flex min-h-0 flex-1 flex-col" }, iV = { class: "flex flex-wrap items-center gap-2 px-5 py-3" }, aV = {
+}, oV = { class: "flex min-h-0 flex-1 flex-col" }, sV = { class: "flex flex-wrap items-center gap-2 px-5 py-3" }, cV = {
 	key: 0,
 	class: "w-44 shrink-0 [&_button]:w-full"
-}, oV = {
+}, lV = {
 	key: 1,
 	class: "w-56 shrink-0"
-}, sV = { class: "ml-auto text-sm text-ink-gray-5" }, cV = { class: "min-h-0 flex-1 overflow-y-auto px-5 pb-5" }, lV = {
+}, uV = { class: "ml-auto text-sm text-ink-gray-5" }, dV = { class: "min-h-0 flex-1 overflow-y-auto px-5 pb-5" }, fV = {
 	key: 0,
 	class: "flex justify-center py-16 text-ink-gray-5"
-}, uV = {
+}, pV = {
 	key: 1,
 	class: "flex flex-col items-center gap-2 py-20 text-center"
-}, dV = { class: "text-base font-medium text-ink-gray-8" }, fV = {
+}, mV = { class: "text-base font-medium text-ink-gray-8" }, hV = {
 	key: 0,
 	class: "text-sm text-ink-gray-5"
-}, pV = {
+}, gV = {
 	key: 2,
 	class: "overflow-hidden rounded-lg border border-outline-gray-2"
-}, mV = ["onClick", "onKeydown"], hV = ["onClick"], gV = ["title"], _V = ["href", "onClick"], vV = ["href", "onClick"], yV = { class: "flex flex-col gap-2" }, bV = { class: "text-sm text-ink-gray-5" }, xV = { class: "flex justify-end gap-2" }, SV = { class: "flex flex-col gap-3" }, CV = {
+}, _V = ["onClick", "onKeydown"], vV = ["onClick"], yV = ["title"], bV = ["href", "onClick"], xV = ["href", "onClick"], SV = { class: "flex flex-col gap-2" }, CV = { class: "text-sm text-ink-gray-5" }, wV = { class: "flex justify-end gap-2" }, TV = { class: "flex flex-col gap-3" }, EV = {
 	key: 1,
 	class: "text-sm text-ink-gray-6"
-}, wV = { class: "flex justify-end gap-2" }, TV = {
+}, DV = { class: "flex justify-end gap-2" }, OV = {
 	key: 0,
 	class: "fixed bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-outline-gray-2 bg-surface-modal px-4 py-2 shadow-xl"
-}, EV = { class: "text-base text-ink-gray-8" }, DV = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribes", OV = 50, kV = "msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes", AV = "__any__", jV = {
+}, kV = { class: "text-base text-ink-gray-8" }, AV = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribes", jV = 50, MV = "msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes", NV = "__any__", PV = {
 	__name: "UnsubscribeList",
 	props: { section: {
 		type: Object,
@@ -35413,7 +35435,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 		c();
 		function l(e) {
 			let t = String(s[e.key] || "").trim();
-			return t === AV ? "" : t;
+			return t === NV ? "" : t;
 		}
 		function u() {
 			return Object.fromEntries(o.value.map((e) => [e.key, l(e)]).filter(([, e]) => e));
@@ -35573,7 +35595,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 		async function ue() {
 			k.value = !0;
 			try {
-				let e = await $(kV, { names: JSON.stringify([...O.value]) }), t = e?.failed || [];
+				let e = await $(MV, { names: JSON.stringify([...O.value]) }), t = e?.failed || [];
 				if (e?.deleted?.length && bO.success(__("Deleted {0}", [e.deleted.length])), t.length) {
 					let e = Object.fromEntries(n.value.map((e) => [e.name, e.email]));
 					bO.error(__("Not deleted: {0}", [t.map((t) => `${e[t.name] || t.name}: ${t.reason}`).join("; ")]));
@@ -35589,10 +35611,10 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 			T.value = !0;
 			let t = f.value;
 			try {
-				let i = await $(DV, {
+				let i = await $(AV, {
 					filters: JSON.stringify(u()),
 					start: e ? n.value.length : 0,
-					length: OV
+					length: jV
 				});
 				if (t !== f.value) return;
 				n.value = e ? [...n.value, ...i?.rows || []] : i?.rows || [], r.value = i?.total || 0, E.value = !!i?.can_delete;
@@ -35659,14 +35681,14 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 					}, 8, ["options"])]),
 					_: 1
 				}),
-				q("div", rV, [q("div", iV, [
-					(W(!0), G(U, null, V(o.value, (e) => (W(), G(U, { key: e.key }, [e.type === "select" ? (W(), G("div", aV, [J(L(Nb), {
+				q("div", oV, [q("div", sV, [
+					(W(!0), G(U, null, V(o.value, (e) => (W(), G(U, { key: e.key }, [e.type === "select" ? (W(), G("div", cV, [J(L(Nb), {
 						modelValue: s[e.key],
 						"onUpdate:modelValue": (t) => s[e.key] = t,
 						placeholder: t.__(e.label),
 						options: [{
 							label: t.__("Any {0}", [t.__(e.label).toLowerCase()]),
-							value: AV
+							value: NV
 						}, ...e.options.map((e) => ({
 							label: t.__(e.label),
 							value: e.value
@@ -35676,7 +35698,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 						"onUpdate:modelValue",
 						"placeholder",
 						"options"
-					])])) : (W(), G("div", oV, [J(L(Gy), {
+					])])) : (W(), G("div", lV, [J(L(Gy), {
 						modelValue: s[e.key],
 						"onUpdate:modelValue": (t) => s[e.key] = t,
 						type: L(KO)(e),
@@ -35695,7 +35717,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 						label: t.__("Clear"),
 						onClick: d
 					}, null, 8, ["label"])) : Y("", !0),
-					q("span", sV, F(r.value === null ? "" : t.__("{0} unsubscribed", [r.value])), 1),
+					q("span", uV, F(r.value === null ? "" : t.__("{0} unsubscribed", [r.value])), 1),
 					J(a, {
 						"aria-label": t.__("Reload"),
 						title: t.__("Reload"),
@@ -35718,7 +35740,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 						defaults: L(j),
 						"onUpdate:columns": M
 					}, null, 8, ["columns", "defaults"])
-				]), q("div", cV, [T.value && !n.value.length ? (W(), G("div", lV, [J(L(ly), { class: "size-5" })])) : n.value.length ? (W(), G("div", pV, [
+				]), q("div", dV, [T.value && !n.value.length ? (W(), G("div", fV, [J(L(ly), { class: "size-5" })])) : n.value.length ? (W(), G("div", gV, [
 					q("div", {
 						class: "grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6",
 						style: de(ie.value)
@@ -35753,7 +35775,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 						"model-value": O.value.has(e.name),
 						"aria-label": t.__("Select"),
 						tabindex: "-1"
-					}, null, 8, ["model-value", "aria-label"])], 8, hV)) : Y("", !0), (W(!0), G(U, null, V(re.value, (t, n) => (W(), G("span", {
+					}, null, 8, ["model-value", "aria-label"])], 8, vV)) : Y("", !0), (W(!0), G(U, null, V(re.value, (t, n) => (W(), G("span", {
 						key: t.key,
 						class: N(["truncate", n === 0 && "font-medium text-ink-gray-9"]),
 						title: t.key === "email" ? e.email : void 0
@@ -35762,19 +35784,19 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 						href: P(e.broadcast),
 						class: "text-ink-blue-link hover:underline",
 						onClick: Wl((t) => _e(t, e.broadcast), ["stop"])
-					}, F(e.broadcast_title || e.broadcast), 9, _V)) : t.key === "unsubscribed_at" ? (W(), G(U, { key: 1 }, [ps(F(me(e.unsubscribed_at)), 1)], 64)) : t.key === "lead" && e.lead ? (W(), G("a", {
+					}, F(e.broadcast_title || e.broadcast), 9, bV)) : t.key === "unsubscribed_at" ? (W(), G(U, { key: 1 }, [ps(F(me(e.unsubscribed_at)), 1)], 64)) : t.key === "lead" && e.lead ? (W(), G("a", {
 						key: 2,
 						href: `/crm/leads/${encodeURIComponent(e.lead)}`,
 						class: "text-ink-blue-link hover:underline",
 						onClick: Wl((t) => S(t, e.lead), ["stop"])
-					}, F(e.lead_title || e.lead), 9, vV)) : (W(), G(U, { key: 3 }, [ps(F(e[t.key] || "—"), 1)], 64))], 10, gV))), 128))], 44, mV))), 128)),
+					}, F(e.lead_title || e.lead), 9, xV)) : (W(), G(U, { key: 3 }, [ps(F(e[t.key] || "—"), 1)], 64))], 10, yV))), 128))], 44, _V))), 128)),
 					n.value.length < r.value ? (W(), G("button", {
 						key: 0,
 						type: "button",
 						class: "w-full py-2 text-sm text-ink-gray-7 hover:bg-surface-gray-1",
 						onClick: i[1] ||= (e) => fe(!0)
 					}, F(t.__("Show more ({0} left)", [r.value - n.value.length])), 1)) : Y("", !0)
-				])) : (W(), G("div", uV, [q("span", dV, F(f.value ? t.__("Nothing matches these filters") : t.__("No one has unsubscribed yet")), 1), f.value ? Y("", !0) : (W(), G("span", fV, F(t.__("People who click Unsubscribe in a broadcast email show here.")), 1))]))])]),
+				])) : (W(), G("div", pV, [q("span", mV, F(f.value ? t.__("Nothing matches these filters") : t.__("No one has unsubscribed yet")), 1), f.value ? Y("", !0) : (W(), G("span", hV, F(t.__("People who click Unsubscribe in a broadcast email show here.")), 1))]))])]),
 				J(PO, {
 					modelValue: p.value,
 					"onUpdate:modelValue": i[2] ||= (e) => p.value = e,
@@ -35796,7 +35818,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 					title: t.__("Unsubscribe an address"),
 					size: "sm"
 				}, {
-					default: R(() => [q("div", yV, [J(l, {
+					default: R(() => [q("div", SV, [J(l, {
 						modelValue: y.email,
 						"onUpdate:modelValue": [i[3] ||= (e) => y.email = e, i[4] ||= (e) => y.error = ""],
 						type: "email",
@@ -35810,8 +35832,8 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 						"placeholder",
 						"error",
 						"onKeydown"
-					]), q("span", bV, F(t.__("No broadcast emails go to this address, and its leads and contacts are marked unsubscribed.")), 1)])]),
-					actions: R(() => [q("div", xV, [J(a, {
+					]), q("span", CV, F(t.__("No broadcast emails go to this address, and its leads and contacts are marked unsubscribed.")), 1)])]),
+					actions: R(() => [q("div", wV, [J(a, {
 						label: t.__("Cancel"),
 						onClick: i[5] ||= (e) => y.open = !1
 					}, null, 8, ["label"]), J(a, {
@@ -35828,7 +35850,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 					title: t.__("Export {0}", [t.__(e.section.label)]),
 					size: "sm"
 				}, {
-					default: R(() => [q("div", SV, [J(l, {
+					default: R(() => [q("div", TV, [J(l, {
 						modelValue: h.value,
 						"onUpdate:modelValue": i[7] ||= (e) => h.value = e,
 						type: "select",
@@ -35857,8 +35879,8 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 						"modelValue",
 						"label",
 						"options"
-					])) : (W(), G("p", CV, F(f.value ? t.__("Exports the {0} unsubscribes that match the filters.", [r.value]) : t.__("Exports all {0} unsubscribes.", [r.value])), 1))])]),
-					actions: R(() => [q("div", wV, [J(a, {
+					])) : (W(), G("p", EV, F(f.value ? t.__("Exports the {0} unsubscribes that match the filters.", [r.value]) : t.__("Exports all {0} unsubscribes.", [r.value])), 1))])]),
+					actions: R(() => [q("div", DV, [J(a, {
 						label: t.__("Cancel"),
 						onClick: i[9] ||= (e) => m.value = !1
 					}, null, 8, ["label"]), J(a, {
@@ -35869,8 +35891,8 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 					}, null, 8, ["label", "disabled"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
-				O.value.size ? (W(), G("div", TV, [
-					q("span", EV, F(t.__("{0} selected", [O.value.size])), 1),
+				O.value.size ? (W(), G("div", OV, [
+					q("span", kV, F(t.__("{0} selected", [O.value.size])), 1),
 					J(a, {
 						label: t.__("Export"),
 						onClick: _
@@ -35893,34 +35915,34 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 			], 64);
 		};
 	}
-}, MV = { class: "flex items-center gap-2" }, NV = { class: "min-h-0 flex-1 overflow-y-auto p-5" }, PV = {
+}, FV = { class: "flex items-center gap-2" }, IV = { class: "min-h-0 flex-1 overflow-y-auto p-5" }, LV = {
 	key: 0,
 	class: "flex justify-center py-16 text-ink-gray-5"
-}, FV = {
+}, RV = {
 	key: 2,
 	class: "flex max-w-2xl flex-col gap-4"
-}, IV = { class: "rounded-xl border border-outline-gray-2" }, LV = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, RV = { class: "text-base font-semibold text-ink-gray-9" }, zV = {
+}, zV = { class: "rounded-xl border border-outline-gray-2" }, BV = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, VV = { class: "text-base font-semibold text-ink-gray-9" }, HV = {
 	key: 0,
 	class: "flex flex-col gap-4 px-5 py-4"
-}, BV = { class: "-mt-2 text-sm text-ink-gray-5" }, VV = {
+}, UV = { class: "-mt-2 text-sm text-ink-gray-5" }, WV = {
 	key: 1,
 	class: "px-5 py-2"
-}, HV = { class: "shrink-0 text-ink-gray-6" }, UV = { class: "min-w-0 truncate text-right text-ink-gray-9" }, WV = ["href", "onClick"], GV = {
+}, GV = { class: "shrink-0 text-ink-gray-6" }, KV = { class: "min-w-0 truncate text-right text-ink-gray-9" }, qV = ["href", "onClick"], JV = {
 	key: 1,
 	class: "inline-flex items-center gap-2"
-}, KV = { class: "text-ink-gray-6" }, qV = ["checked"], JV = { class: "rounded-xl border border-outline-gray-2" }, YV = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, XV = { class: "text-base font-semibold text-ink-gray-9" }, ZV = {
+}, YV = { class: "text-ink-gray-6" }, XV = ["checked"], ZV = { class: "rounded-xl border border-outline-gray-2" }, QV = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, $V = { class: "text-base font-semibold text-ink-gray-9" }, eH = {
 	key: 0,
 	class: "px-5 py-3 text-base text-ink-gray-5"
-}, QV = {
+}, tH = {
 	key: 1,
 	class: "px-5 py-2"
-}, $V = { class: "shrink-0 text-ink-gray-6" }, eH = { class: "min-w-0 truncate text-right" }, tH = { class: "rounded-xl border border-outline-gray-2" }, nH = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, rH = { class: "text-base font-semibold text-ink-gray-9" }, iH = { class: "px-5 py-2" }, aH = { class: "shrink-0 text-ink-gray-6" }, oH = { class: "min-w-0 truncate text-right text-ink-gray-9" }, sH = ["href", "onClick"], cH = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribe", lH = "msuite_campaigns.broadcast.api.v1.unsubscribes.save_unsubscribe", uH = [
+}, nH = { class: "shrink-0 text-ink-gray-6" }, rH = { class: "min-w-0 truncate text-right" }, iH = { class: "rounded-xl border border-outline-gray-2" }, aH = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, oH = { class: "text-base font-semibold text-ink-gray-9" }, sH = { class: "px-5 py-2" }, cH = { class: "shrink-0 text-ink-gray-6" }, lH = { class: "min-w-0 truncate text-right text-ink-gray-9" }, uH = ["href", "onClick"], dH = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribe", fH = "msuite_campaigns.broadcast.api.v1.unsubscribes.save_unsubscribe", pH = [
 	{
 		label: "Templates",
 		icon: "file-text",
 		listRoute: "Templates",
 		path: "/templates",
-		page: zB,
+		page: BB,
 		records: [{
 			name: "Email Template",
 			path: "/templates/email/:docname",
@@ -35928,7 +35950,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 		}, {
 			name: "WhatsApp Template",
 			path: "/templates/whatsapp/:docname",
-			form: nV
+			form: aV
 		}]
 	},
 	{
@@ -36080,7 +36102,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 		listRoute: "Unsubscribes",
 		recordRoute: "Unsubscribe",
 		path: "/unsubscribes",
-		page: jV,
+		page: PV,
 		form: {
 			__name: "UnsubscribeRecord",
 			props: { docname: {
@@ -36155,7 +36177,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 				});
 				async function h() {
 					try {
-						a.value = await $(cH, { name: t.docname }), Object.assign(o, {
+						a.value = await $(dH, { name: t.docname }), Object.assign(o, {
 							email: a.value.email || "",
 							reference_doctype: a.value.reference_doctype || "",
 							reference_name: a.value.reference_name || "",
@@ -36198,7 +36220,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 				async function _(e) {
 					c.value = !0;
 					try {
-						let n = await $(lH, {
+						let n = await $(fH, {
 							name: t.docname,
 							values: e
 						});
@@ -36292,7 +36314,7 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 				return (e, t) => {
 					let n = Qi("Button"), r = Qi("ErrorMessage"), i = Qi("FormControl"), d = Qi("router-link");
 					return W(), G(U, null, [J(_u, null, ia({
-						"left-header": R(() => [q("div", MV, [J(L(XD), { items: u.value }, null, 8, ["items"]), f.value ? (W(), K(L(mD), {
+						"left-header": R(() => [q("div", FV, [J(L(XD), { items: u.value }, null, 8, ["items"]), f.value ? (W(), K(L(mD), {
 							key: 0,
 							variant: "subtle",
 							theme: "orange",
@@ -36329,11 +36351,11 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 							])) : Y("", !0)
 						]),
 						key: "0"
-					} : void 0]), 1024), q("div", NV, [s.value ? (W(), G("div", PV, [J(L(ly), { class: "size-5" })])) : l.value && !a.value ? (W(), K(r, {
+					} : void 0]), 1024), q("div", IV, [s.value ? (W(), G("div", LV, [J(L(ly), { class: "size-5" })])) : l.value && !a.value ? (W(), K(r, {
 						key: 1,
 						message: l.value
-					}, null, 8, ["message"])) : a.value ? (W(), G("div", FV, [
-						q("div", IV, [q("div", LV, [q("span", RV, F(a.value.email), 1)]), a.value.can_edit ? (W(), G("div", zV, [
+					}, null, 8, ["message"])) : a.value ? (W(), G("div", RV, [
+						q("div", zV, [q("div", BV, [q("span", VV, F(a.value.email), 1)]), a.value.can_edit ? (W(), G("div", HV, [
 							J(i, {
 								modelValue: o.email,
 								"onUpdate:modelValue": t[0] ||= (e) => o.email = e,
@@ -36369,50 +36391,50 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 								type: "checkbox",
 								label: e.__("Global Unsubscribe")
 							}, null, 8, ["modelValue", "label"]),
-							q("p", BV, F(e.__("Ticked: no broadcast emails go to this address. Unticked: only the reference document is covered, and broadcast emails reach the address again.")), 1),
+							q("p", UV, F(e.__("Ticked: no broadcast emails go to this address. Unticked: only the reference document is covered, and broadcast emails reach the address again.")), 1),
 							l.value ? (W(), K(r, {
 								key: 1,
 								message: l.value
 							}, null, 8, ["message"])) : Y("", !0)
-						])) : (W(), G("dl", VV, [(W(!0), G(U, null, V(p.value, (e) => (W(), G("div", {
+						])) : (W(), G("dl", WV, [(W(!0), G(U, null, V(p.value, (e) => (W(), G("div", {
 							key: e.label,
 							class: "flex items-baseline justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
-						}, [q("dt", HV, F(e.label), 1), q("dd", UV, [e.broadcast ? (W(), G("a", {
+						}, [q("dt", GV, F(e.label), 1), q("dd", KV, [e.broadcast ? (W(), G("a", {
 							key: 0,
 							href: S(e.broadcast),
 							class: "text-ink-blue-link hover:underline",
 							onClick: (t) => C(t, e.broadcast)
-						}, F(e.value), 9, WV)) : "checkbox" in e ? (W(), G("label", GV, [q("span", KV, F(e.value), 1), q("input", {
+						}, F(e.value), 9, qV)) : "checkbox" in e ? (W(), G("label", JV, [q("span", YV, F(e.value), 1), q("input", {
 							type: "checkbox",
 							class: "size-4 rounded",
 							checked: e.checkbox,
 							disabled: ""
-						}, null, 8, qV)])) : (W(), G(U, { key: 2 }, [ps(F(e.value), 1)], 64))])]))), 128))]))]),
-						q("div", JV, [q("div", YV, [q("span", XV, F(e.__("Linked records")), 1)]), a.value.linked_records?.length ? (W(), G("dl", QV, [(W(!0), G(U, null, V(a.value.linked_records, (t) => (W(), G("div", {
+						}, null, 8, XV)])) : (W(), G(U, { key: 2 }, [ps(F(e.value), 1)], 64))])]))), 128))]))]),
+						q("div", ZV, [q("div", QV, [q("span", $V, F(e.__("Linked records")), 1)]), a.value.linked_records?.length ? (W(), G("dl", tH, [(W(!0), G(U, null, V(a.value.linked_records, (t) => (W(), G("div", {
 							key: `${t.doctype}:${t.name}`,
 							class: "flex items-baseline justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
-						}, [q("dt", $V, F(e.__(t.doctype === "CRM Lead" ? "Lead" : "Deal")), 1), q("dd", eH, [J(d, {
+						}, [q("dt", nH, F(e.__(t.doctype === "CRM Lead" ? "Lead" : "Deal")), 1), q("dd", rH, [J(d, {
 							to: v(t),
 							class: "text-ink-blue-link hover:underline"
 						}, {
 							default: R(() => [ps(F(t.title), 1)]),
 							_: 2
-						}, 1032, ["to"])])]))), 128))])) : (W(), G("p", ZV, F(e.__("No lead or deal has this email address.")), 1))]),
-						q("div", tH, [q("div", nH, [q("span", rH, F(e.__("MSuite")), 1)]), q("dl", iH, [(W(!0), G(U, null, V(m.value, (e) => (W(), G("div", {
+						}, 1032, ["to"])])]))), 128))])) : (W(), G("p", eH, F(e.__("No lead or deal has this email address.")), 1))]),
+						q("div", iH, [q("div", aH, [q("span", oH, F(e.__("MSuite")), 1)]), q("dl", sH, [(W(!0), G(U, null, V(m.value, (e) => (W(), G("div", {
 							key: e.label,
 							class: "flex items-baseline justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
-						}, [q("dt", aH, F(e.label), 1), q("dd", oH, [e.broadcast ? (W(), G("a", {
+						}, [q("dt", cH, F(e.label), 1), q("dd", lH, [e.broadcast ? (W(), G("a", {
 							key: 0,
 							href: S(e.broadcast),
 							class: "text-ink-blue-link hover:underline",
 							onClick: (t) => C(t, e.broadcast)
-						}, F(e.value), 9, sH)) : (W(), G(U, { key: 1 }, [ps(F(e.value), 1)], 64))])]))), 128))])])
+						}, F(e.value), 9, uH)) : (W(), G(U, { key: 1 }, [ps(F(e.value), 1)], 64))])]))), 128))])])
 					])) : Y("", !0)])], 64);
 				};
 			}
 		}
 	}
-], dH = uH.flatMap((e) => [
+], mH = pH.flatMap((e) => [
 	{
 		name: e.listRoute,
 		path: e.path,
@@ -36432,15 +36454,15 @@ var WB = { class: "relative min-h-0 flex-1" }, GB = {
 		kind: "record"
 	}))
 ]);
-function fH(e) {
-	return dH.filter((t) => t.section === e).map((e) => e.name);
+function hH(e) {
+	return mH.filter((t) => t.section === e).map((e) => e.name);
 }
-function pH(e) {
-	return dH.find((t) => t.name === e);
+function gH(e) {
+	return mH.find((t) => t.name === e);
 }
 //#endregion
 //#region src/App.vue
-var mH = {
+var _H = {
 	__name: "App",
 	props: { state: {
 		type: Object,
@@ -36449,7 +36471,7 @@ var mH = {
 	setup(e) {
 		let t = e;
 		gk();
-		let n = Z(() => t.state.route && pH(t.state.route.name)), r = Z(() => t.state.route?.params?.docname);
+		let n = Z(() => t.state.route && gH(t.state.route.name)), r = Z(() => t.state.route?.params?.docname);
 		return (e, t) => (W(), K(L(PE), null, {
 			default: R(() => [n.value && !L(mk).loaded ? (W(), G(U, { key: 0 }, [], 64)) : n.value && !L(mk).allowed ? (W(), K(pu, {
 				key: 1,
@@ -36464,7 +36486,7 @@ var mH = {
 			_: 1
 		}));
 	}
-}, hH = {
+}, vH = {
 	"file-text": {
 		inheritAttrs: !1,
 		render() {
@@ -36520,19 +36542,19 @@ var mH = {
 			});
 		}
 	}
-}, gH = "Call Logs", _H = "data-msuite-item", vH = [
+}, yH = "Call Logs", bH = "data-msuite-item", xH = [
 	"bg-surface-elevation-3",
 	"text-ink-gray-8",
 	"shadow-sm"
-], yH = ["text-ink-gray-6", "hover:bg-surface-gray-2"], bH = (e) => window.__ ? window.__(e) : e;
-function xH(e) {
+], SH = ["text-ink-gray-6", "hover:bg-surface-gray-2"], CH = (e) => window.__ ? window.__(e) : e;
+function wH(e) {
 	let t = !1, n = () => {
 		t || (t = !0, requestAnimationFrame(() => {
-			t = !1, TH(e);
+			t = !1, OH(e);
 		}));
 	};
 	new MutationObserver((e) => {
-		e.every((e) => CH(e.target)) || n();
+		e.every((e) => EH(e.target)) || n();
 	}).observe(document.body, {
 		childList: !0,
 		subtree: !0,
@@ -36540,37 +36562,37 @@ function xH(e) {
 		attributeFilter: ["class", "data-state"]
 	}), e.afterEach(n), gk().then(n), n();
 }
-var SH = () => mk.loaded && mk.allowed;
-function CH(e) {
-	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${_H}]`);
+var TH = () => mk.loaded && mk.allowed;
+function EH(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${bH}]`);
 }
-function wH() {
-	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute(_H));
+function DH() {
+	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute(bH));
 }
-function TH(e) {
-	let t = wH(), n = t.find((e) => e.textContent.trim() === bH(gH)), r = [...document.querySelectorAll(`[${_H}]`)];
+function OH(e) {
+	let t = DH(), n = t.find((e) => e.textContent.trim() === CH(yH)), r = [...document.querySelectorAll(`[${bH}]`)];
 	if (!n) {
 		r.forEach((e) => e.remove());
 		return;
 	}
-	let i = t.map((e) => e.textContent.trim()), a = SH() ? uH.filter((e) => !i.includes(bH(e.label))) : [], o = EH(n);
-	if (!(r.length === a.length && r.every((e, t) => e.getAttribute(_H) === a[t].listRoute) && (r.length === 0 || n.nextElementSibling === r[0]) && r.every((e) => e.dataset.shape === o))) {
+	let i = t.map((e) => e.textContent.trim()), a = TH() ? pH.filter((e) => !i.includes(CH(e.label))) : [], o = kH(n);
+	if (!(r.length === a.length && r.every((e, t) => e.getAttribute(bH) === a[t].listRoute) && (r.length === 0 || n.nextElementSibling === r[0]) && r.every((e) => e.dataset.shape === o))) {
 		r.forEach((e) => e.remove());
 		let t = n;
 		for (let r of a) {
-			let i = DH(n, r, e, o);
+			let i = AH(n, r, e, o);
 			t.after(i), t = i;
 		}
 	}
 	let s = e.currentRoute.value.name;
-	for (let e of document.querySelectorAll(`[${_H}]`)) OH(e, fH(uH.find((t) => t.listRoute === e.getAttribute(_H))).includes(s));
+	for (let e of document.querySelectorAll(`[${bH}]`)) jH(e, hH(pH.find((t) => t.listRoute === e.getAttribute(bH))).includes(s));
 }
-function EH(e) {
+function kH(e) {
 	return e.querySelector("span.flex-1")?.className || "";
 }
-function DH(e, t, n, r) {
+function AH(e, t, n, r) {
 	let i = e.cloneNode(!0);
-	i.setAttribute(_H, t.listRoute), i.dataset.shape = r;
+	i.setAttribute(bH, t.listRoute), i.dataset.shape = r;
 	for (let e of [i, ...i.querySelectorAll("*")]) for (let t of [
 		"id",
 		"aria-describedby",
@@ -36580,42 +36602,42 @@ function DH(e, t, n, r) {
 	]) e.removeAttribute(t);
 	(i.querySelector("a") || i).setAttribute("href", n.resolve({ name: t.listRoute }).href);
 	let a = i.querySelector("span.truncate");
-	a && (a.textContent = bH(t.label));
+	a && (a.textContent = CH(t.label));
 	let o = i.querySelector("span.grid") || i.querySelector("svg")?.parentElement;
-	return o && (o.textContent = "", Ql(Q(hH[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
+	return o && (o.textContent = "", Ql(Q(vH[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
 		e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || (e.preventDefault(), n.push({ name: t.listRoute }));
 	}), i;
 }
-function OH(e, t) {
+function jH(e, t) {
 	let n = t ? "active" : "inactive";
 	if (e.dataset.state === n) return;
-	e.dataset.state = n, e.classList.remove(...t ? yH : vH), e.classList.add(...t ? vH : yH);
+	e.dataset.state = n, e.classList.remove(...t ? SH : xH), e.classList.add(...t ? xH : SH);
 	let r = e.querySelector("a");
 	t ? r?.setAttribute("aria-current", "page") : r?.removeAttribute("aria-current");
 }
 //#endregion
 //#region src/straightQuotes.js
-var kH = /\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$)/g, AH = {
+var MH = /\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$)/g, NH = {
 	"‘": "'",
 	"’": "'",
 	"“": "\"",
 	"”": "\""
 };
-function jH() {
+function PH() {
 	let e = /* @__PURE__ */ new WeakSet(), t = (t) => {
 		let n = t.editor;
-		!n || e.has(n) || (e.add(n), n.on("update", () => MH(n)));
+		!n || e.has(n) || (e.add(n), n.on("update", () => FH(n)));
 	}, n = () => document.querySelectorAll(".ProseMirror").forEach(t);
 	new MutationObserver(n).observe(document.body, {
 		childList: !0,
 		subtree: !0
 	}), n();
 }
-function MH(e) {
+function FH(e) {
 	let { state: t } = e.view, n = [];
 	if (t.doc.descendants((e, t) => {
-		if (e.isText) for (let r of e.text.matchAll(kH)) for (let e = 0; e < r[0].length; e++) {
-			let i = AH[r[0][e]];
+		if (e.isText) for (let r of e.text.matchAll(MH)) for (let e = 0; e < r[0].length; e++) {
+			let i = NH[r[0][e]];
 			i && n.push([t + r.index + e, i]);
 		}
 	}), !n.length) return;
@@ -36625,51 +36647,51 @@ function MH(e) {
 }
 //#endregion
 //#region src/unsubscribedEmailBadge.js
-var NH = "email_unsubscribed", PH = "data-msuite-unsubscribed-email", FH = {
+var IH = "email_unsubscribed", LH = "data-msuite-unsubscribed-email", RH = {
 	Lead: ["CRM Lead", "leadId"],
 	Deal: ["CRM Deal", "dealId"]
-}, IH = (e) => window.__ ? window.__(e) : e, LH = null, RH = !1;
-function zH(e) {
+}, zH = (e) => window.__ ? window.__(e) : e, BH = null, VH = !1;
+function HH(e) {
 	let t = () => {
-		let t = e.currentRoute.value, n = FH[t.name];
-		LH = n ? {
+		let t = e.currentRoute.value, n = RH[t.name];
+		BH = n ? {
 			doctype: n[0],
 			name: t.params[n[1]],
 			email: null,
 			unsubscribed: !1
-		} : null, BH();
+		} : null, UH();
 	}, n = !1;
 	new MutationObserver((e) => {
-		n || !LH || e.every((e) => VH(e.target)) || (n = !0, requestAnimationFrame(() => {
-			n = !1, UH();
+		n || !BH || e.every((e) => WH(e.target)) || (n = !0, requestAnimationFrame(() => {
+			n = !1, KH();
 		}));
 	}).observe(document.body, {
 		childList: !0,
 		subtree: !0
 	}), e.afterEach(t), t();
 }
-function BH() {
-	if (UH(), !LH || RH) return;
-	let e = LH;
-	RH = !0, $("frappe.client.get_value", {
+function UH() {
+	if (KH(), !BH || VH) return;
+	let e = BH;
+	VH = !0, $("frappe.client.get_value", {
 		doctype: e.doctype,
 		filters: e.name,
-		fieldname: ["email", NH]
+		fieldname: ["email", IH]
 	}).then((t) => {
-		LH === e && (e.email = (t?.email || "").trim().toLowerCase(), e.unsubscribed = !!t?.[NH]);
+		BH === e && (e.email = (t?.email || "").trim().toLowerCase(), e.unsubscribed = !!t?.[IH]);
 	}).catch(() => {}).finally(() => {
-		RH = !1, UH();
+		VH = !1, KH();
 	});
 }
-function VH(e) {
-	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${PH}]`);
+function WH(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${LH}]`);
 }
-function HH() {
-	for (let e of document.querySelectorAll("div.h-8.items-center")) if (e.firstChild?.textContent?.trim() === IH("Emails")) return e;
+function GH() {
+	for (let e of document.querySelectorAll("div.h-8.items-center")) if (e.firstChild?.textContent?.trim() === zH("Emails")) return e;
 	return null;
 }
-function UH() {
-	let e = document.querySelector(`[${PH}]`), t = LH?.unsubscribed ? HH() : null;
+function KH() {
+	let e = document.querySelector(`[${LH}]`), t = BH?.unsubscribed ? GH() : null;
 	if (!t) {
 		e?.remove();
 		return;
@@ -36677,15 +36699,15 @@ function UH() {
 	if (e && e.parentElement === t) return;
 	e?.remove();
 	let n = document.createElement("span");
-	n.setAttribute(PH, ""), n.className = "ml-2 inline-flex shrink-0", n.title = IH("This email address is unsubscribed from broadcast emails."), Ql(Q(mD, {
+	n.setAttribute(LH, ""), n.className = "ml-2 inline-flex shrink-0", n.title = zH("This email address is unsubscribed from broadcast emails."), Ql(Q(mD, {
 		theme: "red",
 		variant: "subtle",
-		label: IH("Unsubscribed")
+		label: zH("Unsubscribed")
 	}), n), t.appendChild(n);
 }
 //#endregion
 //#region src/main.js
-var WH = {
+var qH = {
 	Alert: pD,
 	Badge: mD,
 	Button: yy,
@@ -36693,16 +36715,16 @@ var WH = {
 	ErrorMessage: MT,
 	FormControl: Ew,
 	TextInput: Gy
-}, GH = {
+}, JH = {
 	name: "MsuiteCampaignsPage",
 	render: () => null
-}, KH = /* @__PURE__ */ Kt({ route: null }), qH = null;
-JH(), YH(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(XH);
-function JH() {
+}, YH = /* @__PURE__ */ Kt({ route: null }), XH = null;
+ZH(), QH(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then($H);
+function ZH() {
 	let e = document.querySelector("link[data-msuite-crm-ext]"), t = document.querySelector("head link[rel=\"stylesheet\"], head style");
 	e && t && t !== e && t.before(e);
 }
-function YH(e, t = 6e4) {
+function QH(e, t = 6e4) {
 	return new Promise((n) => {
 		let r = Date.now();
 		(function i() {
@@ -36712,12 +36734,12 @@ function YH(e, t = 6e4) {
 		})();
 	});
 }
-function XH(e) {
+function $H(e) {
 	ty(e);
-	for (let t of dH) e.hasRoute(t.name) || (e.addRoute({
+	for (let t of mH) e.hasRoute(t.name) || (e.addRoute({
 		path: t.path,
 		name: t.name,
-		component: GH,
+		component: JH,
 		meta: { msuite: !0 }
 	}), t.kind === "list" && e.addRoute({
 		path: `${t.path}/view/:viewType?`,
@@ -36726,32 +36748,32 @@ function XH(e) {
 		meta: { msuite: !0 }
 	}));
 	e.afterEach((e, t, n) => {
-		n || ZH(e);
+		n || eU(e);
 	});
 	let t = window.location.pathname.replace(/^\/crm/, "") || "/", n = e.resolve(t + window.location.search + window.location.hash);
-	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : ZH(e.currentRoute.value), xH(e), Bz(), zH(e), jH();
+	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : eU(e.currentRoute.value), wH(e), Bz(), HH(e), PH();
 }
-function ZH(e) {
+function eU(e) {
 	if (document.documentElement.toggleAttribute("data-msuite-page", !!e.meta?.msuite), !e.meta?.msuite) {
-		KH.route = null, qH && (qH.style.display = "none");
+		YH.route = null, XH && (XH.style.display = "none");
 		return;
 	}
-	KH.route = {
+	YH.route = {
 		name: e.name,
 		params: { ...e.params },
 		fullPath: e.fullPath
-	}, YH(QH, 1e4).then($H);
+	}, QH(tU, 1e4).then(nU);
 }
-function QH() {
+function tU() {
 	return document.getElementById("app-header")?.parentElement?.parentElement;
 }
-function $H(e) {
-	qH || (qH = document.createElement("div"), qH.className = "flex min-h-0 flex-1 flex-col", qH.setAttribute("data-msuite-pages", ""), eU().mount(qH)), qH.parentElement !== e && e.appendChild(qH), qH.style.display = KH.route ? "" : "none";
+function nU(e) {
+	XH || (XH = document.createElement("div"), XH.className = "flex min-h-0 flex-1 flex-col", XH.setAttribute("data-msuite-pages", ""), rU().mount(XH)), XH.parentElement !== e && e.appendChild(XH), XH.style.display = YH.route ? "" : "none";
 }
-function eU() {
+function rU() {
 	Iu("resourceFetcher", RE);
-	let e = eu(mH, { state: KH });
-	for (let [t, n] of Object.entries(WH)) e.component(t, n);
+	let e = eu(_H, { state: YH });
+	for (let [t, n] of Object.entries(qH)) e.component(t, n);
 	return e.component("RouterLink", ay), e.config.globalProperties.__ = (...e) => window.__ ? window.__(...e) : e[0], e;
 }
 //#endregion
