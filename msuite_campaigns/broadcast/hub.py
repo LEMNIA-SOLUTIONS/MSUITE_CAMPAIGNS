@@ -287,8 +287,10 @@ def launch(
 		try:
 			from msuite_campaigns.broadcast.adapters import require_channel_adapter
 			from msuite_campaigns.broadcast.recipients import require_message_log, set_inbox
+			from msuite_campaigns.broadcast.whatsapp_template_switch import check_enabled
 
 			require_message_log()
+			check_enabled(row)
 			adapter = require_channel_adapter(row.channel)
 			val_fn = adapter.get("validate_channel")
 			if val_fn and callable(val_fn):

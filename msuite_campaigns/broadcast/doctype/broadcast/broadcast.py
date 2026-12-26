@@ -275,10 +275,12 @@ class Broadcast(Document):
 		# Each channel's own checks (account can send, template exists and is
 		# enabled, ...), so a launch is refused before anything goes out.
 		from msuite_campaigns.broadcast.adapters import get_channel_adapter
+		from msuite_campaigns.broadcast.whatsapp_template_switch import check_enabled
 
 		for row in self.channels:
 			if (row.get("status") or STATUS_DRAFT) != STATUS_DRAFT:
 				continue
+			check_enabled(row)
 			validate_channel = (get_channel_adapter(row.channel) or {}).get("validate_channel")
 			if callable(validate_channel):
 				validate_channel(self, row)
