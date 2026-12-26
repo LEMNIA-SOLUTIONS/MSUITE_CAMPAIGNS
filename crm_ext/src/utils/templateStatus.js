@@ -1,7 +1,7 @@
 // A template's status in plain words, with its badge colour. Upper-case ones are Meta's.
 const STATUSES = {
-  Enabled: { label: 'Ready to use', theme: 'green' },
-  Disabled: { label: 'Turned off', theme: 'gray' },
+  Enabled: { label: 'Enabled', theme: 'green' },
+  Disabled: { label: 'Disabled', theme: 'gray' },
   Draft: { label: 'Draft', theme: 'gray' },
   APPROVED: { label: 'Ready to use', theme: 'green' },
   PENDING: { label: 'Waiting for approval', theme: 'orange' },

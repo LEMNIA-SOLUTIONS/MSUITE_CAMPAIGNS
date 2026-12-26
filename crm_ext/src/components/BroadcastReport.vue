@@ -16,7 +16,7 @@
       <Button :label="__('Duplicate')" :loading="busy === 'duplicate'" @click="duplicate">
         <template #prefix><LucideCopy class="size-4" /></template>
       </Button>
-      <Button :label="__('Export report')" :loading="busy === 'export'" @click="exportReport">
+      <Button :label="__('Export report')" @click="exporting = true">
         <template #prefix><LucideDownload class="size-4" /></template>
       </Button>
       <Dropdown v-if="menuOptions.length" :options="menuOptions" placement="right">
@@ -374,6 +374,14 @@
     </template>
   </Dialog>
 
+  <ExportReportDialog
+    v-model:open="exporting"
+    :name="name"
+    :title="broadcast.title"
+    :channels="channels.map((ch) => ({ value: ch.channel, label: channelLabel(ch.channel) }))"
+    :initial="{ channel: perfChannel, status: statusFilter, search }"
+  />
+
   <!-- the email one recipient got, and how it reached them -->
   <EmailPreviewDialog
     v-model:open="sentEmail.open"
@@ -407,6 +415,7 @@
 // can no longer be changed.
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
+import ExportReportDialog from '@/components/ExportReportDialog.vue'
 import { siteTimeNow } from '@/utils'
 import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import LucideCalendarClock from '~icons/lucide/calendar-clock'
@@ -467,23 +476,10 @@ const SHOW_CLICKS = false
 const ICON_BUTTON =
   'inline-flex !size-6 !min-h-0 shrink-0 items-center justify-center rounded !border-0 !bg-transparent !p-0 text-ink-gray-6 hover:!bg-surface-gray-3 hover:text-ink-gray-9 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'
 
-const EXPORT_COLUMNS = [
-  ['recipient_name', 'Name'],
-  ['address', 'Address'],
-  ['channel', 'Channel'],
-  ['status', 'Status'],
-  ['sent_at', 'Sent at'],
-  ['delivered_at', 'Delivered at'],
-  ['opened_at', 'Opened at'],
-  ['read_at', 'Read at'],
-  ['clicked_at', 'Clicked at'],
-  ['failure_label', 'Failure reason'],
-  ['failure_reason', 'Failure details'],
-]
-
 const router = useRouter()
 const { $dialog } = globalStore()
 const busy = ref('')
+const exporting = ref(false)
 
 const channels = computed(() => props.broadcast.channels || [])
 
@@ -880,33 +876,6 @@ async function duplicate() {
     router.push({ name: 'Broadcast', params: { docname: copy.name } })
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not duplicate the broadcast'))
-  } finally {
-    busy.value = ''
-  }
-}
-
-function csvCell(value) {
-  const text = value === null || value === undefined ? '' : String(value)
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
-async function exportReport() {
-  busy.value = 'export'
-  try {
-    const res = await call(`${API}.get_broadcast_recipients`, { name: name.value, export: 1 })
-    const lines = [
-      EXPORT_COLUMNS.map(([, label]) => csvCell(__(label))).join(','),
-      ...(res?.rows || []).map((row) => EXPORT_COLUMNS.map(([key]) => csvCell(row[key])).join(',')),
-    ]
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = `${props.broadcast.title || name.value} - report.csv`
-    link.click()
-    URL.revokeObjectURL(link.href)
-    if (res?.truncated) toast.warning(__('The report holds the first rows only; the list is too long for one file.'))
-  } catch (err) {
-    toast.error(err.messages?.[0] || __('Could not export the report'))
   } finally {
     busy.value = ''
   }

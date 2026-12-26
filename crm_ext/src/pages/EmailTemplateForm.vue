@@ -3,12 +3,16 @@
     <template #left-header>
       <div class="flex items-center gap-2">
         <Breadcrumbs :items="breadcrumbs" />
+        <Badge v-if="doc && !doc.enabled" variant="subtle" theme="gray" :label="__('Disabled')" />
         <Badge v-if="dirty" variant="subtle" theme="orange" :label="__('Not saved')" />
       </div>
     </template>
     <template v-if="canWrite" #right-header>
-      <Button v-if="!isNew && perms.delete" theme="red" :label="__('Delete')" :disabled="saving" @click="confirmDelete" />
-      <Button variant="solid" :label="__('Save')" :loading="saving" :disabled="saving || (!isNew && !dirty)" @click="save" />
+      <template v-if="doc">
+        <Button :label="doc.enabled ? __('Disable') : __('Enable')" :loading="switching" :disabled="saving || switching" @click="switchEnabled" />
+        <Button v-if="perms.delete" theme="red" :label="__('Delete')" :disabled="saving || switching" @click="confirmDeleteTemplates([template], (kept) => kept.length || leaveDeleted())" />
+      </template>
+      <Button variant="solid" :label="__('Save')" :loading="saving" :disabled="saving || switching || (!isNew && !dirty)" @click="save" />
     </template>
   </LayoutHeader>
 
@@ -135,13 +139,13 @@ import TemplateButtonTool from '@/components/TemplateButtonTool.vue'
 import TemplateFileTool from '@/components/TemplateFileTool.vue'
 import TemplateLayout from '@/components/TemplateLayout.vue'
 import VariablePicker from '@/components/VariablePicker.vue'
-import { globalStore } from '@/stores/global'
 import { SUBJECT_MAX_LENGTH } from '@/templateTools.js'
 import { fileSize } from '@/utils/emailFile.js'
 import { fillVariable } from '@/utils/emailVariables.js'
 import { useLeaveGuard } from '@/utils/leaveGuard.js'
 import { codeFromRichText, dottedVariables } from '@/utils/htmlSource.js'
 import { isEmptyHtml, isSimpleHtml } from '@/utils/simpleHtml.js'
+import { confirmDeleteTemplates, setTemplateEnabled } from '@/utils/templateActions.js'
 import { SOURCES, loadFields } from '@/utils/templateVariables.js'
 import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, call, toast } from 'frappe-ui'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
@@ -156,7 +160,6 @@ const DOCTYPE = 'Email Template'
 const FILES_API = 'msuite_email.msuite_email.api.email_templates'
 
 const router = useRouter()
-const { $dialog } = globalStore()
 const isNew = computed(() => props.docname === 'new')
 const doc = ref(null)
 const form = reactive({ name: '', reference_doctype: 'CRM Lead', subject: '', content_type: 'Rich Text', body: '', attachments: [] })
@@ -474,29 +477,18 @@ async function save() {
   }
 }
 
-function confirmDelete() {
-  $dialog({
-    title: __('Delete {0}?', [props.docname]),
-    message: __('Broadcasts that use this template can no longer send with it. This cannot be undone.'),
-    size: 'sm',
-    actions: [
-      { label: __('Cancel'), onClick: ({ close }) => close() },
-      { label: __('Delete'), variant: 'solid', theme: 'red', onClick: ({ close }) => (close(), remove()) },
-    ],
-  })
+const template = computed(() => ({ doctype: DOCTYPE, name: props.docname, label: props.docname }))
+const switching = ref(false)
+async function switchEnabled() {
+  switching.value = true
+  // the switch saves the template: the next save of this page needs that newer record
+  const record = await setTemplateEnabled(template.value, !doc.value.enabled)
+  if (record) doc.value = record
+  switching.value = false
 }
 
-async function remove() {
-  saving.value = true
-  try {
-    await call('frappe.client.delete', { doctype: DOCTYPE, name: props.docname })
-    saved.value = JSON.stringify(form)
-    toast.success(__('Template deleted'))
-    router.push({ name: 'Templates', query: { kind: 'email' } })
-  } catch (err) {
-    showErrors({ save: err.messages?.[0] || __('Could not delete the template') })
-  } finally {
-    saving.value = false
-  }
+function leaveDeleted() {
+  saved.value = JSON.stringify(form)
+  router.push({ name: 'Templates', query: { kind: 'email' } })
 }
 </script>

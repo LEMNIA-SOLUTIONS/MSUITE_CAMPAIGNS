@@ -45,12 +45,17 @@ export function withCurrent(options, current) {
 }
 
 const VARIABLE = /\{\{([\p{L}\p{N}_]+)\}\}/gu
-const isNumber = (name) => /^\d+$/.test(name)
+export const isNumber = (name) => /^\d+$/.test(name)
 
 /** Each variable of a message once: numbers in number order, names as they appear. */
 export function variableNames(message) {
   const names = [...new Set([...(message || '').matchAll(VARIABLE)].map((m) => m[1]))]
   return names.every(isNumber) ? names.sort((a, b) => a - b) : names
+}
+
+/** The message with each variable replaced; one for which `replace` gives null stays as it is. */
+export function replaceVariables(message, replace) {
+  return (message || '').replace(VARIABLE, (whole, name) => replace(name) ?? whole)
 }
 
 /** One value per variable as the template stores them: "a,b", or "name=a,other=b" for named ones. */
