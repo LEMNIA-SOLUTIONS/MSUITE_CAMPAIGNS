@@ -130,37 +130,13 @@
     @saved="loadQuickFilters"
   />
 
-  <Dialog v-model:open="exporting" :title="__('Export {0}', [__(section.label)])" size="sm">
-    <template #default>
-      <div class="flex flex-col gap-3">
-        <FormControl
-          v-model="exportFormat"
-          type="select"
-          :label="__('Format')"
-          :options="[{ label: 'Excel', value: 'Excel' }, { label: 'CSV', value: 'CSV' }]"
-        />
-        <FormControl
-          v-if="selected.size"
-          v-model="exportScope"
-          type="select"
-          :label="__('Records')"
-          :options="[
-            { label: __('Selected ({0})', [selected.size]), value: 'selected' },
-            { label: search ? __('All matching the filters ({0})', [total]) : __('All ({0})', [total]), value: 'all' },
-          ]"
-        />
-        <p v-else class="text-sm text-ink-gray-6">
-          {{ search ? __('Exports the {0} records that match the filters.', [total]) : __('Exports all {0} records.', [total]) }}
-        </p>
-      </div>
-    </template>
-    <template #actions>
-      <div class="flex justify-end gap-2">
-        <Button :label="__('Cancel')" @click="exporting = false" />
-        <Button variant="solid" :label="__('Download')" :disabled="!total" @click="exportRows" />
-      </div>
-    </template>
-  </Dialog>
+  <ExportRecordsDialog
+    v-model:open="exporting"
+    :doctype="section.doctype"
+    :label="section.label"
+    :selected="[...selected]"
+    :filters="filters()"
+  />
 
   <!-- the bar CRM's own lists show when rows are selected -->
   <div
@@ -170,7 +146,7 @@
     <span class="text-base text-ink-gray-8">
       {{ __('{0} selected', [selected.size]) }}
     </span>
-    <Button :label="__('Export')" @click="openExport" />
+    <Button :label="__('Export')" @click="exporting = true" />
     <Button theme="red" :label="__('Delete')" :loading="deleting" @click="confirmDelete" />
     <Button variant="ghost" :aria-label="__('Clear selection')" @click="selected = new Set()">
       <LucideX class="size-4" />
@@ -184,6 +160,7 @@
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import ColumnsMenu from '@/components/ColumnsMenu.vue'
 import CustomizeQuickFilters from '@/components/CustomizeQuickFilters.vue'
+import ExportRecordsDialog from '@/components/ExportRecordsDialog.vue'
 import LucideRefreshCw from '~icons/lucide/refresh-cw'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
@@ -296,18 +273,6 @@ loadQuickFilters()
 // The "⋯" menu: as on CRM's own lists
 const customizing = ref(false)
 const exporting = ref(false)
-const exportFormat = ref('Excel')
-// With rows selected, the export is of those rows unless "All" is chosen
-const exportScope = ref('selected')
-
-function openExport() {
-  exportScope.value = selected.value.size ? 'selected' : 'all'
-  exporting.value = true
-}
-
-function exportingSelected() {
-  return exportScope.value === 'selected' && selected.value.size > 0
-}
 const menuOptions = computed(() => [
   {
     label: __('Import'),
@@ -317,7 +282,7 @@ const menuOptions = computed(() => [
   {
     label: __('Export'),
     icon: () => h(LucideUpload, { class: 'size-4' }),
-    onClick: openExport,
+    onClick: () => (exporting.value = true),
   },
   {
     label: __('Customize Quick Filters'),
@@ -326,21 +291,6 @@ const menuOptions = computed(() => [
   },
 ])
 
-// Downloads the selected or filtered records with Frappe's report export, as CRM does
-function exportRows() {
-  const params = new URLSearchParams({
-    file_format_type: exportFormat.value,
-    title: props.section.label,
-    doctype: props.section.doctype,
-    fields: JSON.stringify(['name', ...columns.value.map((c) => c.key)]),
-    filters: JSON.stringify(exportingSelected() ? [['name', 'in', [...selected.value]]] : filters()),
-    order_by: 'modified desc',
-    page_length: String(exportingSelected() ? selected.value.size : total.value || 0),
-    view: 'Report',
-  })
-  window.location.href = `/api/method/frappe.desk.reportview.export_query?${params}`
-  exporting.value = false
-}
 const quick = reactive({})
 // What is filtered on, as one string: tells a stale response from the current one
 const search = computed(() =>

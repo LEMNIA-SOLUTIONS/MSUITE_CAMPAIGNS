@@ -693,7 +693,7 @@ const CHANNEL_OPTIONS = [
     icon: LucideMessageCircle,
     fields: [
       { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', required: true },
-      { fieldname: 'whatsapp_template', label: 'Template', type: 'link', doctype: 'WhatsApp Templates', required: true },
+      { fieldname: 'whatsapp_template', label: 'Template', type: 'link', doctype: 'WhatsApp Templates', filters: { msuite_disabled: 0 }, required: true },
       { fieldname: 'variable_type', label: 'Variables', type: 'select', options: ['', 'Common', 'Unique'] },
       { fieldname: 'from_number', label: 'From number · optional', type: 'data' },
     ],

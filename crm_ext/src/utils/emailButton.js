@@ -59,6 +59,10 @@ export function buttonLink(value) {
   return `https://${raw}`
 }
 
+// `align` is for Outlook. Elsewhere it would let the text below flow beside the button, so the
+// style turns that off and the margins place it.
+const MARGINS = { left: '16px 0', center: '16px auto', right: '16px 0 16px auto' }
+
 /**
  * The button's HTML. `link` must already be checked with buttonLink().
  * `textColour` left empty picks white or black, whichever reads better.
@@ -73,9 +77,44 @@ export function buttonHtml({ text, link, colour, textColour, position }) {
   colour = normalizeColour(colour) || BUTTON_COLOURS[0].value
   textColour = normalizeColour(textColour) || textColourFor(colour)
   return (
-    `<table role="presentation" align="${align}" cellspacing="0" cellpadding="0" border="0" style="margin:16px ${align === 'center' ? 'auto' : '0'};">` +
+    `<table role="presentation" align="${align}" cellspacing="0" cellpadding="0" border="0" style="float:none;margin:${MARGINS[align]};">` +
     `<tr><td align="center" bgcolor="${colour}" style="border-radius:6px;background:${colour};">` +
     `<a href="${url}" target="_blank" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:600;line-height:1.2;color:${textColour};text-decoration:none;border-radius:6px;">${label}</a>` +
     `</td></tr></table>`
   )
+}
+
+/** Whether a table is a button from buttonHtml(): one coloured cell with only a link in it. */
+export function isButtonTable(table) {
+  const cells = table.querySelectorAll('td, th')
+  const link = cells[0]?.firstElementChild
+  return (
+    cells.length === 1 &&
+    !table.querySelector('table, img') &&
+    Boolean(normalizeColour(cells[0].getAttribute('bgcolor'))) &&
+    link?.nodeName === 'A' &&
+    cells[0].children.length === 1 &&
+    table.textContent.trim() === link.textContent.trim()
+  )
+}
+
+/** What buttonHtml() made a button from, to change it. */
+export function readButton(table) {
+  const link = table.querySelector('a')
+  const colour = normalizeColour(table.querySelector('td, th').getAttribute('bgcolor'))
+  const textColour = hexColour(link.style.color)
+  return {
+    text: link.textContent.trim(),
+    link: link.getAttribute('href') || '',
+    colour,
+    // '' is Auto
+    textColour: textColour === textColourFor(colour) ? '' : textColour || '',
+    position: BUTTON_POSITIONS.includes(table.getAttribute('align')) ? table.getAttribute('align') : 'center',
+  }
+}
+
+// The browser gives a colour as rgb(1, 2, 3)
+function hexColour(value) {
+  const parts = String(value || '').match(/^rgb\((\d+), (\d+), (\d+)\)$/)
+  return parts ? `#${parts.slice(1).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}` : normalizeColour(value)
 }

@@ -469,10 +469,11 @@ mit
 ### Fixed text for the variables of a WhatsApp template (2026-12-25)
 
 - A variable can have one text for everyone, instead of a field. The broadcast form starts such a variable as "Fixed text".
+- `msuite_disabled` ("Disabled") on `WhatsApp Templates`: a broadcast is not offered a disabled template, and a launch with it is refused. The status stays Meta's, and nothing changes on Meta. The CRM Templates page sets it (`broadcast/whatsapp_template_switch.py`).
 - The texts are kept in one place: the custom field `msuite_fixed_values` (JSON) of `WhatsApp Templates`. The CRM Templates page saves it.
 - Desk shows them as the column **Fixed Text** (`msuite_fixed_text`) of the variables table. `broadcast/template_fixed_values.py` keeps both sides equal on each save. Only a row that was changed counts, so a save by a web editor does not lose a text.
 - Both fields are made after each migrate, only when `msuite_whatsapp` is installed.
-- Backend-only install: the CRM Templates page opens a WhatsApp template in Desk when `msuite_frontend` is not installed. See `crm_ext/README.md`.
+- Backend-only install: the CRM Templates page has its own WhatsApp template form when `msuite_frontend` is not installed. See `crm_ext/README.md`.
 - Tests: `bench --site <site> run-tests --module msuite_campaigns.tests.test_template_fixed_values`.
 
 ### One Channel Message per person (2026-12-23)

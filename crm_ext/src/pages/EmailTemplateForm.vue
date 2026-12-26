@@ -3,12 +3,16 @@
     <template #left-header>
       <div class="flex items-center gap-2">
         <Breadcrumbs :items="breadcrumbs" />
+        <Badge v-if="doc && !doc.enabled" variant="subtle" theme="gray" :label="__('Disabled')" />
         <Badge v-if="dirty" variant="subtle" theme="orange" :label="__('Not saved')" />
       </div>
     </template>
     <template v-if="canWrite" #right-header>
-      <Button v-if="!isNew && perms.delete" theme="red" :label="__('Delete')" :disabled="saving" @click="confirmDelete" />
-      <Button variant="solid" :label="__('Save')" :loading="saving" :disabled="saving || (!isNew && !dirty)" @click="save" />
+      <template v-if="doc">
+        <Button :label="doc.enabled ? __('Disable') : __('Enable')" :loading="switching" :disabled="saving || switching" @click="switchEnabled" />
+        <Button v-if="perms.delete" theme="red" :label="__('Delete')" :disabled="saving || switching" @click="confirmDeleteTemplates([template], (kept) => kept.length || leaveDeleted())" />
+      </template>
+      <Button variant="solid" :label="__('Save')" :loading="saving" :disabled="saving || switching || (!isNew && !dirty)" @click="save" />
     </template>
   </LayoutHeader>
 
@@ -67,10 +71,10 @@
             <Button size="sm" variant="subtle" :label="__('Personalise')" @click="pickFor(addToContent)">
               <template #prefix><LucideUserPlus class="size-4" /></template>
             </Button>
-            <TemplateButtonTool :editor="buttonEditor" />
+            <TemplateButtonTool ref="buttonTool" :editor="buttonEditor" page-preview @draft="(button) => (draftButton = button)" />
           </template>
         </div>
-        <RichTextArea v-if="form.content_type === 'Rich Text'" ref="richArea" v-model="form.body" :label="__('Content')" :disabled="!canWrite" :add-picture="(file, position) => fileTool.pictureHtml(file, position)" @file="(file) => fileTool.choose(file)" @html="pasteHtml" @variable="pickFor" />
+        <RichTextArea v-if="form.content_type === 'Rich Text'" ref="richArea" v-model="form.body" :label="__('Content')" :disabled="!canWrite" :add-picture="(file, position) => fileTool.pictureHtml(file, position)" @file="(file) => fileTool.choose(file)" @html="pasteHtml" @variable="pickFor" @button="(values) => buttonTool.edit(values)" @position="(position) => buttonTool.setPosition(position)" @preview="(html) => (draftBody = html)" />
         <textarea
           v-else
           ref="htmlArea"
@@ -109,7 +113,7 @@
       </div>
 
       <template #preview>
-        <EmailTemplatePreview :subject="form.subject" :body="form.body" :fields="fields" />
+        <EmailTemplatePreview :subject="form.subject" :body="previewBody" :fields="fields" />
       </template>
     </TemplateLayout>
     <VariablePicker
@@ -135,13 +139,14 @@ import TemplateButtonTool from '@/components/TemplateButtonTool.vue'
 import TemplateFileTool from '@/components/TemplateFileTool.vue'
 import TemplateLayout from '@/components/TemplateLayout.vue'
 import VariablePicker from '@/components/VariablePicker.vue'
-import { globalStore } from '@/stores/global'
 import { SUBJECT_MAX_LENGTH } from '@/templateTools.js'
 import { fileSize } from '@/utils/emailFile.js'
 import { fillVariable } from '@/utils/emailVariables.js'
 import { useLeaveGuard } from '@/utils/leaveGuard.js'
+import { isButtonTable } from '@/utils/emailButton.js'
 import { codeFromRichText, dottedVariables } from '@/utils/htmlSource.js'
 import { isEmptyHtml, isSimpleHtml } from '@/utils/simpleHtml.js'
+import { confirmDeleteTemplates, setTemplateEnabled } from '@/utils/templateActions.js'
 import { SOURCES, loadFields } from '@/utils/templateVariables.js'
 import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, call, toast } from 'frappe-ui'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
@@ -156,7 +161,6 @@ const DOCTYPE = 'Email Template'
 const FILES_API = 'msuite_email.msuite_email.api.email_templates'
 
 const router = useRouter()
-const { $dialog } = globalStore()
 const isNew = computed(() => props.docname === 'new')
 const doc = ref(null)
 const form = reactive({ name: '', reference_doctype: 'CRM Lead', subject: '', content_type: 'Rich Text', body: '', attachments: [] })
@@ -248,9 +252,11 @@ function values() {
   }
 }
 
-/** Whether the rich text box can hold this HTML: a button or a designed email stays HTML. */
+/** Whether the rich text box can hold this HTML: a table that is not a button is a design, and stays HTML. */
 function isRichText(html) {
-  return isSimpleHtml(html) && !/<table\b/i.test(html)
+  if (!isSimpleHtml(html)) return false
+  const { body } = new DOMParser().parseFromString(html || '', 'text/html')
+  return [...body.querySelectorAll('table')].every(isButtonTable)
 }
 
 // ── HTML code in the wrong place ────────────────────────────────────────────
@@ -275,7 +281,7 @@ function setContentType(type) {
   if (type === 'HTML') form.body = codeFromRichText(form.body) || form.body
   delete errors.content_type
   if (type === 'Rich Text' && !isRichText(form.body)) {
-    errors.content_type = __('This content has a button or its own design, which rich text cannot keep. It stays as HTML.')
+    errors.content_type = __('This content has its own design, which rich text cannot keep. It stays as HTML.')
     return
   }
   form.content_type = type
@@ -407,11 +413,38 @@ function rememberCaret(event) {
   caret = [event.target.selectionStart, event.target.selectionEnd]
 }
 
-// "Insert Button": a button needs HTML, so rich text moves to HTML first, with its text
+// "Insert Button"
+const buttonTool = ref(null)
+const draftButton = ref(null) // the HTML of the one in the open form
+const draftBody = ref(null) // rich text with that button in it
+
+// Rich text shows it in the box itself, where it can be dragged
+watch(
+  () => [draftButton.value, form.content_type],
+  () => {
+    if (draftButton.value) richArea.value?.showDraft(draftButton.value)
+    else richArea.value?.dropDraft()
+  },
+  { flush: 'post' },
+)
+
+// The preview also shows a button that is still being made, where it will go
+const previewBody = computed(() => {
+  const { body, content_type } = form
+  if (!draftButton.value) return body
+  if (content_type === 'Rich Text') return draftBody.value ?? body
+  const [start, end] = caret || [body.length, body.length]
+  return body.slice(0, start) + draftButton.value + body.slice(end)
+})
+
 const buttonEditor = {
-  isRichText: () => form.content_type === 'Rich Text',
+  // rich text holds a button too: no notice about a switch to HTML
+  isRichText: () => false,
   async insert(html) {
-    if (form.content_type !== 'HTML') setContentType('HTML')
+    if (form.content_type === 'Rich Text') {
+      richArea.value?.keepDraft(html)
+      return
+    }
     const at = insertHtml(html)
     await nextTick()
     htmlArea.value?.focus()
@@ -441,6 +474,11 @@ async function showErrors(found) {
 }
 
 async function save() {
+  // the button in the open form is not part of the email yet
+  if (draftButton.value) {
+    buttonTool.value.remind()
+    return
+  }
   variableList.value?.finish()
   const found = validate()
   await showErrors(found)
@@ -474,29 +512,18 @@ async function save() {
   }
 }
 
-function confirmDelete() {
-  $dialog({
-    title: __('Delete {0}?', [props.docname]),
-    message: __('Broadcasts that use this template can no longer send with it. This cannot be undone.'),
-    size: 'sm',
-    actions: [
-      { label: __('Cancel'), onClick: ({ close }) => close() },
-      { label: __('Delete'), variant: 'solid', theme: 'red', onClick: ({ close }) => (close(), remove()) },
-    ],
-  })
+const template = computed(() => ({ doctype: DOCTYPE, name: props.docname, label: props.docname }))
+const switching = ref(false)
+async function switchEnabled() {
+  switching.value = true
+  // the switch saves the template: the next save of this page needs that newer record
+  const record = await setTemplateEnabled(template.value, !doc.value.enabled)
+  if (record) doc.value = record
+  switching.value = false
 }
 
-async function remove() {
-  saving.value = true
-  try {
-    await call('frappe.client.delete', { doctype: DOCTYPE, name: props.docname })
-    saved.value = JSON.stringify(form)
-    toast.success(__('Template deleted'))
-    router.push({ name: 'Templates', query: { kind: 'email' } })
-  } catch (err) {
-    showErrors({ save: err.messages?.[0] || __('Could not delete the template') })
-  } finally {
-    saving.value = false
-  }
+function leaveDeleted() {
+  saved.value = JSON.stringify(form)
+  router.push({ name: 'Templates', query: { kind: 'email' } })
 }
 </script>
