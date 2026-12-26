@@ -271,12 +271,15 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 		}
 		row = broadcast_api.list_broadcasts(filters=json.dumps([["name", "=", broadcast.name]]))["rows"][0]
 		self.assertEqual({c["channel"]: c["planned_recipient_count"] for c in row["channels"]}, detail)
-		self.assertEqual(row["recipient_count"], max(detail.values()))
+		self.assertEqual(
+			row["recipient_count"], broadcast_api.get_broadcast(broadcast.name)["planned_recipient_count"]
+		)
 		return detail
 
 	def test_count_follows_the_rules_of_a_launch(self):
 		"""Every kind of person, on every channel: the count is the number of people contacts_for returns."""
 		from msuite_campaigns.audience.doctype.recipient_list.recipient_list import count_reachable
+		from msuite_campaigns.broadcast.planned_counts import people_on
 
 		phone = {"phone_e164": "+14155550100", "phone_status": "Valid"}
 		contacts = [
@@ -300,7 +303,8 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 		frappe.db.set_value("Recipient Contact", rl.contacts[1].name, "email_normalized", "abc@")
 		rl.reload()
 
-		counts = count_reachable([rl.name, empty.name, "ZZ no such list"])
+		reached = count_reachable([rl.name, empty.name, "ZZ no such list"])
+		counts = {name: {c: people_on(planned, [c]) for c in ALL_CHANNELS} for name, planned in reached.items()}
 		self.assertEqual(counts[rl.name], {channel: len(rl.contacts_for(channel)) for channel in ALL_CHANNELS})
 		self.assertEqual(counts[rl.name], {CHANNEL_WHATSAPP: 9, CHANNEL_EMAIL: 8, CHANNEL_SMS: 7})
 		self.assertEqual(set(counts), {rl.name})

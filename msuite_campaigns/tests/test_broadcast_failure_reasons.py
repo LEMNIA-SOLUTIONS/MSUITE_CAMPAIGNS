@@ -56,3 +56,30 @@ class TestFailureLabel(unittest.TestCase):
 		self.assertEqual(failure_label("Template was deleted"), "Template was deleted")
 		self.assertEqual(failure_label("KeyError: 'subject' (line 42)"), "Could not be sent")
 		self.assertEqual(failure_label(""), "")
+
+	def test_whatsapp_marketing_limit_says_when_to_try_again(self):
+		"""Meta's 131049 text repeats itself and does not say what to do."""
+		words = "This message was not delivered to maintain healthy ecosystem engagement."
+		expected = "Meta limit: too many marketing messages, try again in 24 to 48 hours"
+		self.assertEqual(failure_label(f"[131049] {words}: {words}", "131049"), expected)
+		self.assertEqual(failure_label(f"[131049] {words}: {words}"), expected)
+		self.assertEqual(failure_label("Not delivered", "131049"), expected)
+
+	def test_whatsapp_errors_do_not_get_email_labels(self):
+		"""Words such as "too many" or "blocked" belong to the email rules too."""
+		cases = {
+			"[131056] (Business Account, Consumer Account) pair rate limit hit: Too many messages":
+				"Too many messages to this person in a short time. Wait a while, then try again.",
+			"(#131026) Message undeliverable":
+				"WhatsApp could not deliver this. The number may not be on WhatsApp, or the app may need an update.",
+			"[199999] Sender blocked: Too many reports": "Sender blocked: Too many reports",
+			"[199999] New problem: New problem.": "New problem",
+			"[199999]": "WhatsApp gave no reason.",
+		}
+		for raw, expected in cases.items():
+			with self.subTest(raw=raw):
+				self.assertEqual(failure_label(raw), expected)
+
+	def test_smtp_reply_code_is_not_a_whatsapp_code(self):
+		"""An SMTP code as the adapter code still uses the email rules."""
+		self.assertEqual(failure_label("(550, b'5.1.1 user unknown')", "550"), "Mailbox does not exist")

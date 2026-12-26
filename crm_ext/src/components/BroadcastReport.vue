@@ -84,14 +84,14 @@
             </button>
           </div>
         </div>
-        <!-- every number in one row -->
-        <div class="grid" :class="GRID_COLS[metrics.length] || 'grid-cols-5'">
+        <!-- every number in one row; on a narrow screen in more rows, so that no label is cut -->
+        <div class="overflow-hidden">
+        <div class="metrics grid" :class="GRID_COLS[metrics.length] || 'grid-cols-5'">
           <div
-            v-for="(step, idx) in metrics"
+            v-for="step in metrics"
             :key="step.label"
-            class="flex min-w-0 flex-col gap-1 border-outline-gray-2 px-4 py-3.5"
+            class="flex min-w-0 flex-col gap-1 border-l border-t border-outline-gray-2 px-4 py-3.5"
             :class="[
-              idx > 0 && 'border-l',
               step.filter && 'cursor-pointer',
               step.filter && (statusFilter === step.filter ? 'bg-surface-gray-2' : 'hover:bg-surface-gray-1'),
             ]"
@@ -127,6 +127,7 @@
             </dl>
           </div>
         </div>
+        </div>
         <!-- who it left out, and why -->
         <div v-if="shownSkipped.total" class="border-t border-outline-gray-2 px-5 py-3 text-base">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -146,7 +147,7 @@
             <div
               v-for="(person, idx) in shownSkipped.rows"
               :key="idx"
-              class="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.3fr)] gap-3 px-3 py-2 text-sm"
+              class="skipped-row grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.3fr)] gap-3 px-3 py-2 text-sm"
             >
               <span class="truncate text-ink-gray-9">{{ person.name || '—' }}</span>
               <span class="truncate text-ink-gray-6">
@@ -186,10 +187,11 @@
             </TextInput>
           </div>
           <div
-            class="grid gap-4 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6"
+            class="person-row grid gap-4 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6"
+            :class="perfChannels.length > 1 && 'has-channels'"
             :style="rowGrid"
           >
-            <span>{{ __('Contact') }}</span>
+            <span class="person">{{ __('Contact') }}</span>
             <span v-for="ch in perfChannels" :key="ch.channel">{{ channelLabel(ch.channel) }}</span>
           </div>
           <!-- one row per person, with a column for each channel -->
@@ -197,9 +199,10 @@
             v-for="person in recipients"
             :key="person.name"
             :style="rowGrid"
-            class="grid items-center gap-4 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"
+            class="person-row grid items-center gap-4 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"
+            :class="perfChannels.length > 1 && 'has-channels'"
           >
-            <span class="flex min-w-0 items-center gap-3">
+            <span class="person flex min-w-0 items-center gap-3">
               <span
                 class="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-gray-3 text-sm font-medium text-ink-gray-8"
               >
@@ -209,8 +212,8 @@
                 <span class="truncate font-medium leading-5 text-ink-gray-9" :title="personName(person)">
                   {{ personName(person) }}
                 </span>
-                <!-- the phone number and the email address, on two lines when they do not fit on one -->
-                <span class="flex min-w-0 flex-wrap gap-x-3 text-sm leading-5 text-ink-gray-5">
+                <!-- the email address, and the phone number below it -->
+                <span class="flex min-w-0 flex-col text-sm leading-5 text-ink-gray-5">
                   <span v-for="address in addresses(person)" :key="address" class="max-w-full truncate" :title="address">
                     {{ address }}
                   </span>
@@ -748,7 +751,7 @@ function toggleStatusFilter(status) {
 }
 
 const rowGrid = computed(() => ({
-  gridTemplateColumns: `minmax(0, 2fr) repeat(${perfChannels.value.length || 1}, minmax(0, 1fr))`,
+  '--channels': perfChannels.value.length || 1,
 }))
 
 function messagesOn(person, channel) {
@@ -756,15 +759,24 @@ function messagesOn(person, channel) {
 }
 
 function personName(person) {
-  return person.recipient_name || person.messages[0].address
+  return person.recipient_name || addresses(person)[0]
 }
 
+// Email first, whichever channel was sent first
 function addresses(person) {
-  return [...new Set(person.messages.map((message) => message.address))]
+  const isEmail = (message) => message.channel === 'Email'
+  const messages = [...person.messages.filter(isEmail), ...person.messages.filter((message) => !isEmail(message))]
+  return [...new Set(messages.map((message) => message.address))]
 }
 
-// The plain reason, then the provider's own words when they say more
+// Meta's error code, at the start of a WhatsApp failure: "[131049] ..." or "(#131026) ..."
+const META_CODE = /^\s*(?:\[(\d+)\]|\(#(\d+)\))/
+
+// The plain reason, then the provider's own words when they say more. For WhatsApp only the
+// error code: Meta's words are already explained, and stay in the exported report.
 function failureText(message) {
+  const code = message.failure_label && message.failure_reason?.match(META_CODE)
+  if (code) return `${message.failure_label} ${__('(Error {0})', [code[1] || code[2]])}`
   return [...new Set([message.failure_label, message.failure_reason])].filter(Boolean).join(' — ')
 }
 
@@ -1070,3 +1082,35 @@ function initial(person) {
   return (personName(person) || '?').trim().charAt(0).toUpperCase()
 }
 </script>
+
+<style scoped>
+/* CRM's stylesheet loads after this app's, so its plain utilities would beat
+   responsive ones here: what changes with the width is set in this style. */
+
+/* each number draws its left and top line; the outer ones are cut off */
+.metrics {
+  margin: -1px 0 0 -1px;
+}
+.person-row {
+  grid-template-columns: minmax(0, 2fr) repeat(var(--channels), minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  }
+}
+@media (max-width: 639px) {
+  /* the contact on its own line, and the channels below it */
+  .person-row.has-channels {
+    grid-template-columns: repeat(var(--channels), minmax(0, 1fr));
+    row-gap: 0.5rem;
+  }
+  .person-row.has-channels .person {
+    grid-column: 1 / -1;
+  }
+  .skipped-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+}
+</style>

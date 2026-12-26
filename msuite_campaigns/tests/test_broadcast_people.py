@@ -10,8 +10,12 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from msuite_campaigns.broadcast.api.v1.broadcast import get_broadcast_recipients
+from msuite_campaigns.audience.doctype.recipient_list.recipient_list import count_reachable
+from msuite_campaigns.broadcast.api.v1.broadcast import get_broadcast, get_broadcast_recipients
+from msuite_campaigns.broadcast.counters import refresh_counters
+from msuite_campaigns.broadcast.planned_counts import people_on
 from msuite_campaigns.broadcast.recipients import bulk_insert_recipients
+from msuite_campaigns.patches import correct_recipient_totals_and_sent_times as correct_totals
 
 ASHA = {"full_name": "Asha", "phone": "+919876543210", "email": "asha@example.com"}
 RAVI = {"full_name": "Ravi", "phone": "+919876543211", "email": "ravi@example.com"}
@@ -95,3 +99,43 @@ class TestBroadcastPeople(IntegrationTestCase):
 
 	def test_one_row_per_message_stays_the_default(self) -> None:
 		self.assertEqual(get_broadcast_recipients(self.broadcast.name)["total"], 4)
+
+	def _saved_total(self) -> int:
+		return frappe.db.get_value("Broadcast", self.broadcast.name, "total_recipients")
+
+	def test_the_saved_total_is_the_number_of_people_in_the_report(self) -> None:
+		"""Each channel has 2 messages, but they reach 3 people."""
+		for channel in ("WhatsApp", "Email"):
+			refresh_counters(self.broadcast.name, channel)
+		self.assertEqual((self._saved_total(), self._people()[1]), (3, 3))
+
+	def test_a_delivery_result_does_not_count_the_people_again(self) -> None:
+		refresh_counters(self.broadcast.name, "Email")
+		with patch("msuite_campaigns.broadcast.people.get_people") as count:
+			refresh_counters(self.broadcast.name, "Email")
+		count.assert_not_called()
+
+	def test_a_draft_plans_as_many_people_as_a_launch_reaches(self) -> None:
+		frappe.db.set_value(
+			"Recipient Contact", {"parent": self.list.name}, {"phone_status": "Valid", "phone_type": "Mobile"}
+		)
+		frappe.db.set_value("Recipient Contact", {"parent": self.list.name, "full_name": "Ravi"}, "unsubscribed_email", 1)
+		planned = count_reachable([self.list.name])[self.list.name]
+		self.assertEqual(people_on(planned, ["WhatsApp"]), 2)
+		self.assertEqual(people_on(planned, ["Email"]), 2)
+		self.assertEqual(people_on(planned, ["WhatsApp", "Email"]), 3)
+		self.assertEqual(get_broadcast(self.broadcast.name)["planned_recipient_count"], 3)
+
+	def test_the_patch_corrects_old_totals_and_sent_times(self) -> None:
+		for channel in ("WhatsApp", "Email"):
+			refresh_counters(self.broadcast.name, channel)
+		frappe.db.set_value("Broadcast", self.broadcast.name, "total_recipients", 2)
+		of = {"broadcast": self.broadcast.name}
+		arrived = frappe.db.get_value("Channel Message", {**of, "recipient_address": ASHA["phone"]})
+		waiting = frappe.db.get_value("Channel Message", {**of, "recipient_address": RAVI["phone"]})
+		at = "2026-12-01 10:00:00"
+		frappe.db.set_value("Channel Message", arrived, {"status": "delivered", "delivered_at": at, "sent_at": None})
+		correct_totals.execute()
+		self.assertEqual(self._saved_total(), 3)
+		self.assertEqual(str(frappe.db.get_value("Channel Message", arrived, "sent_at"))[:19], at)
+		self.assertIsNone(frappe.db.get_value("Channel Message", waiting, "sent_at"))

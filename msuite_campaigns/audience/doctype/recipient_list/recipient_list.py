@@ -594,34 +594,50 @@ class RecipientList(Document):
 		return rejected
 
 
-def count_reachable(lists: list[str]) -> dict[str, dict[str, int]]:
-	"""Count whom a broadcast reaches, per list and channel, without loading the contacts.
+def count_reachable(lists: list[str]) -> dict[str, dict[frozenset[str], int]]:
+	"""Count whom a broadcast reaches, per list, without loading the contacts.
 
 	It has the rules of `RecipientList.contacts_for`: change both together. Only the check of
-	the email format is simpler here. Does not check permissions.
+	the email format is simpler here. Contacts with the same address are one person, as in
+	`broadcast.people.get_people`. Does not check permissions.
 
 	Args:
 		lists: Names of Recipient Lists.
 
 	Returns:
-		dict: {list: {channel: people}}. A list without contacts is not in it.
+		dict: {list: {channels: people}}, where `channels` are all those that reach these people.
+			`planned_counts.people_on` adds them up. A list that reaches nobody is not in it.
 	"""
 	if not lists:
 		return {}
-	# ponytail: reads every contact of the lists, about 0.2 s for 20,000. Save the counts on
+	# ponytail: reads every contact of the lists, under a second for 20,000. Save the counts on
 	# the list if that gets too slow, and update them on each unsubscribe.
 	rows = frappe.db.sql(
 		"""
-		SELECT parent,
-			COUNT(DISTINCT CASE WHEN email_normalized LIKE %(email)s AND IFNULL(unsubscribed_email, 0) = 0
-				AND LOWER(IFNULL(email_status, '')) NOT IN %(refused)s THEN LOWER(email_normalized) END) AS email,
-			COUNT(DISTINCT CASE WHEN phone_status = %(valid)s AND phone_e164 != '' AND phone_type IN %(whatsapp_types)s
-				AND IFNULL(unsubscribed_whatsapp, 0) = 0 THEN phone_e164 END) AS whatsapp,
-			COUNT(DISTINCT CASE WHEN phone_status = %(valid)s AND phone_e164 != '' AND phone_type IN %(sms_types)s
-				AND IFNULL(unsubscribed_sms, 0) = 0 THEN phone_e164 END) AS sms
-		FROM `tabRecipient Contact`
-		WHERE parenttype = 'Recipient List' AND parent IN %(lists)s
-		GROUP BY parent
+		WITH contact AS (
+			SELECT parent,
+				MIN(idx) OVER (PARTITION BY parent, LOWER(email_normalized)) AS email_person,
+				MIN(idx) OVER (PARTITION BY parent, phone_e164) AS phone_person,
+				IFNULL(email_normalized LIKE %(email)s AND IFNULL(unsubscribed_email, 0) = 0
+					AND LOWER(IFNULL(email_status, '')) NOT IN %(refused)s, 0) AS email,
+				IFNULL(phone_status = %(valid)s AND phone_e164 != '' AND phone_type IN %(whatsapp_types)s
+					AND IFNULL(unsubscribed_whatsapp, 0) = 0, 0) AS whatsapp,
+				IFNULL(phone_status = %(valid)s AND phone_e164 != '' AND phone_type IN %(sms_types)s
+					AND IFNULL(unsubscribed_sms, 0) = 0, 0) AS sms
+			FROM `tabRecipient Contact`
+			WHERE parenttype = 'Recipient List' AND parent IN %(lists)s
+		), person AS (
+			SELECT parent, person, MAX(email) AS email, MAX(whatsapp) AS whatsapp, MAX(sms) AS sms
+			FROM (
+				SELECT parent, email_person AS person, 1 AS email, 0 AS whatsapp, 0 AS sms FROM contact WHERE email
+				UNION ALL
+				SELECT parent, phone_person, 0, whatsapp, sms FROM contact WHERE whatsapp OR sms
+			) AS message
+			GROUP BY parent, person
+		)
+		SELECT parent, email, whatsapp, sms, COUNT(*) AS people
+		FROM person
+		GROUP BY parent, email, whatsapp, sms
 		""",
 		{
 			"lists": lists,
@@ -633,9 +649,12 @@ def count_reachable(lists: list[str]) -> dict[str, dict[str, int]]:
 		},
 		as_dict=True,
 	)
-	return {
-		row.parent: {CHANNEL_EMAIL: row.email, CHANNEL_WHATSAPP: row.whatsapp, CHANNEL_SMS: row.sms} for row in rows
-	}
+	counts: dict[str, dict[frozenset[str], int]] = {}
+	for row in rows:
+		reached_by = {CHANNEL_EMAIL: row.email, CHANNEL_WHATSAPP: row.whatsapp, CHANNEL_SMS: row.sms}
+		channels = frozenset(channel for channel, reached in reached_by.items() if reached)
+		counts.setdefault(row.parent, {})[channels] = row.people
+	return counts
 
 
 def _as_dict(contact) -> dict:

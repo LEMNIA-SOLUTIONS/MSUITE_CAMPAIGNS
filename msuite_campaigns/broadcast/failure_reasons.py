@@ -13,6 +13,9 @@ keeps the raw text as the details.
 Rules are checked in order; the first match wins. SMTP reply codes and the
 enhanced status codes (RFC 3463, such as 5.1.1) are matched as well as the
 usual wording, since servers word the same reply differently.
+
+A WhatsApp failure is recognised by Meta's error code, before the email rules.
+Meta's list: https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes/
 """
 
 from __future__ import annotations
@@ -37,6 +40,41 @@ _CODE_LABELS: dict[str, str] = {
 	AWS_INVALID_NUMBER_ERROR_CODE: "Number cannot get WhatsApp messages",
 	AWS_HOLD_EXPIRED_ERROR_CODE: "Not sent: the WhatsApp account was blocked for too long",
 }
+
+# What went wrong and what to do, by Meta error code. A waiting time only where Meta gives one
+# (for 131049 "at least 24 hours"; a retry can still be refused, so up to 48 is said).
+_META_LABELS: dict[str, str] = {
+	"131049": "Meta limit: too many marketing messages, try again in 24 to 48 hours",
+	"131050": "This person stopped marketing messages from your business on WhatsApp. Do not send again.",
+	"130472": "WhatsApp did not deliver this because the person is in a Meta marketing experiment.",
+	"131026": "WhatsApp could not deliver this. The number may not be on WhatsApp, or the app may need an update.",
+	"131047": "More than 24 hours since this person last replied. Send a template message instead.",
+	"131048": "WhatsApp limited this sender because people blocked or reported it. Check its quality in WhatsApp Manager.",
+	"131056": "Too many messages to this person in a short time. Wait a while, then try again.",
+	"130429": "Too many messages sent at once. Try again later.",
+	"80007": "The WhatsApp account reached its sending limit. Try again later.",
+	"131042": "Payment problem on the WhatsApp account. Check its billing in Meta.",
+	"131031": "The WhatsApp account is restricted or disabled. Check it in WhatsApp Manager.",
+	"368": "The WhatsApp account is restricted for breaking a policy. Check it in WhatsApp Manager.",
+	"190": "The WhatsApp account's connection has expired. Connect it again.",
+	"131045": "The sending number is not registered on WhatsApp. Register it, then try again.",
+	"133010": "The sending number is not registered on WhatsApp. Register it, then try again.",
+	"131021": "The sender and the recipient are the same number.",
+	"131053": "The template's picture, video or file could not be uploaded. Check its type.",
+	"131000": "Something went wrong at WhatsApp. Try again.",
+	"131016": "WhatsApp is not available right now. Try again later.",
+	"131057": "The WhatsApp account is under maintenance. Try again later.",
+	"132000": "The number of template variables does not match the template. Check Template variables.",
+	"132001": "The template does not exist in this language or is not approved.",
+	"132005": "The message is too long once the template variables are filled.",
+	"132007": "The template breaks a WhatsApp content policy. Edit it.",
+	"132012": "A template variable has the wrong format. Check Template variables.",
+	"132015": "WhatsApp paused this template for low quality. Edit it and wait for approval.",
+	"132016": "WhatsApp disabled this template for low quality. Create a new one.",
+}
+
+# `[131049] Title: details`, as the WhatsApp app stores Meta's answer; `(#131026) ...` from a refused request.
+_META_ERROR = re.compile(r"^\s*(?:\[(\d+)\]|\(#(\d+)\))\s*(.*)$", re.DOTALL)
 
 # (label, pattern) pairs, checked against the lowercased raw text.
 _RULES: tuple[tuple[str, str], ...] = (
@@ -86,6 +124,22 @@ _COMPILED = tuple((label, re.compile(pattern)) for label, pattern in _RULES)
 _TECHNICAL = re.compile(r"[{}()\[\]]|b'|b\"|traceback|exception|error:|\b[245]\d\d\b|\bhttp \d{3}\b", re.IGNORECASE)
 
 
+def _meta_label(raw: str, error_code: str | None) -> str:
+	"""The reason of a WhatsApp failure; empty when it is not one."""
+	match = _META_ERROR.match(raw)
+	code = (match[1] or match[2]) if match else str(error_code or "").strip()
+	if code in _META_LABELS:
+		return _(_META_LABELS[code])
+	if not match:
+		return ""
+	# A code not listed: Meta's own words, once ("Title: Title." repeats itself)
+	title, _sep, details = match[3].strip().partition(": ")
+	words = title.strip().rstrip(":")
+	if details and not details.strip(" .").lower().startswith(words.strip(" .").lower()):
+		words = f"{words}: {details.strip()}"
+	return words or _("WhatsApp gave no reason.")
+
+
 def failure_label(failure_reason: str | None, error_code: str | None = None) -> str:
 	"""Return a short, plain-language reason for a failed delivery.
 
@@ -99,6 +153,8 @@ def failure_label(failure_reason: str | None, error_code: str | None = None) -> 
 	raw = (failure_reason or "").strip()
 	if error_code in _CODE_LABELS:
 		return _(_CODE_LABELS[error_code])
+	if meta := _meta_label(raw, error_code):
+		return meta
 	if not raw:
 		return ""
 

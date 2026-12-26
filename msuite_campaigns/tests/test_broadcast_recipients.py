@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, add_to_date, now_datetime
 
 from msuite_campaigns.tests import recipient_rows
 from msuite_campaigns.broadcast.constants import (
@@ -200,17 +200,20 @@ class TestBroadcastRecipients(IntegrationTestCase):
 		)
 		self.assertEqual(rec.status, "Delivered")
 		self.assertIsNotNone(rec.delivered_at)
+		self.assertEqual(rec.sent_at, rec.delivered_at)
 
-		# Later Sent arrives (lower rank 2 vs 3)
-		applied_sent = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Sent", sent_at=now)
+		# Later Sent arrives (lower rank 2 vs 3), and tells when it was really sent
+		sent = add_to_date(now, seconds=-5).replace(microsecond=0)
+		applied_sent = recipient_rows.apply_by_id(b.name, "WhatsApp", pm_id, "Sent", sent_at=sent)
 		self.assertFalse(applied_sent)
 
 		# State has not regressed
 		rec_after = recipient_rows.get_value(
 			{"broadcast": b.name, "channel": "WhatsApp", "provider_message_id": pm_id},
-			["status", "delivered_at"],
+			["status", "delivered_at", "sent_at"],
 			as_dict=True,
 		)
+		self.assertEqual(rec_after.sent_at.replace(microsecond=0), sent)
 		self.assertEqual(rec_after.status, "Delivered")
 
 	def test_read_then_delivered_stays_read(self):

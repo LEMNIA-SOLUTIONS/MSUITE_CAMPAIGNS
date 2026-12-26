@@ -2,12 +2,12 @@
   <Teleport v-if="showHeader" to="#app-header">
     <slot>
       <header
-        class="flex h-10.5 items-center justify-between py-[7px] sm:pl-5 pl-2"
+        class="msuite-header flex h-10.5 items-center justify-between py-[7px] sm:pl-5 pl-2"
       >
-        <div class="flex items-center gap-2">
+        <div class="msuite-header-title flex items-center gap-2">
           <slot name="left-header" />
         </div>
-        <div class="flex items-center gap-2">
+        <div class="msuite-header-actions flex items-center gap-2">
           <slot name="right-header" class="flex items-center gap-2" />
         </div>
       </header>
