@@ -229,6 +229,19 @@ AWS_META_LIMIT_RETRY_HOURS: int = 72
 # On the people of a file that AWS did not send
 FILE_REJECTED_ERROR_CODE: str = "AWS_FILE_REJECTED"
 
+# Why AWS skipped a person before it called Meta. A pause after META_LIMIT_ERROR_CODE ends by itself
+AWS_PAUSED_ERROR_CODE: str = "SUPPRESSED_COOLDOWN"
+AWS_OPTED_OUT_ERROR_CODE: str = "SUPPRESSED_OPT_OUT"
+AWS_INVALID_NUMBER_ERROR_CODE: str = "SUPPRESSED_INVALID"
+AWS_HOLD_EXPIRED_ERROR_CODE: str = "BREAKER_HOLD_EXPIRED"
+# These people are never sent to again, also when someone picks them for a Retry
+NEVER_RETRY_ERROR_CODES: tuple[str, ...] = (
+	"INVALID_ADDRESS",
+	AWS_OPTED_OUT_ERROR_CODE,
+	AWS_INVALID_NUMBER_ERROR_CODE,
+)
+MAX_FAILURES_PER_REQUEST: int = 1000
+
 # In-flight recipient statuses preventing completion
 PENDING_RECIPIENT_STATUSES: tuple[str, ...] = ("Queued", "Retrying", "Sending")
 

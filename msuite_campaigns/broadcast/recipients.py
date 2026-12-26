@@ -18,6 +18,7 @@ from msuite_campaigns.broadcast.constants import (
 	CHANNEL_EMAIL,
 	FILE_REJECTED_ERROR_CODE,
 	META_LIMIT_ERROR_CODE,
+	NEVER_RETRY_ERROR_CODES,
 	RECIPIENT_INSERT_BATCH,
 	RECIPIENT_NAME_LENGTH,
 	RECIPIENT_STATUS_RANK,
@@ -905,7 +906,7 @@ def requeue_failed_recipient(broadcast: str, recipient: str) -> str | None:
 	"""Re-queue one failed recipient someone chose to send again.
 
 	Unlike Retry failed, it does not ask is_retryable: a person picked this
-	row. An invalid address is still never sent again.
+	row. One with a NEVER_RETRY_ERROR_CODES code is still never sent again.
 
 	Returns:
 		str | None: The recipient's channel when it moved to 'Retrying', else None.
@@ -930,9 +931,9 @@ def requeue_failed_recipient(broadcast: str, recipient: str) -> str | None:
 			`modified` = %(now)s
 		WHERE `name` = %(recipient)s
 		  AND `status` = 'failed'
-		  AND IFNULL(`error_code`, '') != 'INVALID_ADDRESS'
+		  AND IFNULL(`error_code`, '') NOT IN %(never)s
 		""",
-		{"recipient": recipient, "now": now_datetime()},
+		{"recipient": recipient, "now": now_datetime(), "never": NEVER_RETRY_ERROR_CODES},
 	)
 	return channel if frappe.db._cursor.rowcount else None
 

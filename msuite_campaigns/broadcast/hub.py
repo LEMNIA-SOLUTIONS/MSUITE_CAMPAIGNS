@@ -544,16 +544,21 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 	"""Send one failed recipient again: requeue it and start its channel.
 
 	One WhatsApp message is sent by itself, see `quick_retry`. Anything else goes the way of its
-	channel, which can be AWS (`_send_again`).
+	channel, which can be AWS (`_send_again`). So does a person whom AWS paused because of Meta's
+	marketing limit: only AWS knows when the pause ends.
 
 	Side effects:
 		Updates the recipient, channel and Broadcast status, clears the error of the earlier
 		launch, and enqueues delivery.
 	"""
 	from msuite_campaigns.broadcast import aws, lifecycle, quick_retry
+	from msuite_campaigns.broadcast.constants import AWS_PAUSED_ERROR_CODE
+	from msuite_campaigns.broadcast.recipients import get_recipient
 
+	failed = get_recipient({"name": recipient, "broadcast": broadcast}, ["error_code"])
+	is_paused = failed and failed.error_code == AWS_PAUSED_ERROR_CODE
 	statuses = lifecycle.retry_recipient(broadcast, recipient)
-	if quick_retry.can_send_alone(broadcast, recipient):
+	if not is_paused and quick_retry.can_send_alone(broadcast, recipient):
 		_clear_launch_error(broadcast, list(statuses))
 		for channel in statuses:
 			aws.close_launch(broadcast, channel)

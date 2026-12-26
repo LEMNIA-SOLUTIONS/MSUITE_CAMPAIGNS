@@ -912,10 +912,13 @@ async function exportReport() {
   }
 }
 
-// One failed recipient sent again. An invalid address can't be, and a channel
+// The server refuses these too: NEVER_RETRY_ERROR_CODES in broadcast/constants.py
+const NEVER_RETRY = ['INVALID_ADDRESS', 'SUPPRESSED_OPT_OUT', 'SUPPRESSED_INVALID']
+
+// One failed recipient sent again. Some can never be, and a channel
 // still sending picks up nothing new, so those get no Retry.
 function canRetry(person) {
-  if (person.status !== 'Failed' || person.error_code === 'INVALID_ADDRESS') return false
+  if (person.status !== 'Failed' || NEVER_RETRY.includes(person.error_code)) return false
   const ch = channels.value.find((c) => c.channel === person.channel)
   return !ch || ['Failed', 'Partially Failed'].includes(ch.status)
 }

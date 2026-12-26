@@ -21,10 +21,21 @@ import re
 
 from frappe import _
 
-# Error codes set by the channel adapters before anything is sent.
+from msuite_campaigns.broadcast.constants import (
+	AWS_HOLD_EXPIRED_ERROR_CODE,
+	AWS_INVALID_NUMBER_ERROR_CODE,
+	AWS_OPTED_OUT_ERROR_CODE,
+	AWS_PAUSED_ERROR_CODE,
+)
+
+# Error codes set by the channel adapters or by AWS before anything is sent.
 _CODE_LABELS: dict[str, str] = {
 	"INVALID_ADDRESS": "Invalid email address",
 	"OPTED_OUT": "Unsubscribed",
+	AWS_PAUSED_ERROR_CODE: "Meta's marketing limit: paused for now, try again later",
+	AWS_OPTED_OUT_ERROR_CODE: "Opted out of marketing messages",
+	AWS_INVALID_NUMBER_ERROR_CODE: "Number cannot get WhatsApp messages",
+	AWS_HOLD_EXPIRED_ERROR_CODE: "Not sent: the WhatsApp account was blocked for too long",
 }
 
 # (label, pattern) pairs, checked against the lowercased raw text.
