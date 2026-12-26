@@ -71,10 +71,10 @@
             <Button size="sm" variant="subtle" :label="__('Personalise')" @click="pickFor(addToContent)">
               <template #prefix><LucideUserPlus class="size-4" /></template>
             </Button>
-            <TemplateButtonTool :editor="buttonEditor" />
+            <TemplateButtonTool ref="buttonTool" :editor="buttonEditor" page-preview @draft="(button) => (draftButton = button)" />
           </template>
         </div>
-        <RichTextArea v-if="form.content_type === 'Rich Text'" ref="richArea" v-model="form.body" :label="__('Content')" :disabled="!canWrite" :add-picture="(file, position) => fileTool.pictureHtml(file, position)" @file="(file) => fileTool.choose(file)" @html="pasteHtml" @variable="pickFor" />
+        <RichTextArea v-if="form.content_type === 'Rich Text'" ref="richArea" v-model="form.body" :label="__('Content')" :disabled="!canWrite" :add-picture="(file, position) => fileTool.pictureHtml(file, position)" @file="(file) => fileTool.choose(file)" @html="pasteHtml" @variable="pickFor" @button="(values) => buttonTool.edit(values)" @position="(position) => buttonTool.setPosition(position)" @preview="(html) => (draftBody = html)" />
         <textarea
           v-else
           ref="htmlArea"
@@ -113,7 +113,7 @@
       </div>
 
       <template #preview>
-        <EmailTemplatePreview :subject="form.subject" :body="form.body" :fields="fields" />
+        <EmailTemplatePreview :subject="form.subject" :body="previewBody" :fields="fields" />
       </template>
     </TemplateLayout>
     <VariablePicker
@@ -143,6 +143,7 @@ import { SUBJECT_MAX_LENGTH } from '@/templateTools.js'
 import { fileSize } from '@/utils/emailFile.js'
 import { fillVariable } from '@/utils/emailVariables.js'
 import { useLeaveGuard } from '@/utils/leaveGuard.js'
+import { isButtonTable } from '@/utils/emailButton.js'
 import { codeFromRichText, dottedVariables } from '@/utils/htmlSource.js'
 import { isEmptyHtml, isSimpleHtml } from '@/utils/simpleHtml.js'
 import { confirmDeleteTemplates, setTemplateEnabled } from '@/utils/templateActions.js'
@@ -251,9 +252,11 @@ function values() {
   }
 }
 
-/** Whether the rich text box can hold this HTML: a button or a designed email stays HTML. */
+/** Whether the rich text box can hold this HTML: a table that is not a button is a design, and stays HTML. */
 function isRichText(html) {
-  return isSimpleHtml(html) && !/<table\b/i.test(html)
+  if (!isSimpleHtml(html)) return false
+  const { body } = new DOMParser().parseFromString(html || '', 'text/html')
+  return [...body.querySelectorAll('table')].every(isButtonTable)
 }
 
 // ── HTML code in the wrong place ────────────────────────────────────────────
@@ -278,7 +281,7 @@ function setContentType(type) {
   if (type === 'HTML') form.body = codeFromRichText(form.body) || form.body
   delete errors.content_type
   if (type === 'Rich Text' && !isRichText(form.body)) {
-    errors.content_type = __('This content has a button or its own design, which rich text cannot keep. It stays as HTML.')
+    errors.content_type = __('This content has its own design, which rich text cannot keep. It stays as HTML.')
     return
   }
   form.content_type = type
@@ -410,11 +413,38 @@ function rememberCaret(event) {
   caret = [event.target.selectionStart, event.target.selectionEnd]
 }
 
-// "Insert Button": a button needs HTML, so rich text moves to HTML first, with its text
+// "Insert Button"
+const buttonTool = ref(null)
+const draftButton = ref(null) // the HTML of the one in the open form
+const draftBody = ref(null) // rich text with that button in it
+
+// Rich text shows it in the box itself, where it can be dragged
+watch(
+  () => [draftButton.value, form.content_type],
+  () => {
+    if (draftButton.value) richArea.value?.showDraft(draftButton.value)
+    else richArea.value?.dropDraft()
+  },
+  { flush: 'post' },
+)
+
+// The preview also shows a button that is still being made, where it will go
+const previewBody = computed(() => {
+  const { body, content_type } = form
+  if (!draftButton.value) return body
+  if (content_type === 'Rich Text') return draftBody.value ?? body
+  const [start, end] = caret || [body.length, body.length]
+  return body.slice(0, start) + draftButton.value + body.slice(end)
+})
+
 const buttonEditor = {
-  isRichText: () => form.content_type === 'Rich Text',
+  // rich text holds a button too: no notice about a switch to HTML
+  isRichText: () => false,
   async insert(html) {
-    if (form.content_type !== 'HTML') setContentType('HTML')
+    if (form.content_type === 'Rich Text') {
+      richArea.value?.keepDraft(html)
+      return
+    }
     const at = insertHtml(html)
     await nextTick()
     htmlArea.value?.focus()
@@ -444,6 +474,11 @@ async function showErrors(found) {
 }
 
 async function save() {
+  // the button in the open form is not part of the email yet
+  if (draftButton.value) {
+    buttonTool.value.remind()
+    return
+  }
   variableList.value?.finish()
   const found = validate()
   await showErrors(found)
