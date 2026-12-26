@@ -711,7 +711,7 @@ def launch_broadcast(name: str, individual_rows: str = "[]", allow_blank_variabl
 	Params:
 		name: Broadcast document name.
 		individual_rows: JSON string of individual recipient rows.
-		allow_blank_variables: 1 to launch though some emails have an empty variable,
+		allow_blank_variables: 1 to launch though some messages have an empty variable,
 			after the person saw that warning.
 
 	Returns:
@@ -1355,7 +1355,8 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 		individual_rows: JSON list of {address, recipient_name} when the source is Individual.
 
 	Returns:
-		dict: {"blank_variables": the warning text, or ""}
+		dict: {"blank_variables": the warning text, or "", "recent_marketing": who got a WhatsApp
+			marketing template in the last day, as text, or ""}
 	"""
 	from msuite_campaigns.broadcast import template_check
 
@@ -1366,12 +1367,17 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 	if b_doc.recipient_source == "Recipient List" and b_doc.recipient_list:
 		frappe.has_permission("Recipient List", "read", doc=b_doc.recipient_list, throw=True)
 	b_doc._compile_template_variables()
+	people = _loads(individual_rows, [])
+	blank_variables = ""
 	try:
-		b_doc.check_email_variables_filled(_loads(individual_rows, []))
+		b_doc.check_variables_filled(people)
 	except template_check.BlankTemplateVariables as exc:
 		frappe.clear_messages()
-		return {"blank_variables": str(exc)}
-	return {"blank_variables": ""}
+		blank_variables = str(exc)
+	recent_marketing = ""
+	if CHANNEL_WHATSAPP in permitted_channels(frappe.session.user):
+		recent_marketing = b_doc.recent_marketing_warning(people)
+	return {"blank_variables": blank_variables, "recent_marketing": recent_marketing}
 
 
 @frappe.whitelist()

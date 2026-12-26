@@ -187,7 +187,7 @@ def unfilled_variables(used: set[str], mapped: set[str], recipients: list[Any]) 
 
 
 class BlankTemplateVariables(frappe.ValidationError):
-	"""Some emails would go out with an empty variable; launching anyway is allowed."""
+	"""Some emails or WhatsApp messages would have an empty variable; launching anyway is allowed."""
 
 
 def variable_mapping(channel_row: Any) -> dict[str, dict]:
@@ -238,6 +238,53 @@ def empty_recipients(required: set[str], mapping: dict[str, dict], recipients: l
 		if who:
 			missing[name] = who
 	return missing
+
+
+def whatsapp_variables(template: str) -> list[str]:
+	"""The variables of a WhatsApp Template's message; none without the msuite_whatsapp app."""
+	if not template or "msuite_whatsapp" not in frappe.get_installed_apps():
+		return []
+	from msuite_whatsapp.services.templates.template_variables import get_variable_names
+
+	return get_variable_names(frappe.db.get_value("WhatsApp Templates", template, "template"))
+
+
+def empty_whatsapp_recipients(
+	names: list[str], mapping: dict[str, dict], recipients: list[dict]
+) -> dict[str, list[str]]:
+	"""Per variable of a WhatsApp message, the recipients it would be empty for, by address.
+
+	Only the mapping fills a variable: a column with the variable's own name does not.
+	A field is read from the recipient's data, where the send adds their name and number.
+
+	Args:
+		names: The message's variables, in order. A named one may be mapped by its place ("1").
+		mapping: The broadcast's variable mapping (see `variable_mapping`).
+		recipients: As in `empty_recipients`.
+	"""
+	missing: dict[str, list[str]] = {}
+	for place, name in enumerate(names, start=1):
+		entry = mapping.get(name) or mapping.get(str(place)) or {}
+		who = [r.get("address") or "?" for r in recipients if not _whatsapp_value(entry, r)]
+		if who:
+			missing[name] = who
+	return missing
+
+
+def _whatsapp_value(entry: dict, recipient: dict) -> str:
+	"""What one recipient's message has for a mapped variable, without spaces around it."""
+	key = entry.get("value")
+	if entry.get("type") != "field":
+		return str(key or "").strip()
+	data = _data(recipient.get("recipient_data"))
+	full_name = str(recipient.get("recipient_name") or "").strip()
+	sent_too = {
+		"recipient_name": full_name,
+		"first_name": full_name.split()[0] if full_name else "",
+		"mobile_number": recipient.get("address"),
+	}
+	value = data[key] if key in data else sent_too.get(key)
+	return "" if value is None else str(value).strip()
 
 
 def _data(raw: Any) -> dict:

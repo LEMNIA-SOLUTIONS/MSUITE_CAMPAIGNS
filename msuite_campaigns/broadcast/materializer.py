@@ -174,14 +174,9 @@ def materialize(
 			update_modified=False,
 		)
 
-	all_channel_counts = frappe.db.get_values(
-		"Broadcast Channel",
-		{"parent": broadcast},
-		"recipient_count",
-		as_dict=True,
-	)
-	total_recipients = max([c.get("recipient_count") or 0 for c in all_channel_counts] or [0])
-	frappe.db.set_value("Broadcast", broadcast, "total_recipients", total_recipients, update_modified=False)
+	from msuite_campaigns.broadcast.people import update_total_recipients
+
+	update_total_recipients(broadcast)
 
 	dropped_count = sum(reasons.values())
 	return {

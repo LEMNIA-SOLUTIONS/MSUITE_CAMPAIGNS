@@ -238,8 +238,8 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		self.assertEqual(len(rec), 1)
 		self.assertEqual(rec[0].address, "user.mix@example.com")
 
-	def test_counts_set_on_channel_row_and_total_recipients_max_rule(self):
-		"""recipient_count set on channel row and Broadcast.total_recipients = max over channel rows."""
+	def test_counts_set_on_channel_row_and_total_recipients_counts_people(self):
+		"""recipient_count set on channel row and total_recipients counts the people of all channels."""
 		b = self._make_broadcast(channels=["WhatsApp", "Email"], recipient_source="Individual")
 		wa_rows = [{"address": f"+91987654300{i}"} for i in range(3)]
 		em_rows = [{"address": f"user{i}@example.com"} for i in range(5)]
@@ -256,7 +256,7 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		self.assertEqual(em_count, 5)
 
 		total_after_both = frappe.db.get_value("Broadcast", b.name, "total_recipients")
-		self.assertEqual(total_after_both, 5)
+		self.assertEqual(total_after_both, 8)
 
 	def test_materialize_absent_channel_row_raises(self):
 		"""Materializing for an unconfigured channel on the broadcast raises."""

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from typing import Any
 
 import frappe
@@ -35,7 +36,13 @@ def _attr_or_key(obj: dict | Any, key: str, default: Any = None) -> Any:
 	return obj.get(key, default) if isinstance(obj, dict) else default
 
 
-def fetch_planned_counts(broadcast_rows: list[dict | Any]) -> dict[str, dict[str, int]]:
+def people_on(planned: dict[frozenset[str], int], channels: Iterable[str]) -> int:
+	"""Count the people that at least one of these channels reaches."""
+	wanted = set(channels)
+	return sum(people for reached_by, people in planned.items() if not wanted.isdisjoint(reached_by))
+
+
+def fetch_planned_counts(broadcast_rows: list[dict | Any]) -> dict[str, dict[frozenset[str], int]]:
 	"""Count whom each broadcast would reach if it was launched now, for a whole page at once.
 
 	Args:
@@ -43,7 +50,7 @@ def fetch_planned_counts(broadcast_rows: list[dict | Any]) -> dict[str, dict[str
 			caller checked that the user may read them.
 
 	Returns:
-		dict: {broadcast: {channel: people}}. Finished broadcasts are not in it, and neither are
+		dict: {broadcast: {channels: people}}, see `count_reachable` and `people_on`. Finished broadcasts are not in it, and neither are
 			those whose list is empty, deleted, or not readable by the user.
 	"""
 	list_of, by_hand = {}, []
@@ -69,8 +76,11 @@ def _readable_lists(names: set[str]) -> list[str]:
 	return [name for name in found if frappe.has_permission("Recipient List", "read", doc=name)]
 
 
-def _count_people_by_hand(broadcasts: list[str]) -> dict[str, dict[str, int]]:
-	"""Count the people that drafts have saved, with the rules of `hub.preview`."""
+def _count_people_by_hand(broadcasts: list[str]) -> dict[str, dict[frozenset[str], int]]:
+	"""Count the people that drafts have saved, with the rules of `hub.preview`.
+
+	Each has one address, so every message is to another person, as in the report.
+	"""
 	if not broadcasts:
 		return {}
 	from msuite_campaigns.broadcast.materializer import _get_opted_out_addresses, clean_address
@@ -83,13 +93,13 @@ def _count_people_by_hand(broadcasts: list[str]) -> dict[str, dict[str, int]]:
 		limit_page_length=len(broadcasts),
 	)
 	people = {row.name: _saved_addresses(row.individual_recipients) for row in saved}
-	counts: dict[str, dict[str, int]] = {name: {} for name in people}
+	counts: dict[str, dict[frozenset[str], int]] = {name: {} for name in people}
 	region = get_system_default_region() if people else ""
 	for channel in CHANNELS:
 		clean = {name: {clean_address(channel, a, region) for a in raw} - {None} for name, raw in people.items()}
 		opted_out = _get_opted_out_addresses(channel, sorted(set().union(*clean.values())))
 		for name, addresses in clean.items():
-			counts[name][channel] = len(addresses - opted_out)
+			counts[name][frozenset([channel])] = len(addresses - opted_out)
 	return counts
 
 
@@ -105,7 +115,7 @@ def _saved_addresses(saved: str) -> list[Any]:
 def planned_recipient_count(
 	doc_or_row: dict | Any,
 	channel_row: dict | Any | None = None,
-	counts: dict[str, dict[str, int]] | None = None,
+	counts: dict[str, dict[frozenset[str], int]] | None = None,
 ) -> int:
 	"""Return how many people a broadcast, or one channel of it, has or will have.
 
@@ -123,10 +133,10 @@ def planned_recipient_count(
 
 	if counts is None:
 		counts = fetch_planned_counts([doc_or_row])
-	if channel_row is None and (channels := _attr_or_key(doc_or_row, "channels", [])):
-		return max(planned_recipient_count(doc_or_row, channel, counts) for channel in channels)
-
 	planned = counts.get(_attr_or_key(doc_or_row, "name")) or {}
-	if channel_row is None:  # no channel is chosen yet
-		return planned.get(CHANNEL_WHATSAPP) or planned.get(CHANNEL_EMAIL) or 0
-	return planned.get(_attr_or_key(channel_row, "channel"), 0)
+	if channel_row is not None:
+		return people_on(planned, [_attr_or_key(channel_row, "channel")])
+	if channels := _attr_or_key(doc_or_row, "channels", []):
+		return people_on(planned, [_attr_or_key(channel, "channel") for channel in channels])
+	# no channel is chosen yet
+	return people_on(planned, [CHANNEL_WHATSAPP]) or people_on(planned, [CHANNEL_EMAIL])

@@ -104,7 +104,7 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 	def test_variable_without_column_or_mapping_blocks_launch(self):
 		doc = _broadcast(_template(), _recipient_list([{"email": "a@example.com", "name": "Aditya"}]))
 		with self.assertRaises(frappe.ValidationError) as ctx:
-			doc.check_email_variables_filled()
+			doc.check_variables_filled()
 		message = str(ctx.exception)
 		self.assertIn("{{ Name }}", message)
 		self.assertIn("{{ company }}", message)
@@ -117,7 +117,7 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 			rec_list,
 			[{"variable": "company", "fill_type": "Fixed text", "value": "Walue"}],
 		)
-		doc.check_email_variables_filled()
+		doc.check_variables_filled()
 
 	def test_column_missing_for_some_recipients_is_counted(self):
 		rec_list = _recipient_list(
@@ -128,7 +128,7 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 		)
 		doc = _broadcast(_template(), rec_list, [{"variable": "company", "fill_type": "Fixed text", "value": "Walue"}])
 		with self.assertRaises(frappe.ValidationError) as ctx:
-			doc.check_email_variables_filled()
+			doc.check_variables_filled()
 		self.assertIn("empty for 1 of 2 recipients", str(ctx.exception))
 
 
@@ -141,7 +141,7 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 		)
 		doc = _broadcast(_template(), rec_list)
 		with self.assertRaises(template_check.BlankTemplateVariables) as ctx:
-			doc.check_email_variables_filled()
+			doc.check_variables_filled()
 		self.assertIn("{{ company }}: empty for 1 of 2 recipients", str(ctx.exception))
 		self.assertNotIn("{{ Name }}", str(ctx.exception))
 
@@ -151,7 +151,7 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 			"{% if title %} ({{ title }}){% endif %}</p>"
 		)
 		rec_list = _recipient_list([{"email": "a@example.com"}, {"email": "b@example.com"}])
-		_broadcast(_template(body, subject="Hello"), rec_list).check_email_variables_filled()
+		_broadcast(_template(body, subject="Hello"), rec_list).check_variables_filled()
 
 	def test_people_typed_in_are_all_counted(self):
 		doc = _broadcast(_template(), _recipient_list([{"email": "x@example.com"}]))
@@ -159,12 +159,12 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 		doc.recipient_list = None
 		rows = [{"address": "a@example.com", "recipient_name": "A"}, {"address": "b@example.com"}]
 		with self.assertRaises(template_check.BlankTemplateVariables) as ctx:
-			doc.check_email_variables_filled(rows)
+			doc.check_variables_filled(rows)
 		self.assertIn("{{ company }}: empty for 2 of 2 recipients (a@example.com, b@example.com)", str(ctx.exception))
 
 	def test_launch_anyway_skips_the_warning(self):
 		doc = _broadcast(_template(), _recipient_list([{"email": "a@example.com"}]))
-		doc.check_email_variables_filled(allow_blank=True)
+		doc.check_variables_filled(allow_blank=True)
 
 
 class TestCurlyQuotes(IntegrationTestCase):

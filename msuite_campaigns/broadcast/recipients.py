@@ -707,18 +707,17 @@ def update_recipient(
 	elif new_status == "Delivered":
 		params["delivered_at"] = fields.get("delivered_at") or now_val
 		set_clauses.append("`delivered_at` = COALESCE(`delivered_at`, %(delivered_at)s)")
-		if "sent_at" in fields:
-			params["sent_at"] = fields["sent_at"]
-			set_clauses.append("`sent_at` = COALESCE(`sent_at`, %(sent_at)s)")
+		# what arrived was sent, also when the provider's "sent" comes later or never
+		params["sent_at"] = fields.get("sent_at") or params["delivered_at"]
+		set_clauses.append("`sent_at` = COALESCE(`sent_at`, %(sent_at)s)")
 	elif new_status == "Read":
 		params["read_at"] = fields.get("read_at") or fields.get("opened_at") or now_val
 		set_clauses.append("`read_at` = COALESCE(`read_at`, %(read_at)s)")
 		if "delivered_at" in fields:
 			params["delivered_at"] = fields["delivered_at"]
 			set_clauses.append("`delivered_at` = COALESCE(`delivered_at`, %(delivered_at)s)")
-		if "sent_at" in fields:
-			params["sent_at"] = fields["sent_at"]
-			set_clauses.append("`sent_at` = COALESCE(`sent_at`, %(sent_at)s)")
+		params["sent_at"] = fields.get("sent_at") or fields.get("delivered_at") or params["read_at"]
+		set_clauses.append("`sent_at` = COALESCE(`sent_at`, %(sent_at)s)")
 	elif new_status in ("Failed", "Bounced"):
 		params["failed_at"] = now_val
 		set_clauses.append("`failed_at` = COALESCE(`failed_at`, %(failed_at)s)")
@@ -764,11 +763,25 @@ def update_recipient(
 
 	frappe.db.sql(sql, params)
 	if not frappe.db._cursor.rowcount:
+		if new_status == "Sent" and fields.get("sent_at"):
+			_correct_sent_time(recipient, fields["sent_at"])
 		return False
 	# Tell the open Inbox chats: a document save would do it, but this wrote straight to the table
 	if frappe.db.get_value(MESSAGE_DOCTYPE, recipient, "conversation"):
 		frappe.get_doc(MESSAGE_DOCTYPE, recipient).publish_status()
 	return True
+
+
+def _correct_sent_time(recipient: str, sent_at: Any) -> None:
+	"""Save the real sent time of a message whose "delivered" or "read" came before its "sent"."""
+	frappe.db.sql(
+		"""
+		UPDATE `tabChannel Message` SET `sent_at` = %(sent_at)s
+		WHERE `name` = %(recipient)s AND `status` IN ('delivered', 'read')
+		  AND (`sent_at` IS NULL OR `sent_at` > %(sent_at)s)
+		""",
+		{"recipient": recipient, "sent_at": sent_at},
+	)
 
 
 # A failed message that AWS still sends again by itself. A Retry would send it twice

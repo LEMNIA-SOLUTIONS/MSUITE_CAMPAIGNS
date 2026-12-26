@@ -49,6 +49,19 @@ def get_people(
 	return [sorted(people[person]) for person in order[start : start + limit]], len(order)
 
 
+def update_total_recipients(broadcast: str) -> None:
+	"""Save how many people a broadcast has messages to, as its report counts them.
+
+	Someone reached by WhatsApp and by email is one person. The largest channel is not the
+	answer: each channel can reach people that the other one leaves out.
+	"""
+	source, recipient_list = frappe.db.get_value("Broadcast", broadcast, ["recipient_source", "recipient_list"])
+	_people, total = get_people(
+		recipient_list if source == "Recipient List" else None, [["broadcast", "=", broadcast]], limit=0
+	)
+	frappe.db.set_value("Broadcast", broadcast, "total_recipients", total, update_modified=False)
+
+
 def _contacts_by_address(recipient_list: str) -> dict[str, int]:
 	"""Return the row number of the first contact of a list with each phone number and email address."""
 	contacts: dict[str, int] = {}

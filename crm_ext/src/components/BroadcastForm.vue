@@ -1836,14 +1836,17 @@ async function launch(allowBlankVariables = false) {
 // the server sends "intro <ul><li>…</li></ul> advice"; a dialog shows one paragraph
 function flattenWarning(html) {
   const page = new DOMParser().parseFromString(html, 'text/html')
-  const items = [...page.querySelectorAll('li')].map((li) => li.textContent.trim())
-  page.querySelectorAll('ul').forEach((ul) => ul.replaceWith(` ${items.join('; ')}. `))
+  page.querySelectorAll('ul').forEach((ul) => {
+    const items = [...ul.querySelectorAll('li')].map((li) => li.textContent.trim())
+    ul.replaceWith(` ${items.join('; ')}. `)
+  })
+  page.querySelectorAll('br').forEach((br) => br.replaceWith(' '))
   return (page.body.textContent || '').replace(/\s+/g, ' ').trim()
 }
 
 function confirmBlankVariables(html) {
   $dialog({
-    title: __('Some emails have empty values'),
+    title: __('Some messages have empty values'),
     message: flattenWarning(html),
     size: 'md',
     actions: [
@@ -1908,7 +1911,9 @@ async function confirmLaunch() {
     return
   }
   busy.value = 'launch'
-  const [preview, warning] = await Promise.all([launchAudience(), blankVariablesWarning()])
+  const [preview, warnings] = await Promise.all([launchAudience(), launchWarnings()])
+  const blank = warnings.blank_variables
+  const recent = warnings.recent_marketing
   busy.value = ''
   const audience = preview
     ? audienceText(preview)
@@ -1916,35 +1921,39 @@ async function confirmLaunch() {
       ? __('It goes to everyone in {0}.', [doc.recipient_list])
       : __('It goes to the {0} people you added.', [individualRows.value.length])
   const when = isScheduled.value ? __('It goes out at the scheduled time.') : __('It goes out right away.')
-  // empty variables are said here, before launching, not after
+  // empty variables and people messaged a short time ago are said here, before launching, not after
   $dialog({
-    title: warning ? __('Launch with empty values?') : __('Launch this broadcast?'),
-    message: [audience, when, warning && flattenWarning(warning)].filter(Boolean).join(' '),
+    title: blank
+      ? __('Launch with empty values?')
+      : recent
+        ? __('Some people just got a marketing message')
+        : __('Launch this broadcast?'),
+    message: [audience, when, blank && flattenWarning(blank), recent].filter(Boolean).join(' '),
     size: 'md',
     actions: [
-      { label: warning ? __('Go back') : __('Cancel'), onClick: ({ close }) => close() },
+      { label: blank || recent ? __('Go back') : __('Cancel'), onClick: ({ close }) => close() },
       {
-        label: warning ? __('Launch anyway') : __('Launch'),
+        label: blank || recent ? __('Launch anyway') : __('Launch'),
         variant: 'solid',
         onClick: ({ close }) => {
           close()
-          launch(Boolean(warning))
+          launch(Boolean(blank))
         },
       },
     ],
   })
 }
 
-async function blankVariablesWarning() {
-  if (!rows.Email?.enabled || !rows.Email.email_template) return ''
+async function launchWarnings() {
+  if (!enabledOptions().some(({ channel }) => rows[channel][PREVIEW_TEMPLATE_FIELD[channel]])) return {}
   try {
     const res = await call('msuite_campaigns.broadcast.api.v1.broadcast.launch_warnings', {
       doc: JSON.stringify(buildDoc()),
       individual_rows: doc.recipient_source === 'Individual' ? JSON.stringify(individualRows.value) : '[]',
     })
-    return res?.blank_variables || ''
+    return res || {}
   } catch {
-    return ''
+    return {}
   }
 }
 </script>

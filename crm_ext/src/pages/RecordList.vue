@@ -63,7 +63,7 @@
           <template #prefix><LucidePlus class="size-4" /></template>
         </Button>
       </div>
-      <div v-else class="overflow-hidden rounded-lg border border-outline-gray-2">
+      <div v-else class="msuite-table overflow-hidden rounded-lg border border-outline-gray-2">
         <div
           class="grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6"
           :style="gridStyle"

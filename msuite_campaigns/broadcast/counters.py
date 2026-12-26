@@ -118,7 +118,7 @@ def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 	ch_row = frappe.db.get_value(
 		"Broadcast Channel",
 		{"parent": broadcast, "channel": channel},
-		["name", "status"],
+		["name", "status", "recipient_count"],
 		as_dict=True,
 	)
 
@@ -126,14 +126,11 @@ def refresh_counters(broadcast: str, channel: str) -> dict[str, int]:
 		db_counts = {k: v for k, v in counts.items() if k != "retrying_count"}
 		frappe.db.set_value("Broadcast Channel", ch_row.name, db_counts, update_modified=False)
 
-		all_counts = frappe.db.get_values(
-			"Broadcast Channel",
-			{"parent": broadcast},
-			"recipient_count",
-			as_dict=True,
-		)
-		total_recipients = max([c.get("recipient_count") or 0 for c in all_counts] or [0])
-		frappe.db.set_value("Broadcast", broadcast, "total_recipients", total_recipients, update_modified=False)
+		# A delivery result does not change who the broadcast went to, and counting people reads them all
+		if cint(ch_row.recipient_count) != counts["recipient_count"]:
+			from msuite_campaigns.broadcast.people import update_total_recipients
+
+			update_total_recipients(broadcast)
 
 		# Transition when Queued or In Progress, recipient_count > 0, and all recipients finished
 		if ch_row.status in (STATUS_QUEUED, STATUS_IN_PROGRESS) and queued_count == 0 and counts["recipient_count"] > 0:
