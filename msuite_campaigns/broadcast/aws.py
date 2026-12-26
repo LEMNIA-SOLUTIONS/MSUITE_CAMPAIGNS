@@ -39,6 +39,9 @@ from msuite_campaigns.broadcast.recipients import (
 	skip_cancelled_recipients,
 )
 
+# How long a channel remembers the file that AWS got
+LAUNCH_MARKER_SECONDS = 24 * 60 * 60
+
 
 def dynamo_campaign_id(broadcast_doc: Any, channel: str) -> str:
 	"""Return the DynamoDB analytics key for a broadcast doc and channel.
@@ -328,7 +331,7 @@ def close_launch(broadcast: str, channel: str) -> None:
 	retried since. The marker stays, so the channel does not launch on AWS again before `forget_launch`.
 	"""
 	if launched_file(broadcast, channel):
-		frappe.cache.set_value(_launch_key(broadcast, channel), {"s3_key": ""}, expires_in_sec=86400)
+		frappe.cache.set_value(_launch_key(broadcast, channel), {"s3_key": ""}, expires_in_sec=LAUNCH_MARKER_SECONDS)
 
 
 def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
@@ -455,7 +458,7 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 		"message_id": result.get("message_id"),
 		"queued": count,
 	}
-	frappe.cache.set_value(cache_key, response_payload, expires_in_sec=86400)
+	frappe.cache.set_value(cache_key, response_payload, expires_in_sec=LAUNCH_MARKER_SECONDS)
 
 	# 5. Record outbound messages, in a job of its own: it takes long for a large list, and
 	# until this launch commits no delivery result can find its recipient
