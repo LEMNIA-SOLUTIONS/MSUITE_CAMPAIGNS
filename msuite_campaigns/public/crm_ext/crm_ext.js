@@ -28552,7 +28552,7 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 				r("reload"), ue.value || be();
 			}, pN));
 		}, { immediate: !0 }), Wi(() => {
-			Ae = !0, clearInterval(De), clearTimeout(xe);
+			je = !0, clearInterval(De), clearTimeout(xe);
 		});
 		async function Oe() {
 			c.value = "duplicate";
@@ -28568,15 +28568,20 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 				c.value = "";
 			}
 		}
-		function ke(e) {
-			if (e.status !== "Failed" || e.error_code === "INVALID_ADDRESS") return !1;
+		let ke = [
+			"INVALID_ADDRESS",
+			"SUPPRESSED_OPT_OUT",
+			"SUPPRESSED_INVALID"
+		];
+		function Ae(e) {
+			if (e.status !== "Failed" || ke.includes(e.error_code)) return !1;
 			let t = u.value.find((t) => t.channel === e.channel);
 			return !t || ["Failed", "Partially Failed"].includes(t.status);
 		}
-		let Ae = !1;
-		async function je(e) {
+		let je = !1;
+		async function Me(e) {
 			let t = Date.now() + hN, n = null;
-			for (; !Ae && Date.now() < t;) {
+			for (; !je && Date.now() < t;) {
 				await new Promise((e) => setTimeout(e, 1e3)), n = await $(`${dN}.get_retry_result`, {
 					name: f.value,
 					recipient: e
@@ -28589,7 +28594,7 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 			}
 			return n;
 		}
-		async function Me(e) {
+		async function Ne(e) {
 			let t = e.recipient_name || e.address;
 			c.value = `retry:${e.name}`;
 			try {
@@ -28602,8 +28607,8 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 						failure_label: "",
 						failure_reason: ""
 					});
-					let n = await je(e.name);
-					if (Ae) return;
+					let n = await Me(e.name);
+					if (je) return;
 					n?.status === "Failed" ? bO.error(__("Could not send to {0}: {1}", [t, _e(n)])) : n?.status === "Retrying" ? bO.success(__("Retrying {0}", [t])) : bO.success(__("Sent to {0}", [t]));
 				} else bO.success(__("Retrying {0}", [t]));
 				r("reload");
@@ -28613,7 +28618,7 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 				c.value = "";
 			}
 		}
-		async function Ne(e, t) {
+		async function Pe(e, t) {
 			c.value = "menu";
 			try {
 				await $(`${dN}.${e}`, { name: f.value }), bO.success(t), r("reload");
@@ -28623,28 +28628,28 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 				c.value = "";
 			}
 		}
-		let Pe = Z(() => n.broadcast.status === "Scheduled"), Fe = /* @__PURE__ */ I({
+		let Fe = Z(() => n.broadcast.status === "Scheduled"), Ie = /* @__PURE__ */ I({
 			open: !1,
 			time: "",
 			min: "",
 			error: ""
 		});
-		function Ie() {
-			let e = Le();
-			Fe.value = {
+		function Le() {
+			let e = Re();
+			Ie.value = {
 				open: !0,
 				time: e,
 				min: uA(),
 				error: ""
 			};
 		}
-		function Le() {
+		function Re() {
 			return u.value.filter((e) => e.status === "Scheduled" && e.scheduled_time).map((e) => e.scheduled_time).sort()[0] || n.broadcast.scheduled_time || "";
 		}
-		async function Re() {
-			let e = Fe.value.time;
+		async function ze() {
+			let e = Ie.value.time;
 			if (!e || e <= uA()) {
-				Fe.value.error = __("Pick a time in the future");
+				Ie.value.error = __("Pick a time in the future");
 				return;
 			}
 			c.value = "reschedule";
@@ -28652,17 +28657,17 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 				await $(`${dN}.reschedule_broadcast`, {
 					name: f.value,
 					scheduled_time: e
-				}), Fe.value.open = !1, bO.success(__("Broadcast rescheduled")), r("reload");
+				}), Ie.value.open = !1, bO.success(__("Broadcast rescheduled")), r("reload");
 			} catch (e) {
-				Fe.value.error = e.messages?.[0] || __("Could not reschedule the broadcast");
+				Ie.value.error = e.messages?.[0] || __("Could not reschedule the broadcast");
 			} finally {
 				c.value = "";
 			}
 		}
-		function ze() {
+		function Be() {
 			s({
-				title: Pe.value ? __("Cancel the scheduled send?") : __("Cancel this broadcast?"),
-				message: Pe.value ? __("Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.") : __("Messages not sent yet will not go out. This cannot be undone."),
+				title: Fe.value ? __("Cancel the scheduled send?") : __("Cancel this broadcast?"),
+				message: Fe.value ? __("Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.") : __("Messages not sent yet will not go out. This cannot be undone."),
 				size: "sm",
 				actions: [{
 					label: __("Keep it"),
@@ -28672,12 +28677,12 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 					variant: "solid",
 					theme: "red",
 					onClick: ({ close: e }) => {
-						e(), Ne("cancel_broadcast", __("Broadcast cancelled"));
+						e(), Pe("cancel_broadcast", __("Broadcast cancelled"));
 					}
 				}]
 			});
 		}
-		function Be() {
+		function Ve() {
 			Dj({
 				name: f.value,
 				label: n.broadcast.title || f.value,
@@ -28687,21 +28692,21 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 				onDeleted: () => o.push({ name: "Broadcasts" })
 			});
 		}
-		let Ve = Z(() => {
+		let He = Z(() => {
 			let e = u.value.map((e) => e.status), t = [];
 			return e.some((e) => i.includes(e)) && t.push({
 				label: __("Pause"),
 				icon: "pause",
-				onClick: () => Ne("pause_broadcast", __("Broadcast paused"))
+				onClick: () => Pe("pause_broadcast", __("Broadcast paused"))
 			}), e.includes("Paused") && t.push({
 				label: __("Resume"),
 				icon: "play",
-				onClick: () => Ne("resume_broadcast", __("Broadcast resumed"))
+				onClick: () => Pe("resume_broadcast", __("Broadcast resumed"))
 			}), b("failed_count") > 0 && t.push({
 				label: __("Retry failed"),
 				icon: "rotate-cw",
-				onClick: () => Ne("retry_failed_broadcast", __("Retrying the failed messages"))
-			}), !Pe.value && e.some((e) => [
+				onClick: () => Pe("retry_failed_broadcast", __("Retrying the failed messages"))
+			}), !Fe.value && e.some((e) => [
 				"Scheduled",
 				"Queued",
 				"In Progress",
@@ -28709,33 +28714,33 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 			].includes(e)) && t.push({
 				label: __("Cancel broadcast"),
 				icon: "x",
-				onClick: ze
+				onClick: Be
 			}), e.some((e) => i.includes(e)) || t.push({
 				label: __("Delete"),
 				icon: "trash-2",
 				theme: "red",
-				onClick: Be
+				onClick: Ve
 			}), t;
-		}), He = /* @__PURE__ */ I(!1), Ue = /* @__PURE__ */ I("");
-		function We() {
-			Ue.value = n.broadcast.description || "", He.value = !0;
+		}), Ue = /* @__PURE__ */ I(!1), We = /* @__PURE__ */ I("");
+		function Ge() {
+			We.value = n.broadcast.description || "", Ue.value = !0;
 		}
-		async function Ge() {
+		async function Ke() {
 			c.value = "note";
 			try {
 				await $("frappe.client.set_value", {
 					doctype: "Broadcast",
 					name: f.value,
 					fieldname: "description",
-					value: Ue.value.trim()
-				}), He.value = !1, r("reload");
+					value: We.value.trim()
+				}), Ue.value = !1, r("reload");
 			} catch (e) {
 				bO.error(e.messages?.[0] || __("Could not save the note"));
 			} finally {
 				c.value = "";
 			}
 		}
-		function Ke(e) {
+		function qe(e) {
 			return (he(e) || "?").trim().charAt(0).toUpperCase();
 		}
 		return (t, n) => {
@@ -28744,10 +28749,10 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 				J(_u, null, {
 					"left-header": R(() => [J(L(XD), { items: p.value }, null, 8, ["items"])]),
 					"right-header": R(() => [
-						Pe.value ? (W(), G(U, { key: 0 }, [J(r, {
+						Fe.value ? (W(), G(U, { key: 0 }, [J(r, {
 							label: t.__("Reschedule"),
 							disabled: !!c.value,
-							onClick: Ie
+							onClick: Le
 						}, {
 							prefix: R(() => [J(L(Xj), { class: "size-4" })]),
 							_: 1
@@ -28755,7 +28760,7 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 							label: t.__("Cancel schedule"),
 							theme: "red",
 							disabled: !!c.value,
-							onClick: ze
+							onClick: Be
 						}, {
 							prefix: R(() => [J(L(Cu), { class: "size-4" })]),
 							_: 1
@@ -28775,9 +28780,9 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 							prefix: R(() => [J(L(YA), { class: "size-4" })]),
 							_: 1
 						}, 8, ["label"]),
-						Ve.value.length ? (W(), K(L(VD), {
+						He.value.length ? (W(), K(L(VD), {
 							key: 1,
-							options: Ve.value,
+							options: He.value,
 							placement: "right"
 						}, {
 							default: R(() => [J(r, { loading: c.value === "menu" }, {
@@ -28892,7 +28897,7 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 							key: e.name,
 							style: M(pe.value),
 							class: N(["person-row grid items-center gap-4 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0", T.value.length > 1 && "has-channels"])
-						}, [q("span", FM, [q("span", IM, F(Ke(e)), 1), q("span", LM, [q("span", {
+						}, [q("span", FM, [q("span", IM, F(qe(e)), 1), q("span", LM, [q("span", {
 							class: "truncate font-medium leading-5 text-ink-gray-9",
 							title: he(e)
 						}, F(he(e)), 9, RM), q("span", zM, [(W(!0), G(U, null, V(P(e), (e) => (W(), G("span", {
@@ -28935,14 +28940,14 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 								_: 2
 							}, 1032, ["disabled"]),
 							ye(e) ? (W(), G("span", GM, F(ye(e)), 1)) : Y("", !0),
-							ke(e) || c.value === `retry:${e.name}` ? (W(), G("button", {
+							Ae(e) || c.value === `retry:${e.name}` ? (W(), G("button", {
 								key: 1,
 								type: "button",
 								class: N(mN),
 								disabled: c.value === `retry:${e.name}`,
 								title: c.value === `retry:${e.name}` ? t.__("Retrying…") : t.__("Retry"),
 								"aria-label": t.__("Send to {0} again", [e.address]),
-								onClick: (t) => Me(e)
+								onClick: (t) => Ne(e)
 							}, [J(L($j), { class: N(["size-4", c.value === `retry:${e.name}` && "animate-spin"]) }, null, 8, ["class"])], 8, KM)) : Y("", !0)
 						]))), 128))]))), 128))], 6))), 128)),
 						ce.value.length ? Y("", !0) : (W(), G("p", qM, F(ue.value || de.value ? t.__("No one matches.") : t.__("No recipients yet.")), 1)),
@@ -28969,44 +28974,44 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 							target: "_blank",
 							class: "truncate text-right text-ink-gray-9 underline underline-offset-2"
 						}, F(e.value), 9, tN)) : (W(), G("span", nN, F(e.value), 1))]))), 128))], 64))), 128))]),
-						q("div", rN, [He.value ? (W(), G("div", iN, [J(L(Ew), {
-							modelValue: Ue.value,
-							"onUpdate:modelValue": n[5] ||= (e) => Ue.value = e,
+						q("div", rN, [Ue.value ? (W(), G("div", iN, [J(L(Ew), {
+							modelValue: We.value,
+							"onUpdate:modelValue": n[5] ||= (e) => We.value = e,
 							type: "textarea",
 							rows: 3,
 							placeholder: t.__("Add a note")
 						}, null, 8, ["modelValue", "placeholder"]), q("div", aN, [J(r, {
 							label: t.__("Cancel"),
-							onClick: n[6] ||= (e) => He.value = !1
+							onClick: n[6] ||= (e) => Ue.value = !1
 						}, null, 8, ["label"]), J(r, {
 							variant: "solid",
 							label: t.__("Save"),
 							loading: c.value === "note",
-							onClick: Ge
+							onClick: Ke
 						}, null, 8, ["label", "loading"])])])) : e.broadcast.description ? (W(), G("button", {
 							key: 1,
 							class: "w-full whitespace-pre-wrap rounded-lg bg-surface-gray-2 px-3 py-2 text-left text-base text-ink-gray-8",
 							title: t.__("Edit note"),
-							onClick: We
+							onClick: Ge
 						}, F(e.broadcast.description), 9, oN)) : (W(), G("button", {
 							key: 2,
 							class: "w-full rounded-lg border border-dashed border-outline-gray-3 py-2 text-base text-ink-gray-6 hover:bg-surface-gray-2",
-							onClick: We
+							onClick: Ge
 						}, " + " + F(t.__("Add a note")), 1))])
 					])])
 				])]),
 				J(L(mO), {
-					open: Fe.value.open,
-					"onUpdate:open": n[9] ||= (e) => Fe.value.open = e,
+					open: Ie.value.open,
+					"onUpdate:open": n[9] ||= (e) => Ie.value.open = e,
 					title: t.__("Reschedule"),
 					size: "sm"
 				}, {
 					default: R(() => [q("div", sN, [q("span", cN, F(t.__("Send it at")), 1), J(L(Tw), {
-						modelValue: Fe.value.time,
-						"onUpdate:modelValue": n[7] ||= (e) => Fe.value.time = e,
+						modelValue: Ie.value.time,
+						"onUpdate:modelValue": n[7] ||= (e) => Ie.value.time = e,
 						placeholder: t.__("Pick date and time"),
-						min: Fe.value.min,
-						error: Fe.value.error || void 0
+						min: Ie.value.min,
+						error: Ie.value.error || void 0
 					}, null, 8, [
 						"modelValue",
 						"placeholder",
@@ -29015,12 +29020,12 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 					])])]),
 					actions: R(() => [q("div", lN, [J(r, {
 						label: t.__("Keep current time"),
-						onClick: n[8] ||= (e) => Fe.value.open = !1
+						onClick: n[8] ||= (e) => Ie.value.open = !1
 					}, null, 8, ["label"]), J(r, {
 						variant: "solid",
 						label: t.__("Reschedule"),
 						loading: c.value === "reschedule",
-						onClick: Re
+						onClick: ze
 					}, null, 8, ["label", "loading"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
@@ -29070,7 +29075,7 @@ var Oj = { class: "flex flex-col gap-4" }, kj = {
 			], 64);
 		};
 	}
-}, [["__scopeId", "data-v-e040999c"]]), _N = {
+}, [["__scopeId", "data-v-19e0c339"]]), _N = {
 	inheritAttrs: !1,
 	render() {
 		return Q("svg", {

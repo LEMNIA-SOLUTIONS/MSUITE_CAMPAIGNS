@@ -16,7 +16,12 @@ from msuite_campaigns.broadcast import hub, quick_retry
 from msuite_campaigns.broadcast.api.v1 import aws_results
 from msuite_campaigns.broadcast.api.v1.broadcast import retry_broadcast_recipient, retry_failed_broadcast
 from msuite_campaigns.broadcast.aws import export_and_enqueue_channel, forget_launch
-from msuite_campaigns.broadcast.constants import AWS_META_LIMIT_RETRY_HOURS, META_LIMIT_ERROR_CODE
+from msuite_campaigns.broadcast.constants import (
+	AWS_META_LIMIT_RETRY_HOURS,
+	MAX_FAILURES_PER_REQUEST,
+	META_LIMIT_ERROR_CODE,
+)
+from msuite_campaigns.broadcast.counters import refresh_counters
 from msuite_campaigns.broadcast.enqueue import run_chunk
 from msuite_campaigns.tests import recipient_rows
 
@@ -334,3 +339,138 @@ class TestRejectedFile(AwsBroadcastCase):
 			with self.assertRaises(frappe.AuthenticationError):
 				aws_results.receive_rejected_file()
 			apply.assert_not_called()
+
+
+class TestSendFailures(AwsBroadcastCase):
+	"""What AWS reports about people it gave up on, on a channel whose results come by webhook."""
+
+	def setUp(self) -> None:
+		super().setUp()
+		self.name = self.make(status="In Progress")
+		self.waiting = self.person(self.name, status="Queued", is_retryable=0, error_code=None)
+
+	def report(self, *people, **values) -> dict:
+		"""Report people as AWS does, and run the refresh of the counts."""
+		data = {
+			"bulk_doctype": "Broadcast", "bulk_doc_name": self.name, "channel": "whatsapp", "status": "Failed",
+			"send_try": 0, "error_code": "SUPPRESSED_COOLDOWN", "is_retryable": True,
+		}
+		body = {"results": [{**data, "recipient_id": person.name, **values} for person in people]}
+		with patch("msuite_campaigns.broadcast.counters.request_counter_refresh", side_effect=refresh_counters):
+			return aws_results.apply_send_failures(body)
+
+	def test_the_last_failure_finishes_the_broadcast(self):
+		self.person(self.name, status="Delivered")
+		second = self.person(self.name, status="Queued", is_retryable=0, error_code=None)
+		self.assertEqual(self.report(self.waiting), {"status": "ok", "applied": 1, "skipped": 0})
+		self.assertEqual(self.status(self.name), "In Progress")
+		self.report(second, error_code="131008", failure_reason="Parameter missing", is_retryable=False)
+		self.assertEqual(self.status(self.name), "Partially Failed")
+
+		self.waiting.reload()
+		second.reload()
+		self.assertEqual((self.waiting.status, self.waiting.is_retryable), ("Failed", 1))
+		self.assertIn("Meta's marketing limit", self.waiting.failure_reason)
+		self.assertEqual((second.status, second.is_retryable, second.error_code), ("Failed", 0, "131008"))
+		self.assertEqual(second.failure_reason, "Parameter missing")
+
+	def test_a_repeated_report_changes_nothing(self):
+		self.report(self.waiting)
+		self.assertEqual(self.report(self.waiting, error_code="131008"), {"status": "ok", "applied": 0, "skipped": 1})
+		self.waiting.reload()
+		self.assertEqual(self.waiting.error_code, "SUPPRESSED_COOLDOWN")
+
+	def test_a_person_who_got_the_message_stays_as_they_are(self):
+		for status in ("Sent", "Delivered", "Read", "Skipped", "Unsubscribed"):
+			person = self.person(self.name, status=status)
+			self.assertEqual(self.report(person)["applied"], 0)
+			person.reload()
+			self.assertEqual(person.status, status)
+
+	def test_a_report_of_an_older_try_is_ignored(self):
+		self.waiting.db_set({"status": "Retrying", "retry_count": 2})
+		for send_try in (0, 1, 3, None, "2", True):
+			self.assertEqual(self.report(self.waiting, send_try=send_try)["applied"], 0, send_try)
+		self.assertEqual(self.report(self.waiting, send_try=2)["applied"], 1)
+
+	def test_reports_that_do_not_fit_are_ignored(self):
+		other = self.make(status="In Progress")
+		for values in (
+			{"bulk_doc_name": other}, {"bulk_doc_name": None}, {"bulk_doctype": "Bulk WhatsApp Message"},
+			{"channel": "sms"}, {"channel": None}, {"status": "Sent"}, {"recipient_id": "not-there"},
+			{"recipient_id": ""}, {"recipient_id": ["x"]}, {"recipient_id": {"a": 1}},
+		):
+			with self.subTest(values):
+				self.assertEqual(self.report(self.waiting, **values), {"status": "ok", "applied": 0, "skipped": 1})
+		for body in (None, [], "x", {}, {"results": []}, {"results": "x"}):
+			self.assertEqual(aws_results.apply_send_failures(body)["status"], "ignored")
+		self.assertEqual(aws_results.apply_send_failures({"results": [None, "x", 1]})["skipped"], 3)
+		self.waiting.reload()
+		self.assertEqual(self.waiting.status, "Queued")
+
+	def test_too_many_people_are_refused(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "Too many"):
+			aws_results.apply_send_failures({"results": [{}] * (MAX_FAILURES_PER_REQUEST + 1)})
+
+	def test_an_odd_reason_or_code_is_safe(self):
+		for values in (
+			{"failure_reason": "a\x00b\ud800 \n c" * 2000}, {"failure_reason": {"a": 1}}, {"error_code": None},
+			{"error_code": "x" * 500}, {"error_code": 131008},
+		):
+			person = self.person(self.name, status="Queued", is_retryable=0, error_code=None)
+			self.assertEqual(self.report(person, **values)["applied"], 1)
+			person.reload()
+			self.assertEqual(person.status, "Failed")
+			self.assertTrue(person.failure_reason)
+
+	def test_only_a_clear_yes_lets_retry_failed_send_again(self):
+		for is_retryable in (False, None, "true", 1):
+			person = self.person(self.name, status="Queued", is_retryable=0, error_code=None)
+			self.report(person, error_code="NETWORK", is_retryable=is_retryable)
+			person.reload()
+			self.assertEqual(person.is_retryable, 0)
+
+	def test_a_message_that_arrives_after_all_replaces_the_failure(self):
+		# Meta can take a message although its answer to AWS timed out
+		if "msuite_whatsapp" not in frappe.get_installed_apps():
+			self.skipTest("msuite_whatsapp is not installed")
+		from msuite_whatsapp.services.webhooks.inbound_webhook import _apply_broadcast_delivery_status
+
+		self.report(self.waiting, error_code="NETWORK", failure_reason="TimeoutError: aborted", is_retryable=False)
+		for status in ("sent", "delivered", "read"):
+			_apply_broadcast_delivery_status(self.waiting.name, "wamid.late", status, {"timestamp": "1798272938"})
+		self.waiting.reload()
+		self.assertEqual((self.waiting.status, self.waiting.failure_reason), ("Read", None))
+
+	def test_a_wrong_signature_changes_nothing(self):
+		with patch(
+			"msuite_core.integrations.provider_auth.validate_provider_auth", side_effect=frappe.AuthenticationError
+		), patch.object(aws_results, "apply_send_failures") as apply:
+			with self.assertRaises(frappe.AuthenticationError):
+				aws_results.receive_send_failures()
+			apply.assert_not_called()
+
+	def test_a_paused_person_is_retried_by_aws_which_knows_the_pause(self):
+		self.report(self.waiting)
+		with patch.object(quick_retry, "send_alone") as send_alone:
+			retry_broadcast_recipient(self.name, self.waiting.name)
+		send_alone.assert_not_called()
+		self.assertEqual(self.files[0][1:], [{"recipient_id": self.waiting.name, "send_try": 1}])
+
+		# Still too early: AWS refuses again
+		self.assertEqual(self.report(self.waiting, send_try=1)["applied"], 1)
+		self.assertEqual(self.status(self.name), "Failed")
+		retry_failed_broadcast(self.name)
+		self.assertEqual(self.files[1][1:], [{"recipient_id": self.waiting.name, "send_try": 2}])
+
+	def test_people_who_opted_out_or_have_an_invalid_number_are_never_retried(self):
+		for code, words in (("SUPPRESSED_OPT_OUT", "Opted out"), ("SUPPRESSED_INVALID", "cannot get WhatsApp")):
+			person = self.person(self.name, status="Queued", is_retryable=0, error_code=None)
+			self.report(person, error_code=code, is_retryable=False)
+			frappe.db.set_value("Broadcast Channel", {"parent": self.name}, "status", "Partially Failed")
+			person.reload()
+			self.assertIn(words, person.failure_reason)
+			with self.assertRaisesRegex(frappe.ValidationError, "cannot be sent again"):
+				retry_broadcast_recipient(self.name, person.name)
+			frappe.db.set_value("Broadcast Channel", {"parent": self.name}, "status", "In Progress")
+		self.assertEqual(self.files, [])
