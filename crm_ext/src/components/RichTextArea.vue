@@ -54,6 +54,19 @@
         <Button size="sm" theme="red" :aria-label="__('Remove picture')" :title="__('Remove picture')" @click="removePicture"><LucideTrash2 class="size-4" /></Button>
       </div>
     </div>
+    <div v-if="button && button !== draft && !disabled" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-outline-gray-2 p-2" role="toolbar" :aria-label="__('Button')">
+      <Button size="sm" :label="__('Edit button')" @click="editButton" />
+      <div class="flex gap-1">
+        <Button v-for="p in POSITIONS" :key="p.value" size="sm" :variant="readButton(button).position === p.value ? 'solid' : 'subtle'" :aria-label="__(p.label)" :title="__(p.label)" @click="setButtonPosition(p.value)">
+          <component :is="p.icon" class="size-4" />
+        </Button>
+      </div>
+      <div class="flex gap-1">
+        <Button size="sm" :aria-label="__('Move up')" :title="__('Move up')" @click="moveButton(-1)"><LucideArrowUp class="size-4" /></Button>
+        <Button size="sm" :aria-label="__('Move down')" :title="__('Move down')" @click="moveButton(1)"><LucideArrowDown class="size-4" /></Button>
+        <Button size="sm" theme="red" :aria-label="__('Remove button')" :title="__('Remove button')" @click="removeButton"><LucideTrash2 class="size-4" /></Button>
+      </div>
+    </div>
     <p v-if="dropError" class="border-b border-outline-gray-2 p-2 text-sm text-ink-red-5">{{ dropError }}</p>
     <div ref="holder" class="relative">
       <div
@@ -78,7 +91,7 @@
       <!-- drawn over the box, so neither gets into the email -->
       <div v-if="outline" class="msuite-picture-outline" :style="outline">
         <span
-          v-if="!disabled"
+          v-if="!disabled && picture.img"
           class="msuite-width-handle"
           :class="picture.position === 'right' && 'on-left'"
           :title="__('Drag to change the width')"
@@ -117,12 +130,12 @@ import LucideRemoveFormatting from '~icons/lucide/remove-formatting'
 import LucideTrash2 from '~icons/lucide/trash-2'
 import LucideUnderline from '~icons/lucide/underline'
 import LucideUserPlus from '~icons/lucide/user-plus'
-import { buttonLink } from '@/utils/emailButton.js'
+import { buttonHtml, buttonLink, isButtonTable, readButton } from '@/utils/emailButton.js'
 import { PICTURE_SIZES, isPicture } from '@/utils/emailFile.js'
 import { blankLine, dropPlace, isBlank, pictureBlock, pictureSize, placeBlock, setPictureWidth, wrapLooseText } from '@/utils/pictureDrag.js'
 import { looksLikeHtml } from '@/utils/htmlSource.js'
 import { isEmptyHtml } from '@/utils/simpleHtml.js'
-import { markRaw, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { markRaw, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -134,7 +147,10 @@ const props = defineProps({
 })
 // `file`: something other than a picture was dropped; `html`: HTML code was pasted
 // `variable`: asks for one, and gives it to the function sent along
-const emit = defineEmits(['update:modelValue', 'file', 'html', 'variable'])
+// `button`: a button is to be changed; its values
+// `preview`: the email with the button whose form is open, or null
+// `position`: that button was dragged to the left, centre or right
+const emit = defineEmits(['update:modelValue', 'file', 'html', 'variable', 'button', 'preview', 'position'])
 
 const LINK_PLACEHOLDER = 'https://example.com or {{ event_url }}'
 
@@ -160,17 +176,31 @@ const TOOLS = [
   { label: 'Clear formatting', icon: LucideRemoveFormatting, run: () => exec('removeFormat') },
 ]
 
-// The browser writes "&" in a link as "&amp;", which the click tracker would keep
+// The browser writes "&" in a link as "&amp;", which the click tracker would keep.
+// What makes a button one piece in the box is not for the email.
+function cleanHtml(html) {
+  return html.replace(/ (contenteditable="false"|draggable="true")/g, '').replace(/\b(href|src)="([^"]*)"/g, (_, name, url) => `${name}="${url.replace(/&amp;/g, '&')}"`)
+}
+
+// The email without the button whose form is open: that one is not decided yet
 function currentHtml() {
-  return (area.value?.innerHTML || '').replace(/\b(href|src)="([^"]*)"/g, (_, name, url) => `${name}="${url.replace(/&amp;/g, '&')}"`)
+  if (!area.value) return ''
+  const at = draftIndex()
+  if (at < 0) return cleanHtml(area.value.innerHTML)
+  const copy = area.value.cloneNode(true)
+  const table = copy.querySelectorAll('table')[at]
+  if (draftBefore) table.replaceWith(parseButton(draftBefore))
+  else table.remove()
+  return cleanHtml(copy.innerHTML)
 }
 
 function emitValue() {
   // typing may move or delete the chosen picture
-  if (picture.img) drawOutline()
+  if (picture.img || button.value) drawOutline()
   const html = currentHtml()
-  const value = isEmptyHtml(html) ? '' : html
-  if (value !== props.modelValue) emit('update:modelValue', value)
+  // always sent: after two changes in one step the prop still has the value from before both
+  emit('update:modelValue', isEmptyHtml(html) ? '' : html)
+  emit('preview', draftIndex() < 0 ? null : cleanHtml(area.value.innerHTML))
 }
 
 // Where the caret was, for a menu that takes the focus
@@ -263,14 +293,24 @@ watch(
   () => props.modelValue,
   (value) => {
     if (!area.value || value === (isEmptyHtml(currentHtml()) ? '' : currentHtml())) return
-    area.value.innerHTML = value || ''
+    // a button whose form is open stays where it is
+    const at = draftIndex()
+    const child = [...area.value.childNodes].indexOf(draft.value)
+    showHtml(value)
     choosePicture(null)
+    if (at < 0) return
+    if (draftBefore) draft.value = area.value.querySelectorAll('table')[at] || null
+    else area.value.insertBefore(draft.value, area.value.childNodes[child] || null)
+    emitValue()
   },
 )
 
-onMounted(() => {
-  area.value.innerHTML = props.modelValue || ''
-})
+function showHtml(html) {
+  area.value.innerHTML = html || ''
+  area.value.querySelectorAll('table').forEach(lockButton)
+}
+
+onMounted(() => showHtml(props.modelValue))
 
 // ── Pictures: chosen by a click, moved by dragging or the buttons ───────────
 
@@ -289,11 +329,17 @@ let dragged = null // the paragraph being dragged
 let grip = 0 // how far below the picture's top it was taken
 
 function choosePicture(img) {
+  button.value = null
   picture.img = img ? markRaw(img) : null
   drawOutline()
 }
 
 function drawOutline() {
+  if (button.value) {
+    if (area.value?.contains(button.value)) outline.value = placeOf(button.value)
+    else chooseButton(null)
+    return
+  }
   const { img } = picture
   if (!img || !area.value?.contains(img)) {
     picture.img = null
@@ -303,16 +349,163 @@ function drawOutline() {
   const align = getComputedStyle(img.parentElement).textAlign
   picture.position = ['center', 'right'].includes(align) ? align : 'left'
   picture.size = pictureSize(img)
-  const box = img.getBoundingClientRect()
-  picture.width = Math.round(box.width)
+  picture.width = Math.round(img.getBoundingClientRect().width)
+  outline.value = placeOf(img)
+}
+
+/** Where an element is in the box, for the outline drawn over it. */
+function placeOf(element) {
+  const box = element.getBoundingClientRect()
   const from = holder.value.getBoundingClientRect()
-  outline.value = { left: `${box.left - from.left}px`, top: `${box.top - from.top}px`, width: `${box.width}px`, height: `${box.height}px` }
+  return { left: `${box.left - from.left}px`, top: `${box.top - from.top}px`, width: `${box.width}px`, height: `${box.height}px` }
+}
+
+// ── Buttons: one piece in the text, chosen and moved like a picture ─────────
+
+const button = shallowRef(null) // the chosen button's table
+
+function chooseButton(table) {
+  picture.img = null
+  button.value = table
+  if (table) drawOutline()
+  else outline.value = null
+}
+
+// Typing goes around a button, not into it
+function lockButton(table) {
+  table.contentEditable = 'false'
+  table.draggable = true
+}
+
+const buttonAt = (target) => {
+  const table = target.closest?.('table')
+  return table && area.value.contains(table) && isButtonTable(table) ? table : null
+}
+
+// The button whose form is open is in the box already, so it can be dragged. It is no part of
+// the value until the form is done.
+const draft = shallowRef(null)
+let draftBefore = '' // what it was before its form opened; empty for a new one
+let draftLine = null // the empty line that came with a new one
+
+const draftIndex = () => (draft.value && area.value ? [...area.value.querySelectorAll('table')].indexOf(draft.value) : -1)
+
+function editButton() {
+  const table = button.value
+  dropDraft()
+  draft.value = table
+  draftBefore = cleanHtml(table.outerHTML)
+  emit('button', readButton(table))
+}
+
+/** Shows the button of the open form, a new one at the caret. */
+function showDraft(html) {
+  if (draftIndex() >= 0) {
+    replaceButton(html, draft.value)
+    return
+  }
+  const lines = new Set(area.value.children)
+  const table = insertHtml(html)
+  draftLine = lines.has(table.nextElementSibling) ? null : table.nextElementSibling
+  draftBefore = ''
+  draft.value = table
+  chooseButton(table)
+  emitValue()
+}
+
+/** The form was closed: a new button goes, a changed one is as before. */
+function dropDraft() {
+  const table = draft.value
+  if (!table) return
+  const before = draftBefore
+  if (draftIndex() >= 0) {
+    if (before) replaceButton(before, table)
+    else {
+      table.remove()
+      if (draftLine?.isConnected && isBlank(draftLine)) draftLine.remove()
+    }
+  }
+  endDraft()
+}
+
+/** The form is done: the button becomes part of the email. Writing goes on below a new one. */
+function keepDraft(html) {
+  showDraft(html)
+  const table = draft.value
+  const changed = Boolean(draftBefore)
+  endDraft()
+  if (changed) {
+    chooseButton(table)
+    return
+  }
+  if (!table.nextElementSibling) table.after(blankLine())
+  caret = document.createRange()
+  caret.selectNodeContents(table.nextElementSibling)
+  caret.collapse(true)
+  focus()
+}
+
+function endDraft() {
+  draft.value = null
+  draftBefore = ''
+  draftLine = null
+  chooseButton(null)
+  emitValue()
+}
+
+const parseButton = (html) => document.createRange().createContextualFragment(html).firstElementChild
+
+function replaceButton(html, table = button.value) {
+  const next = parseButton(html)
+  lockButton(next)
+  table.replaceWith(next)
+  if (draft.value === table) draft.value = next
+  chooseButton(next)
+  emitValue()
+}
+
+function setButtonPosition(position) {
+  replaceButton(buttonHtml({ ...readButton(button.value), position }))
+}
+
+function moveButton(by) {
+  wrapLooseText(area.value)
+  const { previousElementSibling: above, nextElementSibling: below } = button.value
+  if (by < 0) above?.before(button.value)
+  else if (below) below.after(button.value)
+  // text can go on below it
+  if (!button.value.nextElementSibling) button.value.after(blankLine())
+  emitValue()
+  button.value?.scrollIntoView({ block: 'nearest' })
+}
+
+/** A new line below a button, with the caret on it. */
+function writeBelow(table) {
+  const line = blankLine()
+  table.after(line)
+  chooseButton(null)
+  window.getSelection().collapse(line, 0)
+  emitValue()
+}
+
+function removeButton() {
+  button.value.remove()
+  chooseButton(null)
+  emitValue()
 }
 
 function onClick(event) {
-  // below a picture at the end there is no line to write on yet
+  // a link is text to edit here, not to follow
+  if (event.target.closest('a')) event.preventDefault()
+  const table = !props.disabled && buttonAt(event.target)
+  if (table) {
+    area.value.focus({ preventScroll: true })
+    chooseButton(table)
+    return
+  }
+  // below a picture or button at the end there is no line to write on yet
   const last = area.value.lastElementChild
-  if (!props.disabled && event.target === area.value && last?.querySelector('img') && event.clientY > last.getBoundingClientRect().bottom) {
+  if (!props.disabled && event.target === area.value && (last?.nodeName === 'TABLE' || last?.querySelector('img')) && event.clientY > last.getBoundingClientRect().bottom) {
     const line = blankLine()
     area.value.append(line)
     window.getSelection().collapse(line, 0)
@@ -322,6 +515,16 @@ function onClick(event) {
 }
 
 function onKeydown(event) {
+  if (button.value) {
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault()
+      removeButton()
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      writeBelow(button.value)
+    } else chooseButton(null)
+    return
+  }
   if (!picture.img) return
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
@@ -386,6 +589,20 @@ function removePicture() {
 }
 
 function onDragStart(event) {
+  const table = !props.disabled && buttonAt(event.target.nodeType === 1 ? event.target : event.target.parentElement)
+  if (table) {
+    wrapLooseText(area.value)
+    dragged = table
+    const box = table.getBoundingClientRect()
+    grip = event.clientY - box.top
+    chooseButton(table)
+    event.dataTransfer.effectAllowed = 'move'
+    // the button itself, not the address of its link
+    event.dataTransfer.clearData()
+    event.dataTransfer.setData('text/x-msuite-picture', '1')
+    event.dataTransfer.setDragImage(table, event.clientX - box.left, grip)
+    return
+  }
   if (props.disabled || event.target.nodeName !== 'IMG') return
   dragged = pictureBlock(area.value, event.target)
   grip = event.clientY - event.target.getBoundingClientRect().top
@@ -423,6 +640,13 @@ async function onDrop(event) {
   endDrag()
   if (block) {
     placeBlock(area.value, block, place)
+    if (block.nodeName === 'TABLE') {
+      if (!block.nextElementSibling) block.after(blankLine())
+      chooseButton(block)
+      setButtonPosition(place.position)
+      if (button.value === draft.value) emit('position', place.position)
+      return
+    }
     block.style.textAlign = place.position
     emitValue()
     choosePicture(block.querySelector('img'))
@@ -460,7 +684,7 @@ async function dropPicture(file, { before, blanks, position }) {
 
 let resizes = null
 onMounted(() => {
-  resizes = new ResizeObserver(() => picture.img && drawOutline())
+  resizes = new ResizeObserver(() => (picture.img || button.value) && drawOutline())
   resizes.observe(area.value)
 })
 onBeforeUnmount(() => resizes?.disconnect())
@@ -472,6 +696,7 @@ function insertHtml(html) {
   while (block !== area.value && block.parentNode !== area.value) block = block.parentNode
   const content = document.createRange().createContextualFragment(html)
   const last = content.lastChild
+  content.querySelectorAll('table').forEach(lockButton)
   // an empty paragraph after it, so writing can go on below
   if (block === area.value || !block.nextSibling) {
     const next = document.createElement('p')
@@ -485,9 +710,10 @@ function insertHtml(html) {
   caret.collapse(true)
   focus()
   emitValue()
+  return last
 }
 
-defineExpose({ insertText, insertHtml, focus })
+defineExpose({ insertText, insertHtml, showDraft, dropDraft, keepDraft, focus })
 </script>
 
 <style scoped>
@@ -514,6 +740,15 @@ defineExpose({ insertText, insertHtml, focus })
 }
 .msuite-rich-text :deep(img) {
   cursor: grab;
+}
+/* the only tables here are buttons, which CRM's text style would stretch and pad */
+.msuite-rich-text :deep(table) {
+  width: auto !important;
+  cursor: grab;
+}
+.msuite-rich-text :deep(td) {
+  padding: 0 !important;
+  border: 0 !important;
 }
 .msuite-picture-outline {
   position: absolute;
