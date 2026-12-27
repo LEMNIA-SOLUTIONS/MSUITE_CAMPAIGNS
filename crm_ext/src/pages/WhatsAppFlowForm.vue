@@ -144,7 +144,7 @@
           <template v-else-if="screen">
             <div>
               <FormControl v-model="screen.screen_id" type="text" :label="__('Screen ID')" :placeholder="__('e.g. CUSTOMER_DETAILS')" :disabled="!editable || screen.saved" :description="screen.saved ? __('Locked after saving.') : __('Cannot be changed after saving.')" @blur="screen.screen_id = asName(screen.screen_id, true)" />
-              <ErrorMessage class="mt-1" :message="problem('screen_id')" />
+              <ErrorMessage class="mt-1" :message="editable && hasNumber(screen) ? __(NO_NUMBERS) : problem('screen_id')" />
             </div>
             <div>
               <FormControl v-model="screen.screen_title" type="text" :maxlength="MAX_TITLE" :label="__('Screen Title')" :disabled="!editable" />
@@ -242,8 +242,8 @@ import { globalStore } from '@/stores/global'
 import { confirmDeleteRecord } from '@/utils/deleteRecord.js'
 import { useLeaveGuard } from '@/utils/leaveGuard.js'
 import {
-  CATEGORIES, FIELD_TYPES, MAX_CTA, MAX_FIELDS, MAX_SCREENS, MAX_TITLE, VERSIONS,
-  asName, emptyFlow, emptyScreens, fieldType, fromDoc, hasErrorMessage, hasFirstValue, hasHelperText, isChoice, isDisplay, isText,
+  CATEGORIES, FIELD_TYPES, MAX_CTA, MAX_FIELDS, MAX_SCREENS, MAX_TITLE, NO_NUMBERS, VERSIONS,
+  asName, emptyFlow, emptyScreens, fieldType, fromDoc, hasErrorMessage, hasFirstValue, hasHelperText, hasNumber, isChoice, isDisplay, isText,
   newField, newScreen, problems, toPayload,
 } from '@/utils/whatsappFlow.js'
 import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, MultiSelect, call, toast } from 'frappe-ui'
@@ -465,6 +465,8 @@ async function publish() {
     },
     __('Could not publish the flow'),
   )
+  // WhatsApp can have the flow although publishing failed: show its status and ID
+  if (!done && record.value && !record.value.flow_id && !dirty.value) await call(`${API}.get_flow`, { name: record.value.name }).then(show).catch(() => {})
   if (done) toast.success(__('Flow published on WhatsApp'))
   else if (record.value && record.value.name !== props.docname) {
     // it was saved: its own page opens, and says there why it is not published
