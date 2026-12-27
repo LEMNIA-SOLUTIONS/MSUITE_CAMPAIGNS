@@ -5,11 +5,13 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from msuite_campaigns.broadcast.api.v1 import broadcast as broadcast_api
 from msuite_campaigns.broadcast.api.v1 import template as template_api
 from msuite_campaigns.broadcast.whatsapp_template_switch import (
 	FIELDNAME,
@@ -64,6 +66,19 @@ class TestWhatsAppTemplateSwitch(IntegrationTestCase):
 		required = "msuite_campaigns.broadcast.doctype.broadcast.broadcast.REQUIRED_CHANNEL_FIELDS"
 		with patch.dict(required, clear=True), self.assertRaisesRegex(frappe.ValidationError, "is disabled"):
 			broadcast.check_ready_to_launch()
+
+	def test_only_an_approved_template_that_is_not_for_login_codes(self) -> None:
+		def problem(**values) -> str:
+			frappe.db.set_value(TEMPLATE_DOCTYPE, self.template.name, values)
+			doc = {"title": "x", "recipient_source": "Individual", "channels": [dict(self.row)]}
+			return broadcast_api.launch_warnings(json.dumps(doc))["template_problem"]
+
+		self.assertEqual(problem(status="APPROVED", category="MARKETING"), "")
+		self.assertIn("not approved by WhatsApp (status: Draft)", problem(status="Draft"))
+		with self.assertRaisesRegex(frappe.ValidationError, "not approved"):
+			check_enabled(self.row)
+		for category in ("AUTHENTICATION", "OTP"):
+			self.assertIn("is for login codes", problem(status="APPROVED", category=category))
 
 	def test_the_switch_leaves_status_and_modified(self) -> None:
 		before = frappe.db.get_value(TEMPLATE_DOCTYPE, self.template.name, ["status", "modified"])

@@ -170,7 +170,7 @@
                   <Button variant="ghost" :aria-label="__('Move {0} down', [part.label || part.field_name])" :disabled="idx === screen.fields.length - 1" @click="move(screen.fields, idx, 1)"><LucideChevronDown class="size-3.5" /></Button>
                 </template>
               </div>
-              <span v-if="!screen.fields.length" class="text-sm text-ink-gray-5">{{ __('No fields on this screen yet.') }}</span>
+              <span v-if="!screen.fields.length" class="text-sm text-ink-amber-7">{{ __('No fields on this screen yet. Add one before you publish.') }}</span>
             </div>
 
             <div v-if="editable && flow.screens.length > 1" class="flex gap-2">
@@ -243,7 +243,7 @@ import { confirmDeleteRecord } from '@/utils/deleteRecord.js'
 import { useLeaveGuard } from '@/utils/leaveGuard.js'
 import {
   CATEGORIES, FIELD_TYPES, MAX_CTA, MAX_FIELDS, MAX_SCREENS, MAX_TITLE, VERSIONS,
-  asName, emptyFlow, fieldType, fromDoc, hasErrorMessage, hasFirstValue, hasHelperText, isChoice, isDisplay, isText,
+  asName, emptyFlow, emptyScreens, fieldType, fromDoc, hasErrorMessage, hasFirstValue, hasHelperText, isChoice, isDisplay, isText,
   newField, newScreen, problems, toPayload,
 } from '@/utils/whatsappFlow.js'
 import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, MultiSelect, call, toast } from 'frappe-ui'
@@ -437,12 +437,20 @@ async function saveDraft() {
   if (!isValid()) return
   const done = await run('save', async () => (await save(), true), __('Could not save the flow'))
   if (!done) return
-  toast.success(__('Flow saved'))
+  const empty = emptyScreens(flow)
+  if (empty.length) toast.warning(__('Flow saved. Add a field to {0} before you publish.', [empty.map((s) => s.screen_title).join(', ')]))
+  else toast.success(__('Flow saved'))
   followName()
 }
 
 function confirmPublish() {
   if (!isValid()) return
+  const [empty] = emptyScreens(flow)
+  if (empty) {
+    select(empty)
+    error.value = __('Add a field to {0}, then publish.', [empty.screen_title])
+    return
+  }
   ask(__('Publish {0}?', [flow.flow_name]), __('It is sent to WhatsApp and can be used in templates. A published flow cannot be changed any more.'), __('Publish'), publish)
 }
 
@@ -503,6 +511,7 @@ const menu = computed(() => {
   if (!record.value) return []
   const onMeta = record.value.flow_id && perms.write
   return [
+    { label: __('View Responses'), onClick: () => (showResponses.value = true) },
     onMeta && { label: __('Check Status'), onClick: checkStatus },
     onMeta && {
       label: __('Sync from WhatsApp'),

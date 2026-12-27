@@ -130,6 +130,8 @@
     @saved="loadQuickFilters"
   />
 
+  <component :is="section.menuDialog.component" v-if="section.menuDialog" v-model:open="showingDialog" />
+
   <ExportRecordsDialog
     v-model:open="exporting"
     :doctype="section.doctype"
@@ -164,6 +166,7 @@ import ExportRecordsDialog from '@/components/ExportRecordsDialog.vue'
 import LucideRefreshCw from '~icons/lucide/refresh-cw'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
+import LucideInbox from '~icons/lucide/inbox'
 import LucideListFilter from '~icons/lucide/list-filter'
 import LucidePlus from '~icons/lucide/plus'
 import LucideUpload from '~icons/lucide/upload'
@@ -278,7 +281,15 @@ loadQuickFilters()
 // The "⋯" menu: as on CRM's own lists
 const customizing = ref(false)
 const exporting = ref(false)
+const showingDialog = ref(false)
 const menuOptions = computed(() => [
+  ...(props.section.menuDialog
+    ? [{
+        label: __(props.section.menuDialog.label),
+        icon: () => h(LucideInbox, { class: 'size-4' }),
+        onClick: () => (showingDialog.value = true),
+      }]
+    : []),
   {
     label: __('Import'),
     icon: () => h(LucideDownload, { class: 'size-4' }),

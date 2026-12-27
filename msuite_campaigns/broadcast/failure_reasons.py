@@ -29,6 +29,8 @@ from msuite_campaigns.broadcast.constants import (
 	AWS_INVALID_NUMBER_ERROR_CODE,
 	AWS_OPTED_OUT_ERROR_CODE,
 	AWS_PAUSED_ERROR_CODE,
+	STALLED_AWS_ERROR_CODE,
+	STALLED_ERROR_CODE,
 )
 
 # Error codes set by the channel adapters or by AWS before anything is sent.
@@ -39,6 +41,8 @@ _CODE_LABELS: dict[str, str] = {
 	AWS_OPTED_OUT_ERROR_CODE: "Opted out of marketing messages",
 	AWS_INVALID_NUMBER_ERROR_CODE: "Number cannot get WhatsApp messages",
 	AWS_HOLD_EXPIRED_ERROR_CODE: "Not sent: the WhatsApp account was blocked for too long",
+	STALLED_ERROR_CODE: "Not sent: sending stopped before it reached this person. Retry to send it.",
+	STALLED_AWS_ERROR_CODE: "No delivery report came back, so it may have been sent. Check before you retry.",
 }
 
 # What went wrong and what to do, by Meta error code. A waiting time only where Meta gives one

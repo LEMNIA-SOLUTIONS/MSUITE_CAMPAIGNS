@@ -130,6 +130,7 @@ scheduler_events = {
 			"msuite_campaigns.campaign.services.lifecycle.activate_due_marketing_campaigns",
 			"msuite_campaigns.campaign.services.lifecycle.complete_due_marketing_campaigns",
 			"msuite_campaigns.broadcast.scheduler.start_due_channels",
+			"msuite_campaigns.broadcast.scheduler.finish_stalled_channels",
 		],
 		"15 * * * *": [
 			# Campaign spend sync — Analytics Aggregation (Phase 3).
