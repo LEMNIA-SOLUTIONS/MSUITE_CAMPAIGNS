@@ -43,3 +43,12 @@ Commit the rebuilt `msuite_campaigns/public/crm_ext/` files with the source chan
 - HTML code pasted into rich text turns the content into HTML (`utils/htmlSource.js`). The preview shows the first branch of an `{% if %}`, and a name such as `q.person`, on which a broadcast fails, is pointed out.
 - The rich text box (`RichTextArea.vue`) writes HTML into the page, so it opens only what `utils/simpleHtml.js` accepts. Anything else is edited as HTML. A table is accepted only when it is a button of `utils/emailButton.js`; the box holds it as one piece, to choose, edit, drag or remove.
 - `RichTextArea.vue` is a small editor of its own: `frappe-ui/editor` would add 1.3 MB to a bundle every CRM page loads.
+
+## WhatsApp Flows page
+
+"WhatsApp Flows" sits below Templates when the site has `msuite_whatsapp` and the user may read WhatsApp Flow (`has_whatsapp_flows` of `get_campaigns_access`).
+
+- `/crm/whatsapp-flows` is the usual list (`RecordList.vue`).
+- `/crm/whatsapp-flows/<name>` (`new` for an empty one) is the builder, `pages/WhatsAppFlowForm.vue`: the screens on a canvas, and beside it the settings of the flow, or of the selected screen or field. It has the layout of MSuite's own builder and calls the same `msuite_whatsapp` methods, but does not need `msuite_frontend`.
+- `utils/whatsappFlow.js` has Meta's choices and limits, and what stops a save; the server checks them again. A flow can only be changed while it is a draft, as Meta locks it when it is published.
+- "View Responses" (`FlowResponsesDialog.vue`) shows the newest 100 people and their answers.

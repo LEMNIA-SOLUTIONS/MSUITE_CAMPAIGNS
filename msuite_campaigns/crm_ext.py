@@ -110,7 +110,7 @@ def set_template_html_flag(doc, method=None):
 
 
 # The added CRM lists whose quick filters can be customized
-QUICK_FILTER_DOCTYPES = ("Broadcast", "Recipient List", "Email Unsubscribe")
+QUICK_FILTER_DOCTYPES = ("Broadcast", "Recipient List", "Email Unsubscribe", "WhatsApp Flow")
 
 
 @frappe.whitelist()
@@ -147,13 +147,15 @@ def get_campaigns_access() -> dict:
 
 	Returns:
 		dict: {"allowed": the subscription includes Campaigns,
-			"has_msuite_frontend": the MSuite editor for WhatsApp templates is there}
+			"has_msuite_frontend": the MSuite editor for WhatsApp templates is there,
+			"has_whatsapp_flows": the site has WhatsApp flows and the user may read them}
 	"""
-	# perm: no data, only whether the site's plan includes Campaigns and whether an app is installed
+	# perm: no data, only whether the site's plan includes Campaigns, which apps it has and what the user may open
 	from msuite_core.services.plans.plan_enforcer import is_product_enabled
 	from msuite_core.utils.apps import is_app_installed
 
 	return {
 		"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT)),
 		"has_msuite_frontend": is_app_installed("msuite_frontend"),
+		"has_whatsapp_flows": is_app_installed("msuite_whatsapp") and bool(frappe.has_permission("WhatsApp Flow", "read")),
 	}

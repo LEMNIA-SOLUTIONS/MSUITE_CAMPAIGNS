@@ -10,6 +10,8 @@ export const campaignsAccess = reactive({
   allowed: true,
   // the app with MSuite's own WhatsApp template editor; not every site has it
   hasMsuiteFrontend: true,
+  // msuite_whatsapp is there and the user may read its flows
+  hasWhatsAppFlows: false,
 })
 
 let loading = null
@@ -20,6 +22,7 @@ export function loadCampaignsAccess() {
       .then((res) => {
         campaignsAccess.allowed = Boolean(res?.allowed)
         campaignsAccess.hasMsuiteFrontend = Boolean(res?.has_msuite_frontend)
+        campaignsAccess.hasWhatsAppFlows = Boolean(res?.has_whatsapp_flows)
       })
       .catch(() => {
         // Could not tell: leave the pages open rather than lock a paying client out

@@ -4,9 +4,12 @@ import BroadcastForm from '@/components/BroadcastForm.vue'
 import RecipientListForm from '@/components/RecipientListForm.vue'
 import EmailTemplateForm from '@/pages/EmailTemplateForm.vue'
 import TemplateList from '@/pages/TemplateList.vue'
+import WhatsAppFlowForm from '@/pages/WhatsAppFlowForm.vue'
 import WhatsAppTemplateForm from '@/pages/WhatsAppTemplateForm.vue'
 import UnsubscribeList from '@/pages/UnsubscribeList.vue'
 import UnsubscribeRecord from '@/pages/UnsubscribeRecord.vue'
+
+export const FLOW_DELETE_NOTE = 'They are deleted here, not on WhatsApp. Templates with a button that opens one of them need another flow. This cannot be undone.'
 
 export const SECTIONS = [
   {
@@ -21,6 +24,31 @@ export const SECTIONS = [
       { name: 'Email Template', path: '/templates/email/:docname', form: EmailTemplateForm },
       { name: 'WhatsApp Template', path: '/templates/whatsapp/:docname', form: WhatsAppTemplateForm },
     ],
+  },
+  {
+    label: 'WhatsApp Flows',
+    icon: 'workflow',
+    doctype: 'WhatsApp Flow',
+    listRoute: 'WhatsApp Flows',
+    recordRoute: 'WhatsApp Flow',
+    path: '/whatsapp-flows',
+    // the sidebar row shows only when campaignsAccess has this
+    needs: 'hasWhatsAppFlows',
+    form: WhatsAppFlowForm,
+    columns: [
+      { key: 'flow_name', label: 'Name', width: '2fr' },
+      { key: 'status', label: 'Status', width: '1fr', type: 'status' },
+      { key: 'whatsapp_account', label: 'WhatsApp account', width: '1.5fr' },
+      { key: 'description', label: 'Description', width: '2.5fr' },
+      { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
+    ],
+    searchField: 'flow_name',
+    filters: [
+      { key: 'flow_name', label: 'Name', type: 'text' },
+      { key: 'status', label: 'Status', type: 'select', options: ['Draft', 'Published', 'Deprecated', 'Blocked', 'Throttled'] },
+    ],
+    deleteMethod: 'msuite_whatsapp.api.v1.app.crud.bulk_delete_flows',
+    deleteNote: FLOW_DELETE_NOTE,
   },
   {
     label: 'Recipients',

@@ -1,4 +1,4 @@
-// Puts "Templates", "Recipients", "Broadcasts" and "Unsubscribes" in Frappe CRM's sidebar, right after
+// Puts "Templates", "WhatsApp Flows", "Recipients", "Broadcasts" and "Unsubscribes" in Frappe CRM's sidebar, right after
 // "Call Logs". CRM's sidebar list is fixed in its own code, so each item is a
 // copy of CRM's own Call Logs item (same markup and classes) with its label,
 // icon and link changed. CRM redraws its sidebar at times (collapse, route
@@ -8,11 +8,12 @@ import LucideFileText from '~icons/lucide/file-text'
 import LucideMailX from '~icons/lucide/mail-x'
 import LucideSend from '~icons/lucide/send'
 import LucideUsers from '~icons/lucide/users'
+import LucideWorkflow from '~icons/lucide/workflow'
 import { h, render } from 'vue'
 import { SECTIONS, sectionRouteNames } from './pages.js'
 import { campaignsAccess, loadCampaignsAccess } from './stores/access.js'
 
-const ICONS = { 'file-text': LucideFileText, users: LucideUsers, send: LucideSend, 'mail-x': LucideMailX }
+const ICONS = { 'file-text': LucideFileText, workflow: LucideWorkflow, users: LucideUsers, send: LucideSend, 'mail-x': LucideMailX }
 const ANCHOR_LABEL = 'Call Logs'
 const MARK = 'data-msuite-item'
 // frappe-ui SidebarItem's classes for its two states
@@ -70,7 +71,7 @@ function sync(router) {
   }
   // a CRM that already has these rows (its own configurable sidebar) keeps them
   const crmLabels = items.map((el) => el.textContent.trim())
-  const sections = shown() ? SECTIONS.filter((section) => !crmLabels.includes(tr(section.label))) : []
+  const sections = shown() ? SECTIONS.filter((section) => (!section.needs || campaignsAccess[section.needs]) && !crmLabels.includes(tr(section.label))) : []
 
   const shape = labelShape(anchor)
   const inPlace =
