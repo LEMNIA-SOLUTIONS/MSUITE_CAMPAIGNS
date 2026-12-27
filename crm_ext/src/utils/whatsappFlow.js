@@ -38,7 +38,9 @@ export const MAX_FIELDS = 30
 export const MAX_CTA = 20
 export const MAX_TITLE = 80
 
-const SCREEN_ID = /^[A-Z][A-Z0-9_]{0,79}$/
+// WhatsApp refuses a number in a screen ID
+const SCREEN_ID = /^[A-Z][A-Z_]{0,79}$/
+export const NO_NUMBERS = 'WhatsApp does not accept numbers here. Use letters and underscores, such as CUSTOMER_DETAILS.'
 const FIELD_NAME = /^[a-z][a-z0-9_]*$/
 // Meta refuses a part of the form with a setting that part does not have
 const HELPER_TEXT = ['TextInput', 'TextArea', 'DatePicker']
@@ -61,9 +63,8 @@ export function emptyFlow() {
 
 /** A new screen, with an ID no other screen has. */
 export function newScreen(screens) {
-  let number = screens.length + 1
-  while (screens.some((s) => s.screen_id === `SCREEN_${number}`)) number++
-  return { id: newId(), name: '', screen_id: `SCREEN_${number}`, screen_title: `Screen ${number}`, terminal: false, refresh_on_back: false, success_message: '', saved: false, fields: [] }
+  const letter = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((l) => !screens.some((s) => s.screen_id === `SCREEN_${l}`))
+  return { id: newId(), name: '', screen_id: `SCREEN_${letter}`, screen_title: `Screen ${screens.length + 1}`, terminal: false, refresh_on_back: false, success_message: '', saved: false, fields: [] }
 }
 
 /** A new field, with a name no field of the flow has: the answers of all screens are sent together. */
@@ -103,7 +104,8 @@ export function fromDoc(doc) {
     terminal: Boolean(s.terminal),
     refresh_on_back: Boolean(s.refresh_on_back),
     success_message: s.success_message || '',
-    saved: true,
+    // its ID is locked, unless WhatsApp does not accept it
+    saved: SCREEN_ID.test(s.screen_id),
     fields: (doc.fields || [])
       .filter((f) => f.screen === s.screen_id)
       .map((f) => ({
@@ -175,6 +177,8 @@ export function toPayload(flow, name = '') {
   }
 }
 
+export const hasNumber = (screen) => /[0-9]/.test(screen.screen_id)
+
 /** The screens nobody can fill in or read anything on. WhatsApp refuses such a flow. */
 export const emptyScreens = (flow) => flow.screens.filter((s) => !s.fields.length)
 
@@ -197,7 +201,8 @@ export function problems(flow) {
   const names = flow.screens.flatMap((s) => s.fields.filter((f) => !isDisplay(f.field_type)).map((f) => f.field_name))
   for (const screen of flow.screens) {
     const at = { screen: screen.id }
-    if (!SCREEN_ID.test(screen.screen_id)) add('screen_id', 'Use capital letters, numbers and underscores, such as CUSTOMER_DETAILS.', [], at)
+    if (hasNumber(screen)) add('screen_id', NO_NUMBERS, [], at)
+    else if (!SCREEN_ID.test(screen.screen_id)) add('screen_id', 'Use capital letters and underscores, such as CUSTOMER_DETAILS.', [], at)
     else if (flow.screens.filter((s) => s.screen_id === screen.screen_id).length > 1) add('screen_id', 'Another screen has this ID.', [], at)
     if (!screen.screen_title.trim()) add('screen_title', 'Enter a title for the screen.', [], at)
     for (const field of screen.fields) {

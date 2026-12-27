@@ -52,4 +52,5 @@ Commit the rebuilt `msuite_campaigns/public/crm_ext/` files with the source chan
 - `/crm/whatsapp-flows/<name>` (`new` for an empty one) is the builder, `pages/WhatsAppFlowForm.vue`: the screens on a canvas, and beside it the settings of the flow, or of the selected screen or field. It has the layout of MSuite's own builder and calls the same `msuite_whatsapp` methods, but does not need `msuite_frontend`.
 - `utils/whatsappFlow.js` has Meta's choices and limits, and what stops a save; the server checks them again. A flow can only be changed while it is a draft, as Meta locks it when it is published.
 - "View Responses" (`FlowResponsesDialog.vue`) shows the newest 100 people and their answers: of one flow in its "⋯" menu, of all flows in the menu of the list.
+- A screen ID has capital letters and underscores only (`SCREEN_A`), because WhatsApp refuses numbers. It is locked after saving, but an old one with a number can still be changed in a draft.
 - A draft can be saved with a screen that has no fields, with a warning. It cannot be published, as WhatsApp refuses it.
