@@ -175,6 +175,9 @@ export function toPayload(flow, name = '') {
   }
 }
 
+/** The screens nobody can fill in or read anything on. WhatsApp refuses such a flow. */
+export const emptyScreens = (flow) => flow.screens.filter((s) => !s.fields.length)
+
 /**
  * What stops the flow from being saved, the first problem first.
  *

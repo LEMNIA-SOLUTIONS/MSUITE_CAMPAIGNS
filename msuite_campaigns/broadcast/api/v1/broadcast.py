@@ -1355,10 +1355,12 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 		individual_rows: JSON list of {address, recipient_name} when the source is Individual.
 
 	Returns:
-		dict: {"blank_variables": the warning text, or "", "recent_marketing": who got a WhatsApp
-			marketing template in the last day, as text, or ""}
+		dict: {"template_problem": why the launch would be refused because of its WhatsApp
+			template, or "", "blank_variables": the warning text, or "", "recent_marketing": who
+			got a WhatsApp marketing template in the last day, as text, or ""}
 	"""
 	from msuite_campaigns.broadcast import template_check
+	from msuite_campaigns.broadcast.whatsapp_template_switch import template_problem
 
 	frappe.has_permission("Broadcast", "read", throw=True)
 	data = _loads(doc, {})
@@ -1377,7 +1379,12 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 	recent_marketing = ""
 	if CHANNEL_WHATSAPP in permitted_channels(frappe.session.user):
 		recent_marketing = b_doc.recent_marketing_warning(people)
-	return {"blank_variables": blank_variables, "recent_marketing": recent_marketing}
+	problem = next(filter(None, map(template_problem, b_doc.channels)), "")
+	return {
+		"template_problem": problem,
+		"blank_variables": blank_variables,
+		"recent_marketing": recent_marketing,
+	}
 
 
 @frappe.whitelist()

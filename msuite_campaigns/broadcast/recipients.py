@@ -833,13 +833,17 @@ def has_people_to_retry(broadcast: str, channel: str) -> bool:
 	)
 
 
-def fail_waiting_recipients(broadcast: str, channel: str, reason: str) -> None:
+def fail_waiting_recipients(
+	broadcast: str, channel: str, reason: str, code: str = FILE_REJECTED_ERROR_CODE, is_retryable: bool = True
+) -> None:
 	"""Fail the people who still wait on a channel, so that a Retry sends to them.
 
 	Args:
 		broadcast: Name of the Broadcast document.
 		channel: Channel name ('WhatsApp', 'Email', or 'SMS').
 		reason: Why nothing was sent, as shown to the user.
+		code: What to store as their error code.
+		is_retryable: Whether "Retry failed" includes them. Someone can always be picked by hand.
 
 	Side effects:
 		One UPDATE on tabChannel Message (no commit; caller commits).
@@ -847,7 +851,7 @@ def fail_waiting_recipients(broadcast: str, channel: str, reason: str) -> None:
 	frappe.db.sql(
 		"""
 		UPDATE `tabChannel Message`
-		SET `status` = 'failed', `is_retryable` = 1, `error_code` = %(code)s,
+		SET `status` = 'failed', `is_retryable` = %(is_retryable)s, `error_code` = %(code)s,
 			`failure_reason` = %(reason)s, `status_error` = %(reason)s,
 			`failed_at` = %(now)s, `modified` = %(now)s
 		WHERE `broadcast` = %(broadcast)s
@@ -858,7 +862,8 @@ def fail_waiting_recipients(broadcast: str, channel: str, reason: str) -> None:
 		{
 			"broadcast": broadcast,
 			"channel": channel,
-			"code": FILE_REJECTED_ERROR_CODE,
+			"code": code,
+			"is_retryable": int(is_retryable),
 			"reason": reason,
 			"now": now_datetime(),
 			"waiting": message_value("status", SENDABLE_RECIPIENT_STATUSES),

@@ -693,7 +693,7 @@ const CHANNEL_OPTIONS = [
     icon: LucideMessageCircle,
     fields: [
       { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', required: true },
-      { fieldname: 'whatsapp_template', label: 'Template', type: 'link', doctype: 'WhatsApp Templates', filters: { msuite_disabled: 0 }, required: true },
+      { fieldname: 'whatsapp_template', label: 'Template', type: 'link', doctype: 'WhatsApp Templates', filters: { msuite_disabled: 0, status: 'APPROVED', category: ['not in', ['AUTHENTICATION', 'OTP']] }, required: true },
       { fieldname: 'variable_type', label: 'Variables', type: 'select', options: ['', 'Common', 'Unique'] },
       { fieldname: 'from_number', label: 'From number · optional', type: 'data' },
     ],
@@ -855,12 +855,16 @@ const FieldGrid = defineComponent({
 const router = useRouter()
 const { $dialog } = globalStore()
 
-const isNew = computed(() => props.docname === 'new')
+// The page opened as "new" keeps that address until the router has moved to the saved broadcast.
+// From the first save on it is that broadcast, so saving again never creates a second one.
+const createdName = ref('')
+const docname = computed(() => createdName.value || props.docname)
+const isNew = computed(() => docname.value === 'new')
 
 function confirmDelete() {
   confirmDeleteRecord({
-    name: props.docname,
-    label: doc.title || props.docname,
+    name: docname.value,
+    label: doc.title || docname.value,
     method: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
     note: 'The broadcast and its recipient report are deleted. This cannot be undone.',
     unlinkNote: 'Messages sent by this broadcast still point at it. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
@@ -993,7 +997,7 @@ async function loadAudience() {
   audienceTotal.value = 0
   try {
     if (launched) {
-      const res = await call(RECIPIENTS_METHOD, { name: props.docname, length: AUDIENCE_PAGE })
+      const res = await call(RECIPIENTS_METHOD, { name: docname.value, length: AUDIENCE_PAGE })
       audienceRows.value = (res?.rows || []).map((r) => ({
         name: r.recipient_name,
         address: r.address,
@@ -1157,7 +1161,8 @@ const openItems = computed(() => checklist.value.filter((i) => !i.ok).length)
 
 // "Not saved" once anything changes after load or save.
 const dirty = ref(false)
-useLeaveGuard(() => dirty.value && editable.value)
+let opening = false // on the way to the page of the broadcast just saved
+useLeaveGuard(() => dirty.value && editable.value && !opening)
 let tracking = false
 watch(
   [doc, rows, individualRows, sendLater],
@@ -1219,7 +1224,7 @@ const launchLabel = computed(() => __('Launch Broadcast'))
 
 const breadcrumbs = computed(() => [
   { label: __('Broadcasts'), route: { name: 'Broadcasts' } },
-  { label: isNew.value ? __('New Broadcast') : doc.title || props.docname },
+  { label: isNew.value ? __('New Broadcast') : doc.title || docname.value },
 ])
 
 function statusTheme(status) {
@@ -1370,6 +1375,9 @@ function isUntouched(row) {
 
 function syncVariableRows() {
   if (!editable.value) return
+  // rows the form fills by itself are not changes to save
+  tracking = false
+  nextTick(() => (tracking = true))
   const used = new Set(usedVariables.value)
   const kept = doc.template_variable_map.filter((row) => !isUntouched(row) || used.has(row.variable))
   if (kept.length !== doc.template_variable_map.length) doc.template_variable_map = kept
@@ -1480,7 +1488,7 @@ async function load({ silent = false } = {}) {
   }
   if (!silent) loading.value = true
   try {
-    applyDoc(await call('frappe.client.get', { doctype: DOCTYPE, name: props.docname }))
+    applyDoc(await call('frappe.client.get', { doctype: DOCTYPE, name: docname.value }))
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not load the broadcast'))
   } finally {
@@ -1766,12 +1774,15 @@ async function persist(check = missingInput) {
   }
   const method = isNew.value ? 'frappe.client.insert' : 'frappe.client.save'
   const saved = await call(method, { doc: buildDoc() })
+  createdName.value = saved.name
   applyDoc(saved)
   return saved.name
 }
 
 function openSaved(name) {
-  if (isNew.value) router.replace({ name: 'Broadcast', params: { docname: name } })
+  if (props.docname === name) return
+  opening = true
+  router.replace({ name: 'Broadcast', params: { docname: name } }).finally(() => (opening = false))
 }
 
 async function save() {
@@ -1912,6 +1923,11 @@ async function confirmLaunch() {
   }
   busy.value = 'launch'
   const [preview, warnings] = await Promise.all([launchAudience(), launchWarnings()])
+  if (warnings.template_problem) {
+    busy.value = ''
+    toast.error(warnings.template_problem)
+    return
+  }
   const blank = warnings.blank_variables
   const recent = warnings.recent_marketing
   busy.value = ''

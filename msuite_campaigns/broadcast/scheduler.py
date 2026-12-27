@@ -10,14 +10,21 @@ linked campaign is active or empty, moving them to Queued and initiating dispatc
 from __future__ import annotations
 
 import frappe
+from frappe import _
 from frappe.utils import add_to_date, now_datetime
 
 from msuite_campaigns.broadcast.constants import (
 	ERROR_NO_RECIPIENTS_QUEUED,
 	SCHEDULE_PER_CHANNEL,
 	SCHEDULER_BATCH_LIMIT,
+	SENDABLE_RECIPIENT_STATUSES,
+	STALLED_AWS_ERROR_CODE,
+	STALLED_AWS_HOURS,
+	STALLED_ERROR_CODE,
+	STALLED_HOURS,
 	STALE_QUEUED_MINUTES,
 	STATUS_FAILED,
+	STATUS_IN_PROGRESS,
 	STATUS_PARTIALLY_FAILED,
 	STATUS_QUEUED,
 )
@@ -98,6 +105,96 @@ def fail_stale_queued_channels() -> int:
 			)
 
 	return failed_count
+
+
+def finish_stalled_channels() -> int:
+	"""End channels that stopped sending, so that they do not say In Progress for ever.
+
+	A send job can be lost: the server restarted, or the job ran out of time. AWS can also give no
+	report. Then nothing changes the people who still wait. They become Failed here, and never sent:
+	hours or days later the message may be out of date, so a person decides that with Retry.
+
+	A channel counts as stalled when neither it nor any of its messages changed for STALLED_HOURS
+	(STALLED_AWS_HOURS on AWS), and no job for its broadcast waits or runs.
+
+	Returns:
+		int: Number of channels ended.
+
+	Side effects:
+		Updates messages, counters and statuses. Commits after each channel; an error on one
+		is logged and the rest go on.
+	"""
+	from msuite_campaigns.broadcast.counters import refresh_counters
+	from msuite_campaigns.broadcast.recipients import count_recipients, fail_waiting_recipients, has_message_log
+
+	if not has_message_log():
+		return 0
+	now = now_datetime()
+	rows = frappe.db.sql(
+		"""
+		SELECT bc.parent AS broadcast, bc.channel, bc.delivery_engine
+		FROM `tabBroadcast Channel` bc
+		WHERE bc.parenttype = 'Broadcast'
+		  AND bc.status IN %(running)s
+		  AND bc.recipient_count > 0
+		  AND GREATEST(bc.modified, COALESCE((
+				SELECT MAX(cm.modified) FROM `tabChannel Message` cm
+				WHERE cm.broadcast = bc.parent AND cm.channel_type = bc.channel
+			), bc.modified)) <= IF(bc.delivery_engine = 'AWS', %(aws_cutoff)s, %(cutoff)s)
+		ORDER BY bc.modified
+		LIMIT %(limit)s
+		""",
+		{
+			"running": (STATUS_QUEUED, STATUS_IN_PROGRESS),
+			"cutoff": add_to_date(now, hours=-STALLED_HOURS),
+			"aws_cutoff": add_to_date(now, hours=-STALLED_AWS_HOURS),
+			"limit": SCHEDULER_BATCH_LIMIT,
+		},
+		as_dict=True,
+	)
+	if not rows:
+		return 0
+
+	with_a_job = _broadcasts_with_a_job()
+	ended = 0
+	for row in rows:
+		if row.broadcast in with_a_job:
+			continue
+		is_aws = row.delivery_engine == "AWS"
+		try:
+			waiting = count_recipients(
+				{
+					"broadcast": row.broadcast,
+					"channel": row.channel,
+					"status": ["in", list(SENDABLE_RECIPIENT_STATUSES)],
+				}
+			)
+			if waiting:
+				fail_waiting_recipients(
+					row.broadcast,
+					row.channel,
+					_("No delivery report from AWS") if is_aws else _("Sending stopped before this message"),
+					code=STALLED_AWS_ERROR_CODE if is_aws else STALLED_ERROR_CODE,
+					# AWS may have sent it, so "Retry failed" must not send it to everybody again
+					is_retryable=not is_aws,
+				)
+			refresh_counters(row.broadcast, row.channel)
+			frappe.db.commit()
+			ended += 1
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				title=f"Could not end stalled broadcast {row.broadcast} {row.channel}",
+				message=frappe.get_traceback(),
+			)
+	return ended
+
+
+def _broadcasts_with_a_job() -> set[str]:
+	"""Return the broadcasts for which a background job of this site waits or runs."""
+	from frappe.utils.background_jobs import get_jobs
+
+	return set(get_jobs(site=frappe.local.site, key="broadcast").get(frappe.local.site) or [])
 
 
 def start_due_channels() -> int:

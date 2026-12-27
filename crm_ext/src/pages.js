@@ -2,6 +2,7 @@
 // Route names match what the pages navigate to.
 import BroadcastForm from '@/components/BroadcastForm.vue'
 import RecipientListForm from '@/components/RecipientListForm.vue'
+import FlowResponsesDialog from '@/components/FlowResponsesDialog.vue'
 import EmailTemplateForm from '@/pages/EmailTemplateForm.vue'
 import TemplateList from '@/pages/TemplateList.vue'
 import WhatsAppFlowForm from '@/pages/WhatsAppFlowForm.vue'
@@ -35,6 +36,8 @@ export const SECTIONS = [
     // the sidebar row shows only when campaignsAccess has this
     needs: 'hasWhatsAppFlows',
     form: WhatsAppFlowForm,
+    // one more choice in the list's "⋯" menu, which opens this dialog
+    menuDialog: { label: 'View Responses', component: FlowResponsesDialog },
     columns: [
       { key: 'flow_name', label: 'Name', width: '2fr' },
       { key: 'status', label: 'Status', width: '1fr', type: 'status' },

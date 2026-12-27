@@ -222,6 +222,13 @@ DATE_RANGE_CUSTOM: str = "custom"
 STALE_QUEUED_MINUTES: int = 30
 ERROR_NO_RECIPIENTS_QUEUED: str = "No recipients were queued"
 
+# Nothing happened on a sending channel for this long: its job is gone, and the people left are failed.
+# AWS holds messages back by itself for up to AWS_META_LIMIT_RETRY_HOURS, so it gets a day more than that.
+STALLED_HOURS: int = 6
+STALLED_AWS_HOURS: int = 96
+STALLED_ERROR_CODE: str = "SEND_STALLED"
+STALLED_AWS_ERROR_CODE: str = "NO_DELIVERY_REPORT"
+
 # Meta did not deliver a marketing message because the person gets too many of them
 META_LIMIT_ERROR_CODE: str = "131049"
 # AWS sends such a message again by itself for this long (`window_h` in aws-bulk-messaging)

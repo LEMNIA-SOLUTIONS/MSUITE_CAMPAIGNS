@@ -4,14 +4,14 @@
       <div v-if="loading" class="flex justify-center py-10 text-ink-gray-5"><LoadingIndicator class="size-5" /></div>
       <ErrorMessage v-else-if="error" :message="error" />
       <p v-else-if="!rows.length" class="py-6 text-center text-base text-ink-gray-6">
-        {{ __('No responses yet. They show here when someone completes the flow.') }}
+        {{ __('No responses yet. They show here when someone is sent a flow and completes it.') }}
       </p>
       <div v-else class="flex flex-col gap-2">
         <p v-if="rows.length === LIMIT" class="text-sm text-ink-gray-6">{{ __('The newest {0}.', [LIMIT]) }}</p>
         <ul class="msuite-responses overflow-y-auto rounded-lg border border-outline-gray-2">
           <li v-for="row in rows" :key="row.name" class="border-b border-outline-gray-1 last:border-b-0">
             <button type="button" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-base hover:bg-surface-gray-1" :aria-expanded="shown === row.name" @click="toggle(row.name)">
-              <span class="min-w-0 flex-1 truncate text-ink-gray-9">{{ row.contact_name || row.contact_phone || __('Unknown contact') }}</span>
+              <span class="min-w-0 flex-1 truncate text-ink-gray-9">{{ row.contact_name || row.contact_phone || __('Unknown contact') }}<span v-if="!flow" class="text-ink-gray-5"> · {{ row.flow_name_snapshot || row.flow }}</span></span>
               <span class="text-sm text-ink-gray-5">{{ formatTime(row.completed_at || row.sent_at) }}</span>
               <Badge variant="subtle" :theme="row.status === 'Completed' ? 'green' : 'orange'" :label="row.status === 'Completed' ? __('Completed') : __('Awaiting reply')" />
             </button>
@@ -35,7 +35,8 @@
 import { Badge, Dialog, ErrorMessage, LoadingIndicator, call, dayjs, toast } from 'frappe-ui'
 import { reactive, ref, watch } from 'vue'
 
-const props = defineProps({ flow: { type: String, required: true } })
+// Without a flow: the responses to all of them
+const props = defineProps({ flow: { type: String, default: '' } })
 const open = defineModel('open', { type: Boolean, default: false })
 
 const API = 'msuite_whatsapp.api.v1.app.crud'
