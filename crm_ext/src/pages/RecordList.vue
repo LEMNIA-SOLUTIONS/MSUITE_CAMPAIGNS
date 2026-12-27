@@ -187,6 +187,11 @@ const STATUS_THEMES = {
   'Partially Failed': 'orange',
   Failed: 'red',
   Cancelled: 'gray',
+  // of a WhatsApp flow
+  Published: 'green',
+  Deprecated: 'gray',
+  Blocked: 'red',
+  Throttled: 'orange',
 }
 
 const router = useRouter()

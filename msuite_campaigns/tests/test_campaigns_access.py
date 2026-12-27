@@ -23,3 +23,14 @@ class TestCampaignsAccess(IntegrationTestCase):
 		for apps, expected in ((["frappe", "msuite_frontend"], True), (["frappe", "msuite_campaigns"], False)):
 			with patch(ENFORCER, return_value=True), patch.object(frappe, "get_installed_apps", return_value=apps):
 				self.assertIs(get_campaigns_access()["has_msuite_frontend"], expected)
+
+	def test_tells_if_the_user_may_open_whatsapp_flows(self):
+		"""The sidebar row shows only with msuite_whatsapp and read access to its flows."""
+		cases = ((["frappe", "msuite_whatsapp"], True, True), (["frappe", "msuite_whatsapp"], False, False), (["frappe"], True, False))
+		for apps, may_read, expected in cases:
+			with (
+				patch(ENFORCER, return_value=True),
+				patch.object(frappe, "get_installed_apps", return_value=apps),
+				patch.object(frappe, "has_permission", return_value=may_read),
+			):
+				self.assertIs(get_campaigns_access()["has_whatsapp_flows"], expected)

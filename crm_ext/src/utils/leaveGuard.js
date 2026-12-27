@@ -3,8 +3,11 @@ import { globalStore } from '@/stores/global'
 import { onUnmounted } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
-/** @param {import('vue').Ref<boolean>} dirty Whether the page holds unsaved changes. */
-export function useLeaveGuard(dirty) {
+/**
+ * @param {import('vue').Ref<boolean>} dirty Whether the page holds unsaved changes.
+ * @param {string} [message] What is lost.
+ */
+export function useLeaveGuard(dirty, message = 'Your changes to this template will be lost.') {
   const { $dialog } = globalStore()
 
   onBeforeRouteLeave(() => {
@@ -12,7 +15,7 @@ export function useLeaveGuard(dirty) {
     return new Promise((resolve) => {
       $dialog({
         title: __('Leave without saving?'),
-        message: __('Your changes to this template will be lost.'),
+        message: __(message),
         size: 'sm',
         onClose: () => resolve(false),
         actions: [
