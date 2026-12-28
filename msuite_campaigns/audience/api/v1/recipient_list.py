@@ -17,6 +17,7 @@ from frappe.utils import now_datetime
 
 from msuite_campaigns.audience.api.v1.audience import _loads
 from msuite_campaigns.audience.services import message_activity as activity_service
+from msuite_campaigns.audience.services.import_filters import combine_filters
 from msuite_campaigns.broadcast.constants import (
 	BROADCAST_CHANNEL_DOCTYPE,
 	BROADCAST_DOCTYPE,
@@ -847,6 +848,33 @@ def count_doctype_import(doc: str | dict) -> int:
 		frappe.ValidationError: If the import configuration is invalid.
 	"""
 	return len(_in_memory_list(doc).fetch_linked_rows())
+
+
+@frappe.whitelist()
+def count_matching_records(doctype: str, filters: str | list | dict | None = None) -> int:
+	"""Count the records that the import filters match, before an address field is picked.
+
+	Args:
+		doctype: The DocType to import from.
+		filters: The import filters, as saved in `import_filters`.
+
+	Returns:
+		int: Number of records that the user can read.
+
+	Raises:
+		frappe.PermissionError: If caller lacks read permission on Recipient List or the DocType.
+		frappe.ValidationError: If the DocType cannot be imported from.
+	"""
+	frappe.has_permission(DOCTYPE, "read", throw=True)
+	assert_importable(doctype)
+	frappe.has_permission(doctype, "read", throw=True, ignore_share_permissions=True)
+	rows = frappe.get_list(
+		doctype,
+		filters=combine_filters(frappe.parse_json(filters)),
+		fields=[{"COUNT": "name", "as": "total"}],
+		order_by=None,
+	)
+	return rows[0].total if rows else 0
 
 
 @frappe.whitelist()

@@ -38,6 +38,7 @@ except (ImportError, ModuleNotFoundError):
 		return "+".join(matched)
 from msuite_campaigns.audience.plan_gates import check_recipient_list_size_gate
 from msuite_campaigns.audience.services.contact_sync_service import sync_recipient_list_to_contacts
+from msuite_campaigns.audience.services.import_filters import combine_filters
 from msuite_campaigns.audience.services.message_activity import read_message_activity
 from msuite_campaigns.broadcast.constants import CHANNEL_EMAIL, CHANNEL_SMS, CHANNEL_WHATSAPP, CHANNELS
 from msuite_core.services.validation import email as email_validator
@@ -334,7 +335,7 @@ class RecipientList(Document):
 					)
 				)
 
-		filters = _loads(self.import_filters, default={})
+		filters = combine_filters(_loads(self.import_filters, default={}))
 		extra = _loads(self.data_fields, default=[])
 
 		for f in extra:

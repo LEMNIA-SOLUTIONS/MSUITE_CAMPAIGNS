@@ -73,7 +73,7 @@ function render_filters_editor(frm) {
 	const $box = make_editor_box(
 		$wrapper,
 		__("Filters"),
-		__("Only {0} records matching all of these filters are imported. Leave empty to import all.", [
+		__("Only matching {0} records are imported. Two values for one field match either of them; filters on different fields must all match. Leave empty to import all.", [
 			__(doctype),
 		])
 	);
