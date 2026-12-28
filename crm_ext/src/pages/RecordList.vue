@@ -25,7 +25,7 @@
             :placeholder="__(filter.label)"
             :options="[
               { label: __('Any {0}', [__(filter.label).toLowerCase()]), value: ANY },
-              ...filter.options.map((o) => ({ label: __(o.label), value: o.value })),
+              ...filter.options.map((o) => ({ label: statusLabel(o.label), value: o.value })),
             ]"
           />
         </div>
@@ -105,7 +105,7 @@
               v-if="column.type === 'status' && row[column.key]"
               variant="subtle"
               :theme="STATUS_THEMES[row[column.key]] || 'gray'"
-              :label="__(row[column.key])"
+              :label="statusLabel(row[column.key])"
             />
             <template v-else>{{ display(row, column) }}</template>
           </span>
@@ -172,6 +172,7 @@ import LucidePlus from '~icons/lucide/plus'
 import LucideUpload from '~icons/lucide/upload'
 import LucideX from '~icons/lucide/x'
 import { globalStore } from '@/stores/global'
+import { statusLabel } from '@/utils'
 import { asFilter, inputType, toCondition } from '@/utils/quickFilters.js'
 import { Badge, Breadcrumbs, Checkbox, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
 import { computed, h, reactive, ref, watch } from 'vue'
