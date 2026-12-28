@@ -19,7 +19,7 @@
           v-else
           variant="subtle"
           :theme="statusTheme(doc.status)"
-          :label="__(doc.status)"
+          :label="statusLabel(doc.status)"
         />
       </div>
     </template>
@@ -561,7 +561,7 @@ import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import BroadcastReport from '@/components/BroadcastReport.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import WhatsAppPreviewDialog from '@/components/WhatsAppPreviewDialog.vue'
-import { siteTimeNow } from '@/utils'
+import { siteTimeNow, statusLabel } from '@/utils'
 import LucideChevronLeft from '~icons/lucide/chevron-left'
 import LucideEye from '~icons/lucide/eye'
 import Link from '@/components/Controls/Link.vue'
@@ -627,7 +627,7 @@ const CAMPAIGN_SECTIONS = [
     title: '',
     fields: [
       { fieldname: 'campaign_name', label: 'Campaign name', type: 'data', required: true, placeholder: 'e.g. Diwali 2026' },
-      { fieldname: 'status', label: 'Status', type: 'select', options: CAMPAIGN_STATUSES },
+      { fieldname: 'status', label: 'Status', type: 'select', options: CAMPAIGN_STATUSES.map((value) => ({ label: statusLabel(value), value })) },
       { fieldname: 'objective', label: 'Objective', type: 'select', options: CAMPAIGN_OBJECTIVES, description: 'Inherited by every Social Post and Ad Campaign under this campaign.' },
       { fieldname: 'start_date', label: 'Start date', type: 'datetime', required: true },
       { fieldname: 'goal', label: 'Goal', type: 'textarea', wide: true, placeholder: 'What this campaign is for' },

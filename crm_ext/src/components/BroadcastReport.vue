@@ -37,7 +37,7 @@
             variant="subtle"
             size="lg"
             :theme="statusTheme(broadcast.status)"
-            :label="__(broadcast.status)"
+            :label="statusLabel(broadcast.status)"
           />
         </div>
         <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-ink-gray-6">
@@ -419,7 +419,7 @@
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import ExportReportDialog from '@/components/ExportReportDialog.vue'
-import { siteTimeNow } from '@/utils'
+import { siteTimeNow, statusLabel } from '@/utils'
 import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import LucideCalendarClock from '~icons/lucide/calendar-clock'
 import LucideX from '~icons/lucide/x'
