@@ -119,8 +119,14 @@
                 <div
                   v-for="(filter, idx) in filters"
                   :key="idx"
-                  class="grid grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto] items-center gap-2"
+                  class="grid items-center gap-2"
+                  :class="
+                    filters.length > 1
+                      ? 'grid-cols-[1.75rem_minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto]'
+                      : 'grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto]'
+                  "
                 >
+                  <span v-if="filters.length > 1" class="text-base text-ink-gray-6">{{ joinWord(idx) }}</span>
                   <FormControl
                     :modelValue="filter.field"
                     type="select"
@@ -166,6 +172,9 @@
                   </button>
                   <span v-if="!filters.length" class="text-base text-ink-gray-6">
                     {{ __('No filter, so every {0} is included', [__(doc.doctype_to_import)]) }}
+                  </span>
+                  <span v-else-if="filters.some((_, idx) => isAlternative(idx))" class="text-base text-ink-gray-6">
+                    {{ __('Same field: any of the values matches. Different fields: all must match.') }}
                   </span>
                 </div>
               </div>
@@ -628,10 +637,7 @@ async function countMatches() {
   try {
     const count = byActivity
       ? await call(`${API}.count_doctype_import`, { doc: JSON.stringify({ ...formState(), contacts: [] }) })
-      : await call('frappe.client.get_count', {
-          doctype,
-          filters: filtersToSave().map(([, field, op, value]) => [doctype, field, op, value]),
-        })
+      : await call(`${API}.count_matching_records`, { doctype, filters: JSON.stringify(filtersToSave()) })
     if (asked === countInput.value) matchCount.value = count
   } catch (err) {
     // such as a channel whose account was disconnected: the import gives the same reason
@@ -821,6 +827,25 @@ function operatorsFor(fieldname) {
     if (['Int', 'Float', 'Currency', 'Percent', 'Date', 'Datetime'].includes(type)) return !TEXT_OPERATORS.includes(o.value)
     return !RANGE_OPERATORS.includes(o.value)
   })
+}
+
+// Two of these on one field match either value. The server joins the filters the
+// same way, in audience/services/import_filters.py.
+const EITHER_OPERATORS = ['=', 'like', 'is not set']
+
+function isAlternative(idx) {
+  const { field, operator } = filters.value[idx]
+  return (
+    Boolean(field) &&
+    EITHER_OPERATORS.includes(operator) &&
+    filters.value.slice(0, idx).some((f) => f.field === field && EITHER_OPERATORS.includes(f.operator))
+  )
+}
+
+// The word before a filter row: how it is joined to the rows above.
+function joinWord(idx) {
+  if (!idx) return ''
+  return isAlternative(idx) ? __('or') : __('and')
 }
 
 // A Select or Check field is filtered by picking one of its values.
