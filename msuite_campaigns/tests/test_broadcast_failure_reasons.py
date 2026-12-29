@@ -80,6 +80,23 @@ class TestFailureLabel(unittest.TestCase):
 			with self.subTest(raw=raw):
 				self.assertEqual(failure_label(raw), expected)
 
+	def test_an_invalid_value_is_not_called_a_wrong_number_of_variables(self):
+		"""131009 is a bad value, 132000 a wrong count. Meta's details name the value."""
+		value = "WhatsApp did not accept a value in this message. Check the template's variables, buttons and links."
+		old = "Parameter Mismatch — Number of variables supplied does not match template"
+		cases = {
+			f"{old} ((#131009) Parameter value is not valid)": value,  # stored before this was corrected
+			"[131009] Parameter value is not valid: Parameter value is not valid.": value,
+			"Invalid Value — WhatsApp did not accept a value ((#131009) Parameter value is not valid: Button 1 needs a flow token (text))":
+				f"{value} WhatsApp says: Button 1 needs a flow token (text)",
+			"[131009] Parameter value is not valid: Unsupported link": f"{value} WhatsApp says: Unsupported link",
+			"[131009] (#131009) Parameter value is not valid": value,
+		}
+		for raw, expected in cases.items():
+			with self.subTest(raw=raw):
+				self.assertEqual(failure_label(raw, "131009"), expected)
+		self.assertIn("number of template variables", failure_label("(#132000) Number of parameters does not match the expected number of params", "132000"))
+
 	def test_smtp_reply_code_is_not_a_whatsapp_code(self):
 		"""An SMTP code as the adapter code still uses the email rules."""
 		self.assertEqual(failure_label("(550, b'5.1.1 user unknown')", "550"), "Mailbox does not exist")

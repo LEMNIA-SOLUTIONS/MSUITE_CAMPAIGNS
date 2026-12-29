@@ -69,6 +69,11 @@ _META_LABELS: dict[str, str] = {
 	"131000": "Something went wrong at WhatsApp. Try again.",
 	"131016": "WhatsApp is not available right now. Try again later.",
 	"131057": "The WhatsApp account is under maintenance. Try again later.",
+	"131009": "WhatsApp did not accept a value in this message. Check the template's variables, buttons and links.",
+	"131008": "The message is missing a value that WhatsApp needs. Check the template's variables, buttons and links.",
+	"100": "WhatsApp did not accept a value in this message. Check the template's variables, buttons and links.",
+	"131051": "WhatsApp does not accept this type of message.",
+	"131052": "The picture, video or file could not be downloaded. Check it in the template.",
 	"132000": "The number of template variables does not match the template. Check Template variables.",
 	"132001": "The template does not exist in this language or is not approved.",
 	"132005": "The message is too long once the template variables are filled.",
@@ -76,10 +81,25 @@ _META_LABELS: dict[str, str] = {
 	"132012": "A template variable has the wrong format. Check Template variables.",
 	"132015": "WhatsApp paused this template for low quality. Edit it and wait for approval.",
 	"132016": "WhatsApp disabled this template for low quality. Create a new one.",
+	"132068": "WhatsApp blocked the form (Flow) of this template. Check it in WhatsApp Manager.",
+	"132069": "WhatsApp limits how often the form (Flow) of this template is sent. Try again later.",
+	"133004": "WhatsApp is not available right now. Try again later.",
 }
+
+# Codes that do not say which value is wrong: Meta's details do, so they are added to the reason.
+_CODES_WITH_DETAILS = frozenset({"100", "131008", "131009", "132000", "132012"})
+# Meta's titles of these codes, which say no more than our reason
+_META_TITLES = re.compile(
+	r"^(?:(?:parameter value is not valid|required parameter is missing|invalid parameter"
+	r"|number of parameters does not match the expected number of params"
+	r"|template parameter format mismatch|parameter format does not match format in the created template)[\s.:]*)+",
+	re.IGNORECASE,
+)
 
 # `[131049] Title: details`, as the WhatsApp app stores Meta's answer; `(#131026) ...` from a refused request.
 _META_ERROR = re.compile(r"^\s*(?:\[(\d+)\]|\(#(\d+)\))\s*(.*)$", re.DOTALL)
+# The same after a text of the WhatsApp app: `Invalid Value — ... ((#131009) ...)`
+_WRAPPED_META_ERROR = re.compile(r"\((\(#\d+\).*)\)\s*$", re.DOTALL)
 
 # (label, pattern) pairs, checked against the lowercased raw text.
 _RULES: tuple[tuple[str, str], ...] = (
@@ -131,10 +151,13 @@ _TECHNICAL = re.compile(r"[{}()\[\]]|b'|b\"|traceback|exception|error:|\b[245]\d
 
 def _meta_label(raw: str, error_code: str | None) -> str:
 	"""The reason of a WhatsApp failure; empty when it is not one."""
-	match = _META_ERROR.match(raw)
+	wrapped = _WRAPPED_META_ERROR.search(raw)
+	match = _META_ERROR.match(wrapped[1] if wrapped else raw)
 	code = (match[1] or match[2]) if match else str(error_code or "").strip()
 	if code in _META_LABELS:
-		return _(_META_LABELS[code])
+		label = _(_META_LABELS[code])
+		details = _META_TITLES.sub("", _META_ERROR.sub(r"\3", match[3]).strip()).strip() if match else ""
+		return f"{label} {_('WhatsApp says: {0}').format(details)}" if details and code in _CODES_WITH_DETAILS else label
 	if not match:
 		return ""
 	# A code not listed: Meta's own words, once ("Title: Title." repeats itself)
