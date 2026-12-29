@@ -81,14 +81,15 @@
             required
           />
         </Field>
-        <FormControl
-          v-if="!isAuth"
-          v-model="form.template_type"
-          type="select"
-          :label="__('Template Type')"
-          :options="withCurrent(TEMPLATE_TYPES, form.template_type)"
-          :disabled="!editable"
-        />
+        <Field v-if="!isAuth" :error="errors.template_type">
+          <FormControl
+            v-model="form.template_type"
+            type="select"
+            :label="__('Template Type')"
+            :options="withCurrent(TEMPLATE_TYPES, form.template_type)"
+            :disabled="!editable"
+          />
+        </Field>
         <FormControl :model-value="__(record ? status.label : 'Draft')" type="text" :label="__('Status')" disabled />
       </div>
 
@@ -798,6 +799,9 @@ function validate(submitting) {
       if (!form.header.trim()) add('header', __('Write the header, or set Header Type to None.'))
       else if (form.header.includes('{{')) add('header', __('The header cannot have variables here. Use plain text.'))
     }
+    // Meta knows a flow template only by its button
+    if (submitting && form.template_type === 'FLOW' && (form.header_type === 'PRODUCT' || !shownButtons.value.some((b) => b.button_type === 'Flow')))
+      add('template_type', __('Add a Flow button below, or set Template Type to Default.'))
     if (submitting && fileTypes.value && !form.sample) add('sample', __('Upload a file.'))
     add('template', messageError(submitting))
     for (const name of variables.value) {

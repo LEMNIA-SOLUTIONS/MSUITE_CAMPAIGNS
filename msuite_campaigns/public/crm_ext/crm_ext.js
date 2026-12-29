@@ -38920,7 +38920,7 @@ var sW = { class: "flex flex-col gap-3 rounded-lg border border-outline-gray-2 p
 				let e = d.code_expiration_minutes;
 				e && !(Number.isInteger(Number(e)) && e >= 1 && e <= 90) && n("code_expiration_minutes", __("Enter 1 to 90 minutes."));
 			} else {
-				d.header_type === "TEXT" && (d.header.trim() ? d.header.includes("{{") && n("header", __("The header cannot have variables here. Use plain text.")) : n("header", __("Write the header, or set Header Type to None."))), e && ne.value && !d.sample && n("sample", __("Upload a file.")), n("template", Re(e));
+				d.header_type === "TEXT" && (d.header.trim() ? d.header.includes("{{") && n("header", __("The header cannot have variables here. Use plain text.")) : n("header", __("Write the header, or set Header Type to None."))), e && d.template_type === "FLOW" && (d.header_type === "PRODUCT" || !se.value.some((e) => e.button_type === "Flow")) && n("template_type", __("Add a Flow button below, or set Template Type to Default.")), e && ne.value && !d.sample && n("sample", __("Upload a file.")), n("template", Re(e));
 				for (let t of te.value) {
 					let r = De(t);
 					r.includes(",") ? n(`example_${t}`, __("Leave out the comma.")) : e && !r && n(`example_${t}`, t in m ? __("Write the text.") : __("Add an example."));
@@ -39265,20 +39265,25 @@ var sW = { class: "flex flex-col gap-3 rounded-lg border border-outline-gray-2 p
 							])]),
 							_: 1
 						}, 8, ["error"]),
-						A.value ? Y("", !0) : (W(), K(s, {
+						A.value ? Y("", !0) : (W(), K(o, {
 							key: 0,
-							modelValue: d.template_type,
-							"onUpdate:modelValue": t[7] ||= (e) => d.template_type = e,
-							type: "select",
-							label: e.__("Template Type"),
-							options: L(wB)(L(ZU), d.template_type),
-							disabled: !M.value
-						}, null, 8, [
-							"modelValue",
-							"label",
-							"options",
-							"disabled"
-						])),
+							error: S.template_type
+						}, {
+							default: R(() => [J(s, {
+								modelValue: d.template_type,
+								"onUpdate:modelValue": t[7] ||= (e) => d.template_type = e,
+								type: "select",
+								label: e.__("Template Type"),
+								options: L(wB)(L(ZU), d.template_type),
+								disabled: !M.value
+							}, null, 8, [
+								"modelValue",
+								"label",
+								"options",
+								"disabled"
+							])]),
+							_: 1
+						}, 8, ["error"])),
 						J(s, {
 							"model-value": e.__(u.value ? ee.value.label : "Draft"),
 							type: "text",
@@ -39692,7 +39697,7 @@ var sW = { class: "flex flex-col gap-3 rounded-lg border border-outline-gray-2 p
 			}))], 512)], 64);
 		};
 	}
-}, [["__scopeId", "data-v-ae1f4b98"]]), GW = {
+}, [["__scopeId", "data-v-241a4177"]]), GW = {
 	__name: "WhatsAppTemplateForm",
 	props: { docname: {
 		type: String,
