@@ -228,8 +228,20 @@
             {{ editable ? __('Pick a channel above to choose what people get.') : __('No channel.') }}
           </p>
 
+          <!-- one record type for the variables of every channel -->
+          <Link
+            v-if="enabledOptions().length && (editable || doc.reference_doctype)"
+            :modelValue="doc.reference_doctype"
+            doctype="DocType"
+            :filters="{ name: ['in', VARIABLE_SOURCES] }"
+            :label="__('Fill template variables from records · optional')"
+            :placeholder="__('e.g. CRM Lead')"
+            :disabled="!editable"
+            @update:modelValue="setReferenceDoctype"
+          />
+
           <div
-            v-for="(option, optionIdx) in enabledOptions()"
+            v-for="option in enabledOptions()"
             :key="option.channel"
             class="rounded-lg border border-outline-gray-2"
           >
@@ -271,67 +283,61 @@
                 :disabled="!channelEditable(option.channel)"
               />
 
-              <!-- template variables, shared by every channel: shown once -->
+              <!-- the variables of this channel's template -->
               <div
-                v-if="optionIdx === 0"
+                v-if="editable || variableRows[option.channel].length"
                 class="flex flex-col gap-3 rounded-lg border border-dashed border-outline-gray-3 px-4 py-3"
               >
-                <Link
-                  :modelValue="doc.reference_doctype"
-                  doctype="DocType"
-                  :filters="{ name: ['in', VARIABLE_SOURCES] }"
-                  :label="__('Fill template variables from records · optional')"
-                  :placeholder="__('e.g. CRM Lead')"
-                  :disabled="!editable"
-                  @update:modelValue="setReferenceDoctype"
-                />
-                <div
-                  v-for="(row, idx) in doc.template_variable_map"
-                  :key="idx"
-                  class="flex items-start gap-2"
-                >
-                  <FormControl
-                    v-model="row.variable"
-                    class="flex-1"
-                    :label="idx === 0 ? __('Variable') : ''"
-                    :placeholder="__('e.g. 1')"
-                    :disabled="!editable"
-                    :error="checkVariables && variableRowProblem(row) === 'variable' ? __('Name the variable') : undefined"
-                  />
-                  <FormControl
-                    :modelValue="row.fill_type === FIXED_TEXT ? FIXED_CHOICE : row.field"
-                    class="flex-1"
-                    type="select"
-                    :label="idx === 0 ? __('Fill with') : ''"
-                    :options="fillOptions"
-                    :disabled="!editable"
-                    :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick a field or Fixed text') : undefined"
-                    @update:modelValue="(v) => setFill(row, v)"
-                  />
-                  <FormControl
-                    v-if="row.fill_type === FIXED_TEXT"
-                    v-model="row.value"
-                    class="flex-1"
-                    :label="idx === 0 ? __('Text') : ''"
-                    :placeholder="__('Same for everyone')"
-                    :disabled="!editable"
-                    :error="checkVariables && variableRowProblem(row) === 'value' ? __('Enter the text') : undefined"
-                  />
-                  <Button
-                    v-if="editable"
-                    variant="ghost"
-                    :class="idx === 0 && 'mt-[22px]'"
-                    :aria-label="__('Remove')"
-                    @click="doc.template_variable_map.splice(idx, 1)"
-                  >
-                    <LucideX class="size-4" />
-                  </Button>
+                <p class="text-base font-medium text-ink-gray-8">{{ __('Template variables') }}</p>
+                <div v-for="(row, idx) in variableRows[option.channel]" :key="doc.template_variable_map.indexOf(row)">
+                  <div class="flex items-start gap-2">
+                    <FormControl
+                      v-model="row.variable"
+                      class="flex-1"
+                      :label="idx === 0 ? __('Variable') : ''"
+                      :placeholder="__('e.g. 1')"
+                      :disabled="!editable"
+                      :error="checkVariables && variableRowProblem(row) === 'variable' ? __('Name the variable') : undefined"
+                      @update:modelValue="row._channel = option.channel"
+                    />
+                    <FormControl
+                      :modelValue="row.fill_type === FIXED_TEXT ? FIXED_CHOICE : row.field"
+                      class="flex-1"
+                      type="select"
+                      :label="idx === 0 ? __('Fill with') : ''"
+                      :options="fillOptions"
+                      :disabled="!editable"
+                      :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick a field or Fixed text') : undefined"
+                      @update:modelValue="(v) => setFill(row, v)"
+                    />
+                    <FormControl
+                      v-if="row.fill_type === FIXED_TEXT"
+                      v-model="row.value"
+                      class="flex-1"
+                      :label="idx === 0 ? __('Text') : ''"
+                      :placeholder="__('Same for everyone')"
+                      :disabled="!editable"
+                      :error="checkVariables && variableRowProblem(row) === 'value' ? __('Enter the text') : undefined"
+                    />
+                    <Button
+                      v-if="editable"
+                      variant="ghost"
+                      :class="idx === 0 && 'mt-[22px]'"
+                      :aria-label="__('Remove')"
+                      @click="doc.template_variable_map.splice(doc.template_variable_map.indexOf(row), 1)"
+                    >
+                      <LucideX class="size-4" />
+                    </Button>
+                  </div>
+                  <p v-if="otherChannels(row, option.channel).length" class="mt-1 text-sm text-ink-gray-6">
+                    {{ __('Also used by {0}, with the same value.', [otherChannels(row, option.channel).map((c) => __(c)).join(', ')]) }}
+                  </p>
                 </div>
                 <Button
                   v-if="editable"
                   class="self-start"
                   :label="__('Add variable')"
-                  @click="doc.template_variable_map.push({ variable: '', fill_type: FILL_FIELD, field: '', value: '' })"
+                  @click="doc.template_variable_map.push({ variable: '', fill_type: FILL_FIELD, field: '', value: '', _channel: option.channel })"
                 >
                   <template #prefix><LucidePlus class="size-4" /></template>
                 </Button>
@@ -1379,13 +1385,33 @@ async function adoptEmailSource(template) {
   }
 }
 
-// The variables of the templates of the channels that are on, each once.
-const usedVariables = computed(() => [
-  ...new Set([
-    ...(rows.WhatsApp.enabled ? whatsappVariables.value.map((v) => v.variable) : []),
-    ...(rows.Email.enabled ? templateVariables.value : []),
-  ]),
-])
+// The variables of the template of each channel that is on. The other channels have no list.
+const channelVariables = computed(() => ({
+  WhatsApp: rows.WhatsApp.enabled ? whatsappVariables.value.map((v) => v.variable) : [],
+  Email: rows.Email.enabled ? templateVariables.value : [],
+}))
+// All of them, each once: a name that two channels use has one row, and one value.
+const usedVariables = computed(() => [...new Set(Object.values(channelVariables.value).flat())])
+
+// The rows in each channel's card: those its template uses. A row being typed stays in the card
+// it is typed in (_channel). One that no template uses is most likely for a channel without a list.
+const variableRows = computed(() => {
+  const on = enabledOptions().map((option) => option.channel)
+  const shown = Object.fromEntries(on.map((channel) => [channel, []]))
+  const other = on.find((channel) => !(channel in channelVariables.value)) || on[0]
+  for (const row of doc.template_variable_map) {
+    const users = on.includes(row._channel) ? [row._channel] : channelsUsing(row)
+    for (const channel of users.length ? users : on.length ? [other] : []) shown[channel].push(row)
+  }
+  return shown
+})
+
+function channelsUsing(row) {
+  const name = (row.variable || '').trim()
+  return Object.keys(channelVariables.value).filter((channel) => channelVariables.value[channel].includes(name))
+}
+
+const otherChannels = (row, channel) => channelsUsing(row).filter((other) => other !== channel)
 
 // Each variable a template uses gets a row of its own, so it can be filled. A
 // row the form added (_auto) and nobody filled is not saved and stops nothing;
@@ -1784,7 +1810,7 @@ function buildDoc() {
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
     template_variable_map: doc.template_variable_map
       .filter((r) => r.variable?.trim() && isFilled(r))
-      .map(({ _auto, _matched, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
+      .map(({ _auto, _matched, _fixed, _channel, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
     products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
     channels,
     ...(isNew.value && { status: 'Draft' }),
