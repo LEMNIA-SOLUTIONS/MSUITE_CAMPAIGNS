@@ -36782,7 +36782,10 @@ var jH = {
 			let e = window.open("", "_blank"), t = await pe("preview", async () => (await me("get_flow_preview_url"))?.preview_url, __("Could not get the preview"));
 			t && e ? (e.opener = null, e.location.href = t) : e?.close();
 		}
-		let we = () => pe("test", async () => (await me("send_test_flow", { phone_number: _.value.trim() }), bO.success(__("Test sent to {0}", [_.value.trim()]))), __("Could not send the test")), Te = Z(() => {
+		let we = () => pe("test", async () => {
+			let e = _.value.trim(), t = await me("send_test_flow", { phone_number: e }), n = t?.phone_number ? `+${t.phone_number}` : e;
+			bO.success(__("Test sent to {0}", [n]));
+		}, __("Could not send the test")), Te = Z(() => {
 			if (!c.value) return [];
 			let e = c.value.flow_id && l.write;
 			return [
@@ -37487,7 +37490,7 @@ var jH = {
 			], 64);
 		};
 	}
-}, [["__scopeId", "data-v-0d2aae59"]]), kU = {
+}, [["__scopeId", "data-v-9f0b44d4"]]), kU = {
 	__name: "WhatsAppTemplateActions",
 	props: {
 		record: {

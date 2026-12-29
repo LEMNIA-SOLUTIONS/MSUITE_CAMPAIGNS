@@ -507,7 +507,13 @@ async function openPreview() {
 }
 
 const sendTest = () =>
-  run('test', async () => (await post('send_test_flow', { phone_number: testPhone.value.trim() }), toast.success(__('Test sent to {0}', [testPhone.value.trim()]))), __('Could not send the test'))
+  run('test', async () => {
+    const typed = testPhone.value.trim()
+    const answer = await post('send_test_flow', { phone_number: typed })
+    // The server adds the country code when it is missing
+    const number = answer?.phone_number ? `+${answer.phone_number}` : typed
+    toast.success(__('Test sent to {0}', [number]))
+  }, __('Could not send the test'))
 
 const menu = computed(() => {
   if (!record.value) return []
