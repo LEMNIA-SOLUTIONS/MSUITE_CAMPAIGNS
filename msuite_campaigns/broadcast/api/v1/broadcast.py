@@ -1141,6 +1141,8 @@ def _recipient_status_filters(status: str, channel: str = "") -> list[list[Any]]
 	# Email has no Read status: its "Read" means opened
 	if status == "Opened" or (status == "Read" and channel == "Email"):
 		return [["opened_at", "is", "set"]]
+	if status == "Clicked":
+		return [["clicked_at", "is", "set"]]
 	if status == "Sent":
 		return [["status", "in", _SENT_STATUSES], ["sent_at", "is", "set"]]
 	if status == "Delivered":
