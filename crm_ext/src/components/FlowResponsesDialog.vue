@@ -13,10 +13,11 @@
             <button type="button" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-base hover:bg-surface-gray-1" :aria-expanded="shown === row.name" @click="toggle(row.name)">
               <span class="min-w-0 flex-1 truncate text-ink-gray-9">{{ row.contact_name || row.contact_phone || __('Unknown contact') }}<span v-if="!flow" class="text-ink-gray-5"> · {{ row.flow_name_snapshot || row.flow }}</span></span>
               <span class="text-sm text-ink-gray-5">{{ formatTime(row.completed_at || row.sent_at) }}</span>
-              <Badge variant="subtle" :theme="row.status === 'Completed' ? 'green' : 'orange'" :label="row.status === 'Completed' ? __('Completed') : __('Awaiting reply')" />
+              <Badge variant="subtle" :theme="stateOf(row).theme" :label="stateOf(row).label" />
             </button>
             <div v-if="shown === row.name" class="flex flex-col gap-1.5 bg-surface-gray-1 px-3 py-2.5 text-sm">
-              <LoadingIndicator v-if="!answers[row.name]" class="size-4 text-ink-gray-5" />
+              <span v-if="row.send_error" class="break-words text-ink-red-7">{{ row.send_error }}</span>
+              <LoadingIndicator v-else-if="!answers[row.name]" class="size-4 text-ink-gray-5" />
               <span v-else-if="!answers[row.name].length" class="text-ink-gray-6">{{ __('No answers.') }}</span>
               <div v-for="answer in answers[row.name]" :key="answer.name" class="flex gap-3">
                 <span class="w-2/5 shrink-0 text-ink-gray-6">{{ answer.field_label || answer.field_name }}</span>
@@ -61,6 +62,11 @@ watch(open, async (isOpen) => {
     loading.value = false
   }
 })
+
+function stateOf(row) {
+  if (row.status === 'Completed') return { label: __('Completed'), theme: 'green' }
+  return row.send_error ? { label: __('Failed'), theme: 'red' } : { label: __('Awaiting reply'), theme: 'orange' }
+}
 
 async function toggle(name) {
   shown.value = shown.value === name ? '' : name

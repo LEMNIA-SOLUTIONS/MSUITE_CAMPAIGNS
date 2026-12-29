@@ -81,14 +81,15 @@
             required
           />
         </Field>
-        <FormControl
-          v-if="!isAuth"
-          v-model="form.template_type"
-          type="select"
-          :label="__('Template Type')"
-          :options="withCurrent(TEMPLATE_TYPES, form.template_type)"
-          :disabled="!editable"
-        />
+        <Field v-if="!isAuth" :error="errors.template_type">
+          <FormControl
+            v-model="form.template_type"
+            type="select"
+            :label="__('Template Type')"
+            :options="withCurrent(TEMPLATE_TYPES, form.template_type)"
+            :disabled="!editable"
+          />
+        </Field>
         <FormControl :model-value="__(record ? status.label : 'Draft')" type="text" :label="__('Status')" disabled />
       </div>
 
@@ -216,14 +217,16 @@
           <div v-if="variables.length" class="flex flex-col gap-3 rounded-lg bg-surface-gray-1 p-3">
             <p class="text-base font-medium text-ink-gray-8">{{ __('Variables') }}</p>
             <div v-for="name in variables" :key="name" class="fields">
-              <FormControl
-                :model-value="name in fixed ? FIXED : sourceOf(name)"
-                type="select"
-                :label="__('Fill {0} with', [tag(name)])"
-                :options="choicesFor(name)"
-                :disabled="!editable"
-                @update:model-value="(choice) => chooseSource(name, choice)"
-              />
+              <Field :error="errors[`source_${name}`]">
+                <FormControl
+                  :model-value="name in fixed ? FIXED : sourceOf(name)"
+                  type="select"
+                  :label="__('Fill {0} with', [tag(name)])"
+                  :options="choicesFor(name)"
+                  :disabled="!editable"
+                  @update:model-value="(choice) => chooseSource(name, choice)"
+                />
+              </Field>
               <Field :error="errors[`example_${name}`]">
                 <FormControl
                   v-if="name in fixed"
@@ -290,7 +293,10 @@
           :disabled="!editable"
           :removable="editable && !isAuth"
           :error="errors[`button_${button.key}`]"
+          :screens="flows[button.flow]?.screens"
+          :other-accounts="otherAccounts"
           @change-type="(type) => (button.button_type = type)"
+          @change-flow="(flow) => setFlow(button, flow)"
           @remove="buttons = buttons.filter((b) => b !== button)"
         />
         <Field v-if="hasCoupon" :error="errors.offer_code" class="max-w-xs">
@@ -353,6 +359,7 @@ import {
   LIMITS,
   TEMPLATE_TYPES,
   buttonError,
+  flowError,
   buttonRow,
   makeButton,
   readOffer,
@@ -390,6 +397,8 @@ const DETAILS = [
 ]
 // the choice "Fixed text" in a variable's list
 const FIXED = '__fixed_text__'
+// the choice "Decide when sending": nothing is saved, and a broadcast asks for the value
+const LATER = '__later__'
 
 // a titled part of the form, as the Desk form has them
 const Section = (p, { slots }) =>
@@ -431,6 +440,7 @@ const form = reactive({
 })
 const examples = reactive({}) // variable -> example
 const sources = reactive({}) // variable -> field of For DocType
+const flows = reactive({}) // the flows of the Flow buttons, by name
 const fixed = reactive({}) // variable -> text that is the same for everyone
 const offer = reactive({ text: '', has_expiration: false })
 const buttons = ref([])
@@ -548,7 +558,7 @@ function snapshot() {
   return {
     ...form,
     examples: names.map((name) => examples[name] || ''),
-    sources: names.map((name) => sources[name] || ''),
+    sources: names.map((name) => savedSources()[name] || ''),
     fixed: names.map((name) => fixed[name] ?? null),
     offer: { ...offer },
     buttons: shownButtons.value.map(buttonRow),
@@ -616,12 +626,14 @@ async function setDoctype(doctype) {
 }
 
 // a variable named after a field is filled from it, as when the template is sent
-const sourceOf = (name) => sources[name] ?? (fieldOptions.value.some((f) => f.value === name) ? name : '')
+// A template that went to WhatsApp without a field was sent that way on purpose.
+const sourceOf = (name) => sources[name] ?? (fieldOptions.value.some((f) => f.value === name) ? name : record.value?.id ? LATER : '')
+const savedSources = () => Object.fromEntries(Object.entries(sources).filter(([, field]) => field !== LATER))
 
 function choicesFor(name) {
   const first = { label: form.for_doctype ? __('Choose a field') : __('Choose how to fill it'), value: '' }
-  const own = form.for_doctype ? withCurrent(fieldOptions.value, name in fixed ? '' : sourceOf(name)) : []
-  return [first, { label: __('Fixed text'), value: FIXED }, ...own]
+  const own = form.for_doctype ? withCurrent(fieldOptions.value, name in fixed || sourceOf(name) === LATER ? '' : sourceOf(name)) : []
+  return [first, { label: __('Fixed text'), value: FIXED }, { label: __('Decide when sending'), value: LATER }, ...own]
 }
 
 function chooseSource(name, choice) {
@@ -632,6 +644,36 @@ function chooseSource(name, choice) {
     delete fixed[name]
     sources[name] = choice
   }
+}
+
+// ── The flow of a Flow button ───────────────────────────────────────────────
+
+const wabaOf = (account) => accounts.value.find((a) => a.name === account)?.waba_id || ''
+
+// The accounts of another business account: Meta refuses their flows here
+const otherAccounts = computed(() => {
+  const own = wabaOf(form.whatsapp_account)
+  return own ? accounts.value.filter((a) => a.waba_id && a.waba_id !== own).map((a) => a.name) : []
+})
+
+async function loadFlow(name) {
+  try {
+    const flow = await call('frappe.client.get', { doctype: 'WhatsApp Flow', name })
+    const screens = (flow.screens || []).map((s) => ({ label: s.screen_title ? `${s.screen_title} (${s.screen_id})` : s.screen_id, value: s.screen_id }))
+    flows[name] = { status: flow.status || 'Draft', flow_id: flow.flow_id, whatsapp_account: flow.whatsapp_account, screens }
+  } catch {
+    flows[name] = null
+  }
+}
+
+// Another flow has other screens: it opens at its first one, unless the user chooses
+async function setFlow(button, name) {
+  if (name === button.flow) return
+  button.flow = name
+  button.navigate_screen = ''
+  if (!name) return
+  await loadFlow(name)
+  if (button.flow === name) button.navigate_screen ||= flows[name]?.screens[0]?.value || ''
 }
 
 // Meta needs an example of each variable. Fixed text is its own example, without commas: one would split it in two
@@ -749,6 +791,7 @@ function fill(r) {
   form.template_type ||= 'DEFAULT'
   Object.assign(offer, readOffer(r.button_configuration))
   buttons.value = [...(r.buttons || [])].sort((a, b) => (a.sequence || a.idx) - (b.sequence || b.idx)).map((b) => makeButton(b.button_type, b))
+  for (const b of buttons.value) if (b.flow) loadFlow(b.flow)
   const names = variableNames(r.template)
   Object.assign(examples, splitValues(names, r.sample_values))
   for (const [name, field] of Object.entries(splitValues(names, r.field_names))) if (field) sources[name] = field
@@ -798,16 +841,23 @@ function validate(submitting) {
       if (!form.header.trim()) add('header', __('Write the header, or set Header Type to None.'))
       else if (form.header.includes('{{')) add('header', __('The header cannot have variables here. Use plain text.'))
     }
+    // Meta knows a flow template only by its button
+    if (submitting && form.template_type === 'FLOW' && (form.header_type === 'PRODUCT' || !shownButtons.value.some((b) => b.button_type === 'Flow')))
+      add('template_type', __('Add a Flow button below, or set Template Type to Default.'))
     if (submitting && fileTypes.value && !form.sample) add('sample', __('Upload a file.'))
     add('template', messageError(submitting))
     for (const name of variables.value) {
       const example = exampleOf(name)
       if (example.includes(',')) add(`example_${name}`, __('Leave out the comma.'))
-      else if (submitting && !example) add(`example_${name}`, name in fixed ? __('Write the text.') : __('Add an example.'))
+      if (submitting && !(name in fixed) && !sourceOf(name)) add(`source_${name}`, __('Choose what fills this variable.'))
+      if (submitting && !example) add(`example_${name}`, name in fixed ? __('Write the text.') : __('Add an example.'))
     }
   }
   if (form.header_type !== 'PRODUCT' || isAuth.value) {
-    for (const b of shownButtons.value) add(`button_${b.key}`, buttonError(b, shownButtons.value.filter((other) => other !== b)))
+    for (const b of shownButtons.value) {
+      const problem = buttonError(b, shownButtons.value.filter((other) => other !== b))
+      add(`button_${b.key}`, problem || (submitting && b.button_type === 'Flow' ? flowError(b, flows[b.flow], { template: wabaOf(form.whatsapp_account), flow: wabaOf(flows[b.flow]?.whatsapp_account) }) : ''))
+    }
   }
   if (submitting && hasCoupon.value && !form.offer_code.trim()) add('offer_code', __('Add an example code.'))
   return found
@@ -816,7 +866,7 @@ function validate(submitting) {
 // an error goes away as soon as its field is right
 let submitted = false
 watch(
-  [form, examples, fixed, buttons],
+  [form, examples, fixed, sources, buttons, flows],
   () => {
     const found = validate(submitted)
     for (const key of Object.keys(errors)) if (!found[key]) delete errors[key]
@@ -857,7 +907,7 @@ function payload() {
     parameter_format: names.every(isNumber) ? 'POSITIONAL' : 'NAMED',
     for_doctype: names.length ? form.for_doctype : '',
     sample_values: joinValues(names, allExamples()),
-    field_names: names.length && form.for_doctype ? joinValues(names, sources) : '',
+    field_names: names.length && form.for_doctype ? joinValues(names, savedSources()) : '',
     msuite_fixed_values: writeFixed(names),
     footer: auth || hasOffer.value ? '' : form.footer.trim(),
     add_security_recommendation: auth && form.add_security_recommendation ? 1 : 0,
@@ -880,6 +930,10 @@ function writeFixed(names) {
 async function submit() {
   renumber()
   submitted = true
+  busy.value = 'submit'
+  // read again: a flow can be published in another tab after it was selected
+  await Promise.all(shownButtons.value.filter((b) => b.button_type === 'Flow' && b.flow).map((b) => loadFlow(b.flow)))
+  busy.value = ''
   const found = validate(true)
   await showErrors(found)
   if (Object.keys(found).length) return

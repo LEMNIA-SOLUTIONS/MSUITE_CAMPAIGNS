@@ -63,6 +63,7 @@ from msuite_campaigns.broadcast.recipients import (
 	get_recipient,
 	get_recipients,
 )
+from msuite_campaigns.broadcast.materializer import rows_for_channel
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 from msuite_core.utils.db import count_rows
 
@@ -1356,7 +1357,7 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 
 	Returns:
 		dict: {"template_problem": why the launch would be refused because of its WhatsApp
-			template, or "", "blank_variables": the warning text, or "", "recent_marketing": who
+			template or a variable without a value, or "", "blank_variables": the warning text, or "", "recent_marketing": who
 			got a WhatsApp marketing template in the last day, as text, or ""}
 	"""
 	from msuite_campaigns.broadcast import template_check
@@ -1379,7 +1380,7 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 	recent_marketing = ""
 	if CHANNEL_WHATSAPP in permitted_channels(frappe.session.user):
 		recent_marketing = b_doc.recent_marketing_warning(people)
-	problem = next(filter(None, map(template_problem, b_doc.channels)), "")
+	problem = next(filter(None, map(template_problem, b_doc.channels)), "") or b_doc.unfilled_whatsapp_problem(people)
 	return {
 		"template_problem": problem,
 		"blank_variables": blank_variables,
@@ -1430,7 +1431,7 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 		]
 		skipped = rec_list.rejection_breakdown("Email")
 	elif b_doc.recipient_source == "Individual":
-		for r in _loads(individual_rows, []):
+		for r in rows_for_channel("Email", [c.channel for c in b_doc.channels], _loads(individual_rows, [])):
 			address = (r.get("address") or r.get("email") or "").strip()
 			if address and validate_email_address(address, throw=False):
 				samples.append({"address": address, "recipient_name": r.get("recipient_name") or ""})
@@ -1511,7 +1512,7 @@ def preview_whatsapp(doc: str, individual_rows: str = "[]", sample: int = 0) -> 
 		skipped = rec_list.rejection_breakdown("WhatsApp")
 	elif b_doc.recipient_source == "Individual":
 		region = phone_validator.get_system_default_region()
-		for r in _loads(individual_rows, []):
+		for r in rows_for_channel("WhatsApp", [c.channel for c in b_doc.channels], _loads(individual_rows, [])):
 			parsed = phone_validator.normalize(str(r.get("address") or "").strip(), region)
 			if parsed.get("e164") and parsed.get("status") == phone_validator.VALID:
 				samples.append({"address": parsed["e164"], "recipient_name": r.get("recipient_name") or ""})
