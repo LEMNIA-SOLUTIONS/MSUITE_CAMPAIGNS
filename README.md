@@ -284,7 +284,7 @@ The adapter dictionary must contain the following keys:
 | `aws_results.receive_send_failures` | JSON body `{"results": [...]}`, at most 1000, signed by the provider route key | `{"status": "ok", "applied": n, "skipped": m}` or `{"status": "ignored"}`. AWS calls it for WhatsApp and SMS people it gave up on without a provider webhook. |
 | `delete_broadcasts` | `names` (JSON list string) | `{"deleted": list[str], "failed": list[dict]}` |
 | `get_broadcast_progress` | `name` | `dict[str, dict]` (channel progress, percentages, and live `retrying_count`) |
-| `get_broadcast_recipients` | `name, channel="", status="", search="", start=0, length=50, export=0` | `{"rows": list[dict], "total": int, "truncated": bool}` |
+| `get_broadcast_recipients` | `name, channel="", status="", search="", start=0, length=50, export=0` | `{"rows": list[dict], "total": int, "truncated": bool}`. The `status` `Opened` and `Clicked` match the people with an open or click time. |
 | `get_broadcast_draft_recipients` | `name, search="", start=0, page_length=20` | `{"rows": list[dict], "total": int}` (preview contacts from linked Recipient List for Draft/Scheduled broadcasts). |
 | `clone_broadcast` | `name` | `dict` (new Draft Broadcast document). The user needs create access to every channel on the source broadcast. |
 | `get_available_channels` | None | `{"channels": list[str]}` (the channels a new broadcast can use, see "Which channels can send"). |
