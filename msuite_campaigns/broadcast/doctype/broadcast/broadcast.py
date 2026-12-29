@@ -436,7 +436,8 @@ class Broadcast(Document):
 				"recipient_data": r.get("recipient_data") or "{}",
 			}
 			for r in individual_rows or []
-			if (r.get("address") or r.get("email") or "").strip()
+			# a phone number is for the other channels
+			if "@" in (r.get("address") or r.get("email") or "")
 		]
 
 	def _validate_locked_rows(self) -> None:

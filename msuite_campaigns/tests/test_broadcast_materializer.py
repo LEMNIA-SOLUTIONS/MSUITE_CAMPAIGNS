@@ -153,6 +153,23 @@ class TestBroadcastMaterializer(IntegrationTestCase):
 		addrs = sorted(r.address for r in recipients)
 		self.assertEqual(addrs, ["+919876543210", "+919876543211"])
 
+	def test_individual_email_and_phone_each_go_to_their_channel(self):
+		"""A person's phone number is not a bad email address when WhatsApp sends to it."""
+		b = self._make_broadcast(channels=["WhatsApp", "Email"], recipient_source="Individual")
+		rows = [
+			{"address": "priya@example.com", "recipient_name": "Priya"},
+			{"address": "+919876543211", "recipient_name": "Priya"},
+			{"address": "12", "recipient_name": "Bad"},
+		]
+		for channel, address, dropped in (("WhatsApp", "+919876543211", 1), ("Email", "priya@example.com", 0)):
+			with self.subTest(channel=channel):
+				res = materialize(b.name, channel, individual_rows=rows)
+				self.assertEqual((res["queued"], res["dropped"]), (1, dropped))
+				sent = recipient_rows.get_all(
+					filters={"broadcast": b.name, "channel": channel}, fields=["address", "recipient_name"]
+				)
+				self.assertEqual([(r.address, r.recipient_name) for r in sent], [(address, "Priya")])
+
 	def test_individual_source_drops_invalid_and_unsubscribed_with_reasons(self):
 		"""Invalid and unsubscribed numbers for Individual source are dropped with reasons."""
 		opt_out_phone = "+919876543220"

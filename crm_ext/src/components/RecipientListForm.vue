@@ -296,7 +296,7 @@
 
           <!-- By hand -->
           <template v-else>
-            <div class="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <div class="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
               <FormControl v-model="manual.full_name" :label="__('Name')" @keydown.enter.prevent="addManual" />
               <FormControl
                 v-model="manual.raw_email"

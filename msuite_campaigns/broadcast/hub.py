@@ -179,7 +179,7 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 	else:
 		ind_rows = payload.get("individual_rows") or []
 		total = len(ind_rows)
-		from msuite_campaigns.broadcast.materializer import clean_address
+		from msuite_campaigns.broadcast.materializer import clean_address, rows_for_channel
 
 		region = phone_validator.get_system_default_region()
 
@@ -192,7 +192,7 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 			seen_addresses: set[str] = set()
 			valid_rows: list[str] = []
 
-			for item in ind_rows:
+			for item in rows_for_channel(ch, channels, ind_rows):
 				norm_addr = clean_address(ch, item.get("address"), region)
 				if not norm_addr:
 					bump("invalid_email" if ch == "Email" else "invalid_phone")

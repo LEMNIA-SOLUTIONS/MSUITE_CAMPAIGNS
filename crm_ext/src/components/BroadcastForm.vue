@@ -135,7 +135,7 @@
           <div v-if="doc.recipient_source === 'Individual'" class="flex flex-col gap-3">
             <div
               v-if="editable"
-              class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]"
+              class="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]"
             >
               <FormControl
                 v-model="newPerson.name"
@@ -143,10 +143,21 @@
                 @keydown.enter.prevent="addPerson"
               />
               <FormControl
-                v-model="newPerson.address"
-                :placeholder="addressHint"
-                :error="newPersonError || undefined"
-                @update:modelValue="newPersonError = ''"
+                v-model="newPerson.email"
+                type="email"
+                :placeholder="__('Email address')"
+                :aria-label="__('Email address')"
+                :error="newPersonErrors.email || undefined"
+                @update:modelValue="newPersonErrors.email = ''"
+                @keydown.enter.prevent="addPerson"
+              />
+              <FormControl
+                v-model="newPerson.phone"
+                type="tel"
+                :placeholder="__('Phone number')"
+                :aria-label="__('Phone number')"
+                :error="newPersonErrors.phone || undefined"
+                @update:modelValue="newPersonErrors.phone = ''"
                 @keydown.enter.prevent="addPerson"
               />
               <Button :label="__('Add')" @click="addPerson" />
@@ -177,6 +188,7 @@
                 </Button>
               </div>
             </div>
+            <p v-if="unusedAddresses" class="text-sm text-ink-amber-7" role="status">{{ unusedAddresses }}</p>
             <p class="text-sm text-ink-gray-6">
               {{ __('They are saved with the draft and sent with the launch.') }}
             </p>
@@ -939,42 +951,66 @@ watch(
 // People added by hand for an Individual broadcast. The server takes them
 // only at launch, so they live here until then.
 const individualRows = ref([])
-const newPerson = reactive({ name: '', address: '' })
+const newPerson = reactive({ name: '', email: '', phone: '' })
 
-const addressHint = computed(() => {
-  const channels = enabledOptions().map((o) => o.channel)
-  if (channels.length === 1 && channels[0] === 'Email') return __('Email address')
-  if (channels.length && !channels.includes('Email')) return __('Phone number')
-  return __('Email or phone number')
-})
-
-const newPersonError = ref('')
+const newPersonErrors = reactive({ email: '', phone: '' })
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// An address the channels can use: an email, or a phone number with at least 7 digits
-function addressProblem(address) {
-  const emailOnly = enabledOptions().every((o) => o.channel === 'Email')
-  if (address.includes('@') || emailOnly)
-    return EMAIL_PATTERN.test(address) ? '' : __('Enter a valid email address')
-  const digits = address.replace(/\D/g, '')
-  return /^\+?[\d\s().-]+$/.test(address) && digits.length >= 7
-    ? ''
-    : __('Enter a valid phone number or email address')
+const isEmailAddress = (address) => address.includes('@')
+
+// A phone number has at least 7 digits
+function isPhone(value) {
+  return /^\+?[\d\s().-]+$/.test(value) && value.replace(/\D/g, '').length >= 7
 }
 
+function isAdded(address) {
+  return individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())
+}
+
+// Each address is a row of its own, because each gets its own message.
 function addPerson() {
-  const address = newPerson.address.trim()
-  if (!address) return
-  newPersonError.value = addressProblem(address)
-  if (newPersonError.value) return
-  if (individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())) {
-    newPersonError.value = __('{0} is already added.', [address])
+  const email = newPerson.email.trim()
+  const phone = newPerson.phone.trim()
+  newPersonErrors.email = ''
+  newPersonErrors.phone = ''
+  if (!email && !phone) {
+    newPersonErrors.email = __('Enter an email address or a phone number')
     return
   }
-  individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
-  newPerson.name = ''
-  newPerson.address = ''
+  if (email && !EMAIL_PATTERN.test(email)) newPersonErrors.email = __('Enter a valid email address')
+  else if (email && isAdded(email)) newPersonErrors.email = __('{0} is already added.', [email])
+  if (phone && !isPhone(phone)) newPersonErrors.phone = __('Enter a valid phone number')
+  else if (phone && isAdded(phone)) newPersonErrors.phone = __('{0} is already added.', [phone])
+  if (newPersonErrors.email || newPersonErrors.phone) return
+  for (const address of [email, phone].filter(Boolean))
+    individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
+  Object.assign(newPerson, { name: '', email: '', phone: '' })
 }
+
+// "1 email address, 2 phone numbers"
+const individualSummary = computed(() => {
+  const emails = individualRows.value.filter((p) => isEmailAddress(p.address)).length
+  const phones = individualRows.value.length - emails
+  return [
+    emails && (emails === 1 ? __('1 email address') : __('{0} email addresses', [emails])),
+    phones && (phones === 1 ? __('1 phone number') : __('{0} phone numbers', [phones])),
+  ]
+    .filter(Boolean)
+    .join(', ')
+})
+
+// Added addresses that no picked channel sends to
+const unusedAddresses = computed(() => {
+  const channels = enabledOptions().map((o) => o.channel)
+  if (!editable.value || !channels.length) return ''
+  const hasEmail = individualRows.value.some((p) => isEmailAddress(p.address))
+  const hasPhone = individualRows.value.some((p) => !isEmailAddress(p.address))
+  if (hasPhone && channels.every((c) => c === 'Email'))
+    return __('Phone numbers get no message: only Email is picked under Channels.')
+  if (hasEmail && !channels.includes('Email'))
+    return __('Email addresses get no message: Email is not picked under Channels.')
+  return ''
+})
 
 // The people shown under Recipients: once launched, the rows it was sent to;
 // before that, the contacts of the chosen list.
@@ -1114,8 +1150,7 @@ async function createCampaign() {
 // --- checklist: what is still needed before launch ---
 const recipientSummary = computed(() => {
   if (doc.recipient_source === 'Individual') {
-    const n = individualRows.value.length
-    return n ? (n === 1 ? __('1 person') : __('{0} people', [n])) : __('No one yet')
+    return individualSummary.value || __('No one yet')
   }
   if (!doc.recipient_list) return __('No one yet')
   if (listSize.value === null) return doc.recipient_list
@@ -1905,7 +1940,11 @@ function audienceText(preview) {
     const skipped = Object.entries(c.reasons || {})
       .map(([reason, n]) => `${__(SKIP_REASONS[reason] || reason)}: ${n}`)
       .join(', ')
-    const line = __('{0}: goes to {1} of {2}', [__(channel), c.reachable, total])
+    // people added by hand have one address each, so "of all" would count the other channels'
+    const line =
+      doc.recipient_source === 'Individual'
+        ? __('{0}: goes to {1}', [__(channel), c.reachable])
+        : __('{0}: goes to {1} of {2}', [__(channel), c.reachable, total])
     return c.dropped ? `${line}; ${__('{0} skipped', [c.dropped])} (${skipped})` : line
   })
   return parts.join('. ') + '.'
@@ -1935,7 +1974,7 @@ async function confirmLaunch() {
     ? audienceText(preview)
     : doc.recipient_source === 'Recipient List'
       ? __('It goes to everyone in {0}.', [doc.recipient_list])
-      : __('It goes to the {0} people you added.', [individualRows.value.length])
+      : __('It goes to {0}.', [individualSummary.value])
   const when = isScheduled.value ? __('It goes out at the scheduled time.') : __('It goes out right away.')
   // empty variables and people messaged a short time ago are said here, before launching, not after
   $dialog({

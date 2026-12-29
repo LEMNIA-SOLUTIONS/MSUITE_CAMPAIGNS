@@ -111,7 +111,7 @@ def materialize(
 			seen_addresses: set[str] = set()
 			valid_rows: list[dict] = []
 
-			for item in individual_rows:
+			for item in rows_for_channel(channel, [c.channel for c in broadcast_doc.channels], individual_rows):
 				raw_addr = str(item.get("address") or "").strip()
 				norm_addr = clean_address(channel, raw_addr, region)
 				if not norm_addr:
@@ -184,6 +184,26 @@ def materialize(
 		"dropped": dropped_count,
 		"reasons": reasons,
 	}
+
+
+def rows_for_channel(channel: str, channels: list[str], rows: list[dict]) -> list[dict]:
+	"""Leave out the people typed in for another channel of an Individual broadcast.
+
+	An email address is not a bad phone number when the broadcast also sends email, and the
+	other way round. Without such a channel the row stays, so that it is reported as skipped.
+
+	Args:
+		channel: The channel to send on.
+		channels: All channels of the broadcast.
+		rows: Dicts with "address".
+
+	Returns:
+		list[dict]: The rows that this channel sends to, or reports as skipped.
+	"""
+	wants_email = channel == "Email"
+	if not any((other == "Email") != wants_email for other in channels):
+		return rows
+	return [row for row in rows if ("@" in str(row.get("address") or row.get("email") or "")) == wants_email]
 
 
 def clean_address(channel: str, raw: Any, region: str) -> str | None:
