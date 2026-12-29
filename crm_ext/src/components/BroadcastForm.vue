@@ -135,7 +135,7 @@
           <div v-if="doc.recipient_source === 'Individual'" class="flex flex-col gap-3">
             <div
               v-if="editable"
-              class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]"
+              class="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]"
             >
               <FormControl
                 v-model="newPerson.name"
@@ -143,13 +143,24 @@
                 @keydown.enter.prevent="addPerson"
               />
               <FormControl
-                v-model="newPerson.address"
-                :placeholder="addressHint"
-                :error="newPersonError || undefined"
-                @update:modelValue="newPersonError = ''"
+                v-model="newPerson.email"
+                type="email"
+                :placeholder="__('Email address')"
+                :aria-label="__('Email address')"
+                :error="newPersonErrors.email || undefined"
+                @update:modelValue="newPersonErrors.email = ''"
                 @keydown.enter.prevent="addPerson"
               />
-              <Button :label="__('Add')" @click="addPerson" />
+              <FormControl
+                v-model="newPerson.phone"
+                type="tel"
+                :placeholder="__('Phone number')"
+                :aria-label="__('Phone number')"
+                :error="newPersonErrors.phone || undefined"
+                @update:modelValue="newPersonErrors.phone = ''"
+                @keydown.enter.prevent="addPerson"
+              />
+              <Button :label="__('Add')" :loading="addingPerson" @click="addPerson" />
             </div>
             <div
               v-if="individualRows.length"
@@ -177,6 +188,7 @@
                 </Button>
               </div>
             </div>
+            <p v-if="unusedAddresses" class="text-sm text-ink-amber-7" role="status">{{ unusedAddresses }}</p>
             <p class="text-sm text-ink-gray-6">
               {{ __('They are saved with the draft and sent with the launch.') }}
             </p>
@@ -216,8 +228,20 @@
             {{ editable ? __('Pick a channel above to choose what people get.') : __('No channel.') }}
           </p>
 
+          <!-- one record type for the variables of every channel -->
+          <Link
+            v-if="enabledOptions().length && (editable || doc.reference_doctype)"
+            :modelValue="doc.reference_doctype"
+            doctype="DocType"
+            :filters="{ name: ['in', VARIABLE_SOURCES] }"
+            :label="__('Fill template variables from records · optional')"
+            :placeholder="__('e.g. CRM Lead')"
+            :disabled="!editable"
+            @update:modelValue="setReferenceDoctype"
+          />
+
           <div
-            v-for="(option, optionIdx) in enabledOptions()"
+            v-for="option in enabledOptions()"
             :key="option.channel"
             class="rounded-lg border border-outline-gray-2"
           >
@@ -259,67 +283,61 @@
                 :disabled="!channelEditable(option.channel)"
               />
 
-              <!-- template variables, shared by every channel: shown once -->
+              <!-- the variables of this channel's template -->
               <div
-                v-if="optionIdx === 0"
+                v-if="editable || variableRows[option.channel].length"
                 class="flex flex-col gap-3 rounded-lg border border-dashed border-outline-gray-3 px-4 py-3"
               >
-                <Link
-                  :modelValue="doc.reference_doctype"
-                  doctype="DocType"
-                  :filters="{ name: ['in', VARIABLE_SOURCES] }"
-                  :label="__('Fill template variables from records · optional')"
-                  :placeholder="__('e.g. CRM Lead')"
-                  :disabled="!editable"
-                  @update:modelValue="setReferenceDoctype"
-                />
-                <div
-                  v-for="(row, idx) in doc.template_variable_map"
-                  :key="idx"
-                  class="flex items-start gap-2"
-                >
-                  <FormControl
-                    v-model="row.variable"
-                    class="flex-1"
-                    :label="idx === 0 ? __('Variable') : ''"
-                    :placeholder="__('e.g. 1')"
-                    :disabled="!editable"
-                    :error="checkVariables && variableRowProblem(row) === 'variable' ? __('Name the variable') : undefined"
-                  />
-                  <FormControl
-                    :modelValue="row.fill_type === FIXED_TEXT ? FIXED_CHOICE : row.field"
-                    class="flex-1"
-                    type="select"
-                    :label="idx === 0 ? __('Fill with') : ''"
-                    :options="fillOptions"
-                    :disabled="!editable"
-                    :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick a field or Fixed text') : undefined"
-                    @update:modelValue="(v) => setFill(row, v)"
-                  />
-                  <FormControl
-                    v-if="row.fill_type === FIXED_TEXT"
-                    v-model="row.value"
-                    class="flex-1"
-                    :label="idx === 0 ? __('Text') : ''"
-                    :placeholder="__('Same for everyone')"
-                    :disabled="!editable"
-                    :error="checkVariables && variableRowProblem(row) === 'value' ? __('Enter the text') : undefined"
-                  />
-                  <Button
-                    v-if="editable"
-                    variant="ghost"
-                    :class="idx === 0 && 'mt-[22px]'"
-                    :aria-label="__('Remove')"
-                    @click="doc.template_variable_map.splice(idx, 1)"
-                  >
-                    <LucideX class="size-4" />
-                  </Button>
+                <p class="text-base font-medium text-ink-gray-8">{{ __('Template variables') }}</p>
+                <div v-for="(row, idx) in variableRows[option.channel]" :key="doc.template_variable_map.indexOf(row)">
+                  <div class="flex items-start gap-2">
+                    <FormControl
+                      v-model="row.variable"
+                      class="flex-1"
+                      :label="idx === 0 ? __('Variable') : ''"
+                      :placeholder="__('e.g. 1')"
+                      :disabled="!editable"
+                      :error="checkVariables && variableRowProblem(row) === 'variable' ? __('Name the variable') : undefined"
+                      @update:modelValue="row._channel = option.channel"
+                    />
+                    <FormControl
+                      :modelValue="row.fill_type === FIXED_TEXT ? FIXED_CHOICE : row.field"
+                      class="flex-1"
+                      type="select"
+                      :label="idx === 0 ? __('Fill with') : ''"
+                      :options="fillOptions"
+                      :disabled="!editable"
+                      :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick a field or Fixed text') : undefined"
+                      @update:modelValue="(v) => setFill(row, v)"
+                    />
+                    <FormControl
+                      v-if="row.fill_type === FIXED_TEXT"
+                      v-model="row.value"
+                      class="flex-1"
+                      :label="idx === 0 ? __('Text') : ''"
+                      :placeholder="__('Same for everyone')"
+                      :disabled="!editable"
+                      :error="checkVariables && variableRowProblem(row) === 'value' ? __('Enter the text') : undefined"
+                    />
+                    <Button
+                      v-if="editable"
+                      variant="ghost"
+                      :class="idx === 0 && 'mt-[22px]'"
+                      :aria-label="__('Remove')"
+                      @click="doc.template_variable_map.splice(doc.template_variable_map.indexOf(row), 1)"
+                    >
+                      <LucideX class="size-4" />
+                    </Button>
+                  </div>
+                  <p v-if="otherChannels(row, option.channel).length" class="mt-1 text-sm text-ink-gray-6">
+                    {{ __('Also used by {0}, with the same value.', [otherChannels(row, option.channel).map((c) => __(c)).join(', ')]) }}
+                  </p>
                 </div>
                 <Button
                   v-if="editable"
                   class="self-start"
                   :label="__('Add variable')"
-                  @click="doc.template_variable_map.push({ variable: '', fill_type: FILL_FIELD, field: '', value: '' })"
+                  @click="doc.template_variable_map.push({ variable: '', fill_type: FILL_FIELD, field: '', value: '', _channel: option.channel })"
                 >
                   <template #prefix><LucidePlus class="size-4" /></template>
                 </Button>
@@ -590,6 +608,7 @@ import {
 import { globalStore } from '@/stores/global'
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { checkPhone } from '@/utils/phoneCheck'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
@@ -939,42 +958,67 @@ watch(
 // People added by hand for an Individual broadcast. The server takes them
 // only at launch, so they live here until then.
 const individualRows = ref([])
-const newPerson = reactive({ name: '', address: '' })
+const newPerson = reactive({ name: '', email: '', phone: '' })
 
-const addressHint = computed(() => {
-  const channels = enabledOptions().map((o) => o.channel)
-  if (channels.length === 1 && channels[0] === 'Email') return __('Email address')
-  if (channels.length && !channels.includes('Email')) return __('Phone number')
-  return __('Email or phone number')
-})
-
-const newPersonError = ref('')
+const newPersonErrors = reactive({ email: '', phone: '' })
+const addingPerson = ref(false)
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// An address the channels can use: an email, or a phone number with at least 7 digits
-function addressProblem(address) {
-  const emailOnly = enabledOptions().every((o) => o.channel === 'Email')
-  if (address.includes('@') || emailOnly)
-    return EMAIL_PATTERN.test(address) ? '' : __('Enter a valid email address')
-  const digits = address.replace(/\D/g, '')
-  return /^\+?[\d\s().-]+$/.test(address) && digits.length >= 7
-    ? ''
-    : __('Enter a valid phone number or email address')
+const isEmailAddress = (address) => address.includes('@')
+
+function isAdded(address) {
+  return individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())
 }
 
-function addPerson() {
-  const address = newPerson.address.trim()
-  if (!address) return
-  newPersonError.value = addressProblem(address)
-  if (newPersonError.value) return
-  if (individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())) {
-    newPersonError.value = __('{0} is already added.', [address])
+// Each address is a row of its own, because each gets its own message.
+async function addPerson() {
+  if (addingPerson.value) return
+  const email = newPerson.email.trim()
+  const phone = newPerson.phone.trim()
+  newPersonErrors.email = ''
+  newPersonErrors.phone = ''
+  if (!email && !phone) {
+    newPersonErrors.email = __('Enter an email address or a phone number')
     return
   }
-  individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
-  newPerson.name = ''
-  newPerson.address = ''
+  if (email && !EMAIL_PATTERN.test(email)) newPersonErrors.email = __('Enter a valid email address')
+  else if (email && isAdded(email)) newPersonErrors.email = __('{0} is already added.', [email])
+  if (phone) {
+    addingPerson.value = true
+    newPersonErrors.phone = (await checkPhone(phone)).error
+    addingPerson.value = false
+  }
+  if (phone && !newPersonErrors.phone && isAdded(phone)) newPersonErrors.phone = __('{0} is already added.', [phone])
+  if (newPersonErrors.email || newPersonErrors.phone) return
+  for (const address of [email, phone].filter(Boolean))
+    individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
+  Object.assign(newPerson, { name: '', email: '', phone: '' })
 }
+
+// "1 email address, 2 phone numbers"
+const individualSummary = computed(() => {
+  const emails = individualRows.value.filter((p) => isEmailAddress(p.address)).length
+  const phones = individualRows.value.length - emails
+  return [
+    emails && (emails === 1 ? __('1 email address') : __('{0} email addresses', [emails])),
+    phones && (phones === 1 ? __('1 phone number') : __('{0} phone numbers', [phones])),
+  ]
+    .filter(Boolean)
+    .join(', ')
+})
+
+// Added addresses that no picked channel sends to
+const unusedAddresses = computed(() => {
+  const channels = enabledOptions().map((o) => o.channel)
+  if (!editable.value || !channels.length) return ''
+  const hasEmail = individualRows.value.some((p) => isEmailAddress(p.address))
+  const hasPhone = individualRows.value.some((p) => !isEmailAddress(p.address))
+  if (hasPhone && channels.every((c) => c === 'Email'))
+    return __('Phone numbers get no message: only Email is picked under Channels.')
+  if (hasEmail && !channels.includes('Email'))
+    return __('Email addresses get no message: Email is not picked under Channels.')
+  return ''
+})
 
 // The people shown under Recipients: once launched, the rows it was sent to;
 // before that, the contacts of the chosen list.
@@ -1114,8 +1158,7 @@ async function createCampaign() {
 // --- checklist: what is still needed before launch ---
 const recipientSummary = computed(() => {
   if (doc.recipient_source === 'Individual') {
-    const n = individualRows.value.length
-    return n ? (n === 1 ? __('1 person') : __('{0} people', [n])) : __('No one yet')
+    return individualSummary.value || __('No one yet')
   }
   if (!doc.recipient_list) return __('No one yet')
   if (listSize.value === null) return doc.recipient_list
@@ -1344,13 +1387,33 @@ async function adoptEmailSource(template) {
   }
 }
 
-// The variables of the templates of the channels that are on, each once.
-const usedVariables = computed(() => [
-  ...new Set([
-    ...(rows.WhatsApp.enabled ? whatsappVariables.value.map((v) => v.variable) : []),
-    ...(rows.Email.enabled ? templateVariables.value : []),
-  ]),
-])
+// The variables of the template of each channel that is on. The other channels have no list.
+const channelVariables = computed(() => ({
+  WhatsApp: rows.WhatsApp.enabled ? whatsappVariables.value.map((v) => v.variable) : [],
+  Email: rows.Email.enabled ? templateVariables.value : [],
+}))
+// All of them, each once: a name that two channels use has one row, and one value.
+const usedVariables = computed(() => [...new Set(Object.values(channelVariables.value).flat())])
+
+// The rows in each channel's card: those its template uses. A row being typed stays in the card
+// it is typed in (_channel). One that no template uses is most likely for a channel without a list.
+const variableRows = computed(() => {
+  const on = enabledOptions().map((option) => option.channel)
+  const shown = Object.fromEntries(on.map((channel) => [channel, []]))
+  const other = on.find((channel) => !(channel in channelVariables.value)) || on[0]
+  for (const row of doc.template_variable_map) {
+    const users = on.includes(row._channel) ? [row._channel] : channelsUsing(row)
+    for (const channel of users.length ? users : on.length ? [other] : []) shown[channel].push(row)
+  }
+  return shown
+})
+
+function channelsUsing(row) {
+  const name = (row.variable || '').trim()
+  return Object.keys(channelVariables.value).filter((channel) => channelVariables.value[channel].includes(name))
+}
+
+const otherChannels = (row, channel) => channelsUsing(row).filter((other) => other !== channel)
 
 // Each variable a template uses gets a row of its own, so it can be filled. A
 // row the form added (_auto) and nobody filled is not saved and stops nothing;
@@ -1749,7 +1812,7 @@ function buildDoc() {
     scheduled_time: sameTime ? (sendLater.value ? doc.scheduled_time : null) : doc.scheduled_time,
     template_variable_map: doc.template_variable_map
       .filter((r) => r.variable?.trim() && isFilled(r))
-      .map(({ _auto, _matched, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
+      .map(({ _auto, _matched, _fixed, _channel, ...r }) => ({ ...r, doctype: 'Broadcast Template Variable' })),
     products: doc.products.map((p) => ({ ...p, doctype: 'Broadcast Product' })),
     channels,
     ...(isNew.value && { status: 'Draft' }),
@@ -1905,7 +1968,11 @@ function audienceText(preview) {
     const skipped = Object.entries(c.reasons || {})
       .map(([reason, n]) => `${__(SKIP_REASONS[reason] || reason)}: ${n}`)
       .join(', ')
-    const line = __('{0}: goes to {1} of {2}', [__(channel), c.reachable, total])
+    // people added by hand have one address each, so "of all" would count the other channels'
+    const line =
+      doc.recipient_source === 'Individual'
+        ? __('{0}: goes to {1}', [__(channel), c.reachable])
+        : __('{0}: goes to {1} of {2}', [__(channel), c.reachable, total])
     return c.dropped ? `${line}; ${__('{0} skipped', [c.dropped])} (${skipped})` : line
   })
   return parts.join('. ') + '.'
@@ -1935,7 +2002,7 @@ async function confirmLaunch() {
     ? audienceText(preview)
     : doc.recipient_source === 'Recipient List'
       ? __('It goes to everyone in {0}.', [doc.recipient_list])
-      : __('It goes to the {0} people you added.', [individualRows.value.length])
+      : __('It goes to {0}.', [individualSummary.value])
   const when = isScheduled.value ? __('It goes out at the scheduled time.') : __('It goes out right away.')
   // empty variables and people messaged a short time ago are said here, before launching, not after
   $dialog({

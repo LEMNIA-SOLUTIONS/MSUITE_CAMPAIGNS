@@ -17,6 +17,7 @@ from frappe.utils import now_datetime
 
 from msuite_campaigns.audience.api.v1.audience import _loads
 from msuite_campaigns.audience.services import message_activity as activity_service
+from msuite_campaigns.audience.services.email_verdicts import keep_list_verdicts
 from msuite_campaigns.audience.services.import_filters import combine_filters
 from msuite_campaigns.broadcast.constants import (
 	BROADCAST_CHANNEL_DOCTYPE,
@@ -441,6 +442,7 @@ def update_contact(
 	contact.raw_phone = raw_phone
 	contact.raw_email = raw_email
 
+	keep_list_verdicts([(contact.raw_email or "").strip().lower()])
 	out = pipeline.validate_rows(
 		[{"phone": contact.raw_phone, "email": contact.raw_email}], doc.region()
 	)
