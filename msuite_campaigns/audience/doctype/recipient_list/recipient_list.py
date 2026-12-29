@@ -38,6 +38,8 @@ except (ImportError, ModuleNotFoundError):
 		return "+".join(matched)
 from msuite_campaigns.audience.plan_gates import check_recipient_list_size_gate
 from msuite_campaigns.audience.services.contact_sync_service import sync_recipient_list_to_contacts
+from msuite_campaigns.audience.services.email_verdicts import keep_list_verdicts, stored_verdicts
+from msuite_campaigns.audience.services.import_filters import combine_filters
 from msuite_campaigns.audience.services.message_activity import read_message_activity
 from msuite_campaigns.broadcast.constants import CHANNEL_EMAIL, CHANNEL_SMS, CHANNEL_WHATSAPP, CHANNELS
 from msuite_core.services.validation import email as email_validator
@@ -98,6 +100,7 @@ class RecipientList(Document):
 		self.import_from_doctype = int(self.source == "DocType Import")
 		self.check_region()
 		self.flag_bad_formats()
+		self.reuse_email_verdicts()
 		self.flag_unsubscribed()
 		check_recipient_list_size_gate(self)
 		if self.contacts:
@@ -155,6 +158,35 @@ class RecipientList(Document):
 				label = labelled_reasons(phone_reason, email_reason)
 				if label and label not in (c.validation_error or ""):
 					c.validation_error = "; ".join(filter(None, [c.validation_error, label]))
+
+	def reuse_email_verdicts(self) -> None:
+		"""Show the result of an earlier check on contacts whose email was not checked in this list.
+
+		The address was checked in another list, so it is not Pending here and is not checked again.
+		"""
+		unchecked = {}
+		for c in self.contacts or []:
+			if (c.email_status or "Pending") in ("Pending", email_validator.ERROR):
+				address = c.email_normalized or validate_email_address((c.raw_email or "").strip(), throw=False)
+				if address:
+					unchecked[c] = address.lower()
+		if not unchecked:
+			return
+		verdicts = stored_verdicts(unchecked.values())
+		for c, address in unchecked.items():
+			verdict = verdicts.get(address)
+			if not verdict:
+				continue
+			c.email_normalized = address
+			c.email_status = verdict["status"]
+			c.email_checked_at = verdict["checked_at"]
+			c.is_existing = 1
+			c.existing_reason = "phone+email" if "phone" in (c.existing_reason or "") else "email"
+			# the reason of a failed check goes, and the one about the phone stays
+			email_label = labelled_reasons("", "|").split("|")[0]
+			notes = [n for n in (c.validation_error or "").split("; ") if n and not n.startswith(email_label)]
+			reason = labelled_reasons("", EMAIL_STATUS_REASONS.get(c.email_status, ""))
+			c.validation_error = "; ".join(filter(None, [*notes, reason]))
 
 	def flag_unsubscribed(self) -> None:
 		"""Tick the email opt-out on contacts whose address unsubscribed everywhere.
@@ -242,6 +274,7 @@ class RecipientList(Document):
 			{"phone": c.raw_phone or c.phone_e164, "email": c.raw_email or c.email_normalized}
 			for c in self.contacts
 		]
+		keep_list_verdicts((row["email"] or "").strip().lower() for row in rows)
 		out = pipeline.validate_rows(rows, self.region(), force=bool(force))
 
 		now = now_datetime()
@@ -334,7 +367,7 @@ class RecipientList(Document):
 					)
 				)
 
-		filters = _loads(self.import_filters, default={})
+		filters = combine_filters(_loads(self.import_filters, default={}))
 		extra = _loads(self.data_fields, default=[])
 
 		for f in extra:
@@ -440,6 +473,7 @@ class RecipientList(Document):
 
 		# a bad address shows as invalid at once, not Pending until Validate contacts
 		self.flag_bad_formats()
+		self.reuse_email_verdicts()
 		return added
 
 	def contacts_for(self, channel: str, risk_policy: dict | None = None) -> list[dict]:

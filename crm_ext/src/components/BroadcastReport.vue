@@ -37,7 +37,7 @@
             variant="subtle"
             size="lg"
             :theme="statusTheme(broadcast.status)"
-            :label="__(broadcast.status)"
+            :label="statusLabel(broadcast.status)"
           />
         </div>
         <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-ink-gray-6">
@@ -188,7 +188,6 @@
           </div>
           <div
             class="person-row grid gap-4 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6"
-            :class="perfChannels.length > 1 && 'has-channels'"
             :style="rowGrid"
           >
             <span class="person">{{ __('Contact') }}</span>
@@ -200,7 +199,6 @@
             :key="person.name"
             :style="rowGrid"
             class="person-row grid items-center gap-4 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"
-            :class="perfChannels.length > 1 && 'has-channels'"
           >
             <span class="person flex min-w-0 items-center gap-3">
               <span
@@ -223,50 +221,50 @@
             <!-- one line per message: the status, then what can be done with it -->
             <span v-for="ch in perfChannels" :key="ch.channel" class="flex min-w-0 flex-col gap-1">
               <span v-if="!messagesOn(person, ch.channel).length" class="text-ink-gray-5">—</span>
-              <span
-                v-for="message in messagesOn(person, ch.channel)"
-                :key="message.name"
-                class="flex h-6 items-center gap-2 whitespace-nowrap"
-              >
-                <!-- why it failed, on hover or keyboard focus; an email's status opens the email.
-                     CRM styles every button with a fixed height, so this sets its own -->
-                <Tooltip :disabled="!statusHint(message)" :hover-delay="100">
+              <template v-for="message in messagesOn(person, ch.channel)" :key="message.name">
+                <span class="flex h-6 items-center gap-2 whitespace-nowrap">
+                  <!-- why it failed, on hover or keyboard focus; an email's status opens the email.
+                       CRM styles every button with a fixed height, so this sets its own -->
+                  <Tooltip :disabled="!statusHint(message)" :hover-delay="100">
+                    <button
+                      v-if="message.channel === 'Email'"
+                      type="button"
+                      class="inline-flex !h-auto !min-h-0 cursor-pointer rounded-full !border-0 !bg-transparent !p-0 hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
+                      :aria-label="`${__(message.status)}. ${statusHint(message)}`"
+                      @click="openSentEmail(message)"
+                    >
+                      <Badge variant="subtle" :theme="statusTheme(message.status)" :label="__(message.status)" />
+                    </button>
+                    <span
+                      v-else
+                      class="inline-flex rounded-full"
+                      :class="statusHint(message) && 'cursor-help focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'"
+                      :tabindex="statusHint(message) ? 0 : undefined"
+                      :aria-label="statusHint(message) ? `${__(message.status)}. ${statusHint(message)}` : undefined"
+                      :role="statusHint(message) ? 'note' : undefined"
+                    >
+                      <Badge variant="subtle" :theme="statusTheme(message.status)" :label="__(message.status)" />
+                    </span>
+                    <template #content>
+                      <span class="block max-w-72 whitespace-pre-line break-words">{{ statusHint(message) }}</span>
+                    </template>
+                  </Tooltip>
+                  <span v-if="openedText(message)" class="text-sm text-ink-gray-6">{{ openedText(message) }}</span>
                   <button
-                    v-if="message.channel === 'Email'"
+                    v-if="canRetry(message) || busy === `retry:${message.name}`"
                     type="button"
-                    class="inline-flex !h-auto !min-h-0 cursor-pointer rounded-full !border-0 !bg-transparent !p-0 hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"
-                    :aria-label="`${__(message.status)}. ${statusHint(message)}`"
-                    @click="openSentEmail(message)"
+                    :class="ICON_BUTTON"
+                    :disabled="busy === `retry:${message.name}`"
+                    :title="busy === `retry:${message.name}` ? __('Retrying…') : __('Retry')"
+                    :aria-label="__('Send to {0} again', [message.address])"
+                    @click="retryRecipient(message)"
                   >
-                    <Badge variant="subtle" :theme="statusTheme(message.status)" :label="__(message.status)" />
+                    <LucideRotateCw class="size-4" :class="busy === `retry:${message.name}` && 'animate-spin'" />
                   </button>
-                  <span
-                    v-else
-                    class="inline-flex rounded-full"
-                    :class="statusHint(message) && 'cursor-help focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4'"
-                    :tabindex="statusHint(message) ? 0 : undefined"
-                    :aria-label="statusHint(message) ? `${__(message.status)}. ${statusHint(message)}` : undefined"
-                    :role="statusHint(message) ? 'note' : undefined"
-                  >
-                    <Badge variant="subtle" :theme="statusTheme(message.status)" :label="__(message.status)" />
-                  </span>
-                  <template #content>
-                    <span class="block max-w-72 whitespace-pre-line break-words">{{ statusHint(message) }}</span>
-                  </template>
-                </Tooltip>
-                <span v-if="openedText(message)" class="text-sm text-ink-gray-6">{{ openedText(message) }}</span>
-                <button
-                  v-if="canRetry(message) || busy === `retry:${message.name}`"
-                  type="button"
-                  :class="ICON_BUTTON"
-                  :disabled="busy === `retry:${message.name}`"
-                  :title="busy === `retry:${message.name}` ? __('Retrying…') : __('Retry')"
-                  :aria-label="__('Send to {0} again', [message.address])"
-                  @click="retryRecipient(message)"
-                >
-                  <LucideRotateCw class="size-4" :class="busy === `retry:${message.name}` && 'animate-spin'" />
-                </button>
-              </span>
+                </span>
+                <!-- the reason itself, so nobody has to hover for it; the error code is in the hover -->
+                <span v-if="shownReason(message)" class="break-words text-sm leading-5 text-ink-gray-6">{{ shownReason(message) }}</span>
+              </template>
             </span>
           </div>
           <p v-if="!recipients.length" class="px-5 py-6 text-base text-ink-gray-5">
@@ -419,7 +417,7 @@
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import ExportReportDialog from '@/components/ExportReportDialog.vue'
-import { siteTimeNow } from '@/utils'
+import { siteTimeNow, statusLabel } from '@/utils'
 import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import LucideCalendarClock from '~icons/lucide/calendar-clock'
 import LucideX from '~icons/lucide/x'
@@ -770,7 +768,8 @@ function addresses(person) {
 }
 
 // Meta's error code, at the start of a WhatsApp failure: "[131049] ..." or "(#131026) ..."
-const META_CODE = /^\s*(?:\[(\d+)\]|\(#(\d+)\))/
+// or after a text of the WhatsApp app: "Invalid Value — ... ((#131009) ...)"
+const META_CODE = /^\s*\[(\d+)\]|(?:^\s*|\()\(#(\d+)\)/
 
 // The plain reason, then the provider's own words when they say more. For WhatsApp only the
 // error code: Meta's words are already explained, and stay in the exported report.
@@ -779,6 +778,10 @@ function failureText(message) {
   if (code) return `${message.failure_label} ${__('(Error {0})', [code[1] || code[2]])}`
   return [...new Set([message.failure_label, message.failure_reason])].filter(Boolean).join(' — ')
 }
+
+// Shown under the status of a message that did not arrive
+const shownReason = (message) =>
+  ['Failed', 'Bounced', 'Retrying'].includes(message.status) ? message.failure_label || message.failure_reason || '' : ''
 
 // Shown on hover over a status: why it failed, and that an email opens on click
 function statusHint(message) {
@@ -1101,11 +1104,11 @@ function initial(person) {
 }
 @media (max-width: 639px) {
   /* the contact on its own line, and the channels below it */
-  .person-row.has-channels {
+  .person-row {
     grid-template-columns: repeat(var(--channels), minmax(0, 1fr));
     row-gap: 0.5rem;
   }
-  .person-row.has-channels .person {
+  .person-row .person {
     grid-column: 1 / -1;
   }
   .skipped-row {

@@ -119,8 +119,14 @@
                 <div
                   v-for="(filter, idx) in filters"
                   :key="idx"
-                  class="grid grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto] items-center gap-2"
+                  class="grid items-center gap-2"
+                  :class="
+                    filters.length > 1
+                      ? 'grid-cols-[1.75rem_minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto]'
+                      : 'grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,2fr)_auto]'
+                  "
                 >
+                  <span v-if="filters.length > 1" class="text-base text-ink-gray-6">{{ joinWord(idx) }}</span>
                   <FormControl
                     :modelValue="filter.field"
                     type="select"
@@ -166,6 +172,9 @@
                   </button>
                   <span v-if="!filters.length" class="text-base text-ink-gray-6">
                     {{ __('No filter, so every {0} is included', [__(doc.doctype_to_import)]) }}
+                  </span>
+                  <span v-else-if="filters.some((_, idx) => isAlternative(idx))" class="text-base text-ink-gray-6">
+                    {{ __('Same field: any of the values matches. Different fields: all must match.') }}
                   </span>
                 </div>
               </div>
@@ -287,7 +296,7 @@
 
           <!-- By hand -->
           <template v-else>
-            <div class="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <div class="grid items-start gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
               <FormControl v-model="manual.full_name" :label="__('Name')" @keydown.enter.prevent="addManual" />
               <FormControl
                 v-model="manual.raw_email"
@@ -296,8 +305,15 @@
                 :error="manualEmailError"
                 @keydown.enter.prevent="addManual"
               />
-              <FormControl v-model="manual.raw_phone" :label="__('Phone')" @keydown.enter.prevent="addManual" />
-              <Button :label="__('Add to list')" @click="addManual">
+              <FormControl
+                v-model="manual.raw_phone"
+                type="tel"
+                :label="__('Phone')"
+                :error="manualPhoneError"
+                @keydown.enter.prevent="addManual"
+              />
+              <!-- level with the fields, below their labels -->
+              <Button class="md:mt-[1.375rem]" :label="__('Add to list')" :loading="addingManual" @click="addManual">
                 <template #prefix><LucidePlus class="size-4" /></template>
               </Button>
             </div>
@@ -450,6 +466,7 @@ import {
 } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { checkPhone } from '@/utils/phoneCheck'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
@@ -539,6 +556,8 @@ const filePreview = ref(null)
 const fileColumns = reactive({ name_column: '', phone_column: '', email_column: '' })
 const manual = reactive({ full_name: '', raw_phone: '', raw_email: '' })
 const manualEmailError = ref('')
+const manualPhoneError = ref('')
+const addingManual = ref(false)
 watch(() => manual.raw_email, () => (manualEmailError.value = ''))
 
 // One plain address: no spaces, commas or angle brackets, a dot in the domain.
@@ -570,6 +589,7 @@ const doc = reactive({
   name_field: '',
   contacts: [],
 })
+watch(() => [manual.raw_phone, doc.default_region], () => (manualPhoneError.value = ''))
 
 const breadcrumbs = computed(() => [
   { label: __('Recipients'), route: { name: 'Recipient Lists' } },
@@ -628,10 +648,7 @@ async function countMatches() {
   try {
     const count = byActivity
       ? await call(`${API}.count_doctype_import`, { doc: JSON.stringify({ ...formState(), contacts: [] }) })
-      : await call('frappe.client.get_count', {
-          doctype,
-          filters: filtersToSave().map(([, field, op, value]) => [doctype, field, op, value]),
-        })
+      : await call(`${API}.count_matching_records`, { doctype, filters: JSON.stringify(filtersToSave()) })
     if (asked === countInput.value) matchCount.value = count
   } catch (err) {
     // such as a channel whose account was disconnected: the import gives the same reason
@@ -823,6 +840,25 @@ function operatorsFor(fieldname) {
   })
 }
 
+// Two of these on one field match either value. The server joins the filters the
+// same way, in audience/services/import_filters.py.
+const EITHER_OPERATORS = ['=', 'like', 'is not set']
+
+function isAlternative(idx) {
+  const { field, operator } = filters.value[idx]
+  return (
+    Boolean(field) &&
+    EITHER_OPERATORS.includes(operator) &&
+    filters.value.slice(0, idx).some((f) => f.field === field && EITHER_OPERATORS.includes(f.operator))
+  )
+}
+
+// The word before a filter row: how it is joined to the rows above.
+function joinWord(idx) {
+  if (!idx) return ''
+  return isAlternative(idx) ? __('or') : __('and')
+}
+
 // A Select or Check field is filtered by picking one of its values.
 function valueOptions(fieldname) {
   const field = fieldMeta(fieldname)
@@ -933,7 +969,8 @@ async function importFromFile() {
   }
 }
 
-function addManual() {
+async function addManual() {
+  if (addingManual.value) return
   const contact = {
     full_name: manual.full_name.trim(),
     raw_phone: manual.raw_phone.trim(),
@@ -943,16 +980,27 @@ function addManual() {
     return toast.error(__('Enter a phone number or an email.'))
   if (contact.raw_email && !isEmail(contact.raw_email)) {
     manualEmailError.value = __('Enter a valid email address')
-    return
   }
+  let phone = null
+  if (contact.raw_phone) {
+    addingManual.value = true
+    const checked = await checkPhone(contact.raw_phone, doc.default_region)
+    addingManual.value = false
+    manualPhoneError.value = checked.error
+    phone = checked.verdict
+  }
+  if (manualEmailError.value || manualPhoneError.value) return
   const duplicate = doc.contacts.some(
     (c) =>
-      (contact.raw_phone && [c.raw_phone, c.phone_e164].includes(contact.raw_phone)) ||
+      (contact.raw_phone && [c.raw_phone, c.phone_e164].some((p) => p && [contact.raw_phone, phone?.e164].includes(p))) ||
       (contact.raw_email &&
         [c.raw_email, c.email_normalized].includes(contact.raw_email.toLowerCase())),
   )
   if (duplicate) return toast.warning(__('This contact is already in the list.'))
-  doc.contacts.push(withKey({ ...contact, phone_status: 'Pending', email_status: 'Pending' }))
+  const phoneVerdict = phone
+    ? { phone_status: phone.status, phone_e164: phone.e164, phone_country: phone.country, phone_type: phone.number_type }
+    : { phone_status: 'Pending' }
+  doc.contacts.push(withKey({ ...contact, ...phoneVerdict, email_status: 'Pending' }))
   Object.assign(manual, { full_name: '', raw_phone: '', raw_email: '' })
   dirty.value = true
 }

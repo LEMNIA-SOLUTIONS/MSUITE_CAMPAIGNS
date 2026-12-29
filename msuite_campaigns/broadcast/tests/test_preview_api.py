@@ -138,9 +138,14 @@ class TestPreviewBroadcastApi(IntegrationTestCase):
 		self.assertIn("WhatsApp", res["channels"])
 		self.assertIn("Email", res["channels"])
 		self.assertEqual(res["channels"]["WhatsApp"]["reachable"], 1)
-		self.assertEqual(res["channels"]["WhatsApp"]["dropped"], 1)
 		self.assertEqual(res["channels"]["Email"]["reachable"], 1)
-		self.assertEqual(res["channels"]["Email"]["dropped"], 1)
+		# the email address is for the other channel, so it is not a skipped phone number
+		self.assertEqual(res["channels"]["WhatsApp"]["dropped"], 0)
+		self.assertEqual(res["channels"]["Email"]["dropped"], 0)
+
+		payload = json.dumps({**json.loads(payload), "channels": ["Email"]})
+		only_email = broadcast_api.preview_broadcast(payload=payload)["channels"]["Email"]
+		self.assertEqual((only_email["reachable"], only_email["dropped"]), (1, 1))
 
 	def test_recipient_list_zero_reachable_contacts_returns_reachable_zero(self):
 		"""Recipient List with zero reachable contacts returns reachable 0 without error."""

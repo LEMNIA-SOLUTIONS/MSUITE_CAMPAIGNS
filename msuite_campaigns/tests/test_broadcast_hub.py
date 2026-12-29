@@ -158,9 +158,10 @@ class TestBroadcastHub(IntegrationTestCase):
 		res_ind = preview(payload_ind)
 		self.assertEqual(res_ind["total"], 3)
 		self.assertEqual(res_ind["channels"]["WhatsApp"]["reachable"], 1)
-		self.assertEqual(res_ind["channels"]["WhatsApp"]["dropped"], 2)
+		# only the bad phone number: an address for the other channel is not skipped
+		self.assertEqual(res_ind["channels"]["WhatsApp"]["dropped"], 1)
 		self.assertEqual(res_ind["channels"]["Email"]["reachable"], 1)
-		self.assertEqual(res_ind["channels"]["Email"]["dropped"], 2)
+		self.assertEqual(res_ind["channels"]["Email"]["dropped"], 0)
 
 		recs_after = recipient_rows.count()
 		self.assertEqual(recs_before, recs_after)

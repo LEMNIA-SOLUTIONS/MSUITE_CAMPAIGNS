@@ -46,7 +46,7 @@
               type="select"
               :aria-label="__('Value')"
               :placeholder="__('Select')"
-              :options="valueOptions(fieldOf(row), row.condition).map((o) => ({ ...o, label: __(o.label) }))"
+              :options="valueOptions(fieldOf(row), row.condition).map((o) => ({ ...o, label: statusLabel(o.label) }))"
             />
             <Link v-else-if="kindOf(row) === 'link'" v-model="row.value" :doctype="fieldOf(row).options" :placeholder="__('Select')" />
             <TextInput
@@ -100,6 +100,7 @@
 // Exports records of a list with the options of Desk's Data Export page, and with its exporter.
 import Autocomplete from '@/components/frappe-ui/Autocomplete.vue'
 import Link from '@/components/Controls/Link.vue'
+import { statusLabel } from '@/utils'
 import { STANDARD_FIELDS, conditionsFor, fromFilter, toFilter, valueKind, valueOptions } from '@/utils/exportFilters.js'
 import LucidePlus from '~icons/lucide/plus'
 import LucideX from '~icons/lucide/x'

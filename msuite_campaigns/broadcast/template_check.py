@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 import frappe
+from frappe import _
 from frappe.utils.jinja import get_jenv
 from jinja2 import TemplateSyntaxError, meta, nodes
 
@@ -247,6 +248,32 @@ def whatsapp_variables(template: str) -> list[str]:
 	from msuite_whatsapp.services.templates.template_variables import get_variable_names
 
 	return get_variable_names(frappe.db.get_value("WhatsApp Templates", template, "template"))
+
+
+def check_whatsapp_mapped(channel_row: Any) -> None:
+	"""Refuse to launch a WhatsApp channel that has a variable nobody chose a value for.
+
+	Raises:
+		frappe.ValidationError: Naming the variables.
+	"""
+	if channel_row.get("channel") != "WhatsApp":
+		return
+	mapping = variable_mapping(channel_row)
+	names = whatsapp_variables(channel_row.get("whatsapp_template"))
+	unmapped = [
+		name
+		for place, name in enumerate(names, start=1)
+		if not str((mapping.get(name) or mapping.get(str(place)) or {}).get("value") or "").strip()
+	]
+	if unmapped:
+		frappe.throw(whatsapp_unfilled_message(unmapped), title=_("Template variables not filled"))
+
+
+def whatsapp_unfilled_message(names: list[str]) -> str:
+	"""Say which variables stop a WhatsApp launch, and what to do."""
+	return _("WhatsApp template variables have no value: {0}. Fill each one under Template variables to launch.").format(
+		", ".join(f"{{{{{name}}}}}" for name in names)
+	)
 
 
 def empty_whatsapp_recipients(

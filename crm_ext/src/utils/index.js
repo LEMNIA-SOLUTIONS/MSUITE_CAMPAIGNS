@@ -20,3 +20,6 @@ export function siteTimeNow() {
   )
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
 }
+
+// A status as people read it. "Partially Failed" is what is stored: some got the message, some did not.
+export const statusLabel = (status) => __(status === 'Partially Failed' ? 'Partially Completed' : status)
