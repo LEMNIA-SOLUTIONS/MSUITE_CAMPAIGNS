@@ -58,7 +58,18 @@
       />
 
       <template v-else-if="button.button_type === 'Flow'">
-        <Link :model-value="button.flow" @update:model-value="(flow) => emit('change-flow', flow || '')" doctype="WhatsApp Flow" :label="__('WhatsApp Flow')" :placeholder="__('Select a flow')" :disabled="disabled" />
+        <div class="min-w-0">
+          <Link
+            :model-value="button.flow"
+            doctype="WhatsApp Flow"
+            :filters="flowFilters(otherAccounts)"
+            :label="__('WhatsApp Flow')"
+            :placeholder="__('Select a flow')"
+            :disabled="disabled"
+            @update:model-value="(flow) => emit('change-flow', flow || '')"
+          />
+          <p v-if="!disabled" class="mt-1.5 text-sm text-ink-gray-5">{{ __('Only published flows of the account that sends the template.') }}</p>
+        </div>
         <FormControl
           v-model="button.flow_action"
           type="select"
@@ -129,7 +140,7 @@
 // One button of a WhatsApp template: its type, its label, and the fields that type needs.
 import Link from '@/components/Controls/Link.vue'
 import { withCurrent } from '@/utils/templateVariables.js'
-import { BUTTONS } from '@/utils/whatsappTemplate.js'
+import { BUTTONS, flowFilters } from '@/utils/whatsappTemplate.js'
 import { computed } from 'vue'
 import LucideX from '~icons/lucide/x'
 
@@ -140,6 +151,8 @@ const props = defineProps({
   error: { type: String, default: '' },
   // the screens of the button's flow: { label, value }
   screens: { type: Array, default: () => [] },
+  // the WhatsApp accounts whose flows this template cannot open
+  otherAccounts: { type: Array, default: () => [] },
 })
 const button = defineModel('button', { type: Object, required: true })
 const emit = defineEmits(['change-type', 'change-flow', 'remove'])

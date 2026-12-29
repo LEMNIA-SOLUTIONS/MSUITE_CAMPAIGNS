@@ -91,6 +91,12 @@ export function buttonRow(button, idx) {
 // A flow in one of these states opens for customers
 const FLOW_OPENS = ['Published', 'Throttled']
 
+/** Search filters for the flows a button can open. `otherAccounts` are those of another business account. */
+export function flowFilters(otherAccounts) {
+  const filters = [['status', 'in', FLOW_OPENS], ['flow_id', 'is', 'set']]
+  return otherAccounts.length ? [...filters, ['whatsapp_account', 'not in', otherAccounts]] : filters
+}
+
 /**
  * What stops a Flow button from being sent for approval, or ''.
  * `flow` is what loadFlow found: null when it could not be read, and then only the server can check it.

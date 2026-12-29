@@ -294,6 +294,7 @@
           :removable="editable && !isAuth"
           :error="errors[`button_${button.key}`]"
           :screens="flows[button.flow]?.screens"
+          :other-accounts="otherAccounts"
           @change-type="(type) => (button.button_type = type)"
           @change-flow="(flow) => setFlow(button, flow)"
           @remove="buttons = buttons.filter((b) => b !== button)"
@@ -648,6 +649,12 @@ function chooseSource(name, choice) {
 // ── The flow of a Flow button ───────────────────────────────────────────────
 
 const wabaOf = (account) => accounts.value.find((a) => a.name === account)?.waba_id || ''
+
+// The accounts of another business account: Meta refuses their flows here
+const otherAccounts = computed(() => {
+  const own = wabaOf(form.whatsapp_account)
+  return own ? accounts.value.filter((a) => a.waba_id && a.waba_id !== own).map((a) => a.name) : []
+})
 
 async function loadFlow(name) {
   try {
