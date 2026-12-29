@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -61,17 +62,51 @@ class TestWhatsAppBlankVariables(IntegrationTestCase):
 		self.assertEqual(self._warning([], [ASHA], message="Hello"), "")
 		self.assertEqual(self._warning([], [{"address": "a@example.com"}]), "")
 
-	def test_launch_is_refused_until_allowed(self) -> None:
+	def _draft(self, variables: list[dict], **values):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Broadcast",
 				"recipient_source": "Individual",
+				"template_variable_map": variables,
 				"channels": [{"channel": "WhatsApp", "status": "Draft", "whatsapp_template": self._template()}],
+				**values,
 			}
 		)
-		with self.assertRaises(template_check.BlankTemplateVariables):
-			doc.check_variables_filled([ASHA])
-		doc.check_variables_filled([ASHA], allow_blank=True)
+		doc._compile_template_variables()
+		return doc
+
+	def _launch_check(self, doc, people: list[dict], **options) -> None:
+		"""Run the launch check without the WhatsApp account's own checks."""
+		doc.channels[0].whatsapp_account = "any"
+		with patch("msuite_campaigns.broadcast.adapters.get_channel_adapter", return_value={}):
+			doc.check_ready_to_launch(people, **options)
+
+	def test_a_variable_that_is_empty_for_everyone_stops_the_launch(self) -> None:
+		field = [{"variable": "1", "fill_type": "Field", "field": "first_name"}]
+		for doc in (self._draft([]), self._draft(field, reference_doctype="CRM Lead")):
+			with self.subTest(variables=doc.template_variable_map):
+				for allowed in (False, True):
+					with self.assertRaisesRegex(frappe.ValidationError, r"have no value: \{\{1\}\}"):
+						self._launch_check(doc, [NAMELESS], allow_blank_variables=allowed)
+				problem = launch_warnings(doc.as_json(), json.dumps([NAMELESS]))["template_problem"]
+				self.assertIn("{{1}}", problem)
+
+	def test_people_without_a_value_can_be_left_out(self) -> None:
+		field = [{"variable": "1", "fill_type": "Field", "field": "first_name"}]
+		doc = self._draft(field, reference_doctype="CRM Lead")
+		with self.assertRaises(template_check.BlankTemplateVariables) as caught:
+			self._launch_check(doc, [ASHA, NAMELESS])
+		self.assertIn("those people get no WhatsApp message", str(caught.exception))
+		self._launch_check(doc, [ASHA, NAMELESS], allow_blank_variables=True)
+		self._launch_check(doc, [ASHA])
+
+	def test_a_launch_without_that_check_is_refused_too(self) -> None:
+		"""A campaign launches its broadcasts through the hub."""
+		with self.assertRaisesRegex(frappe.ValidationError, r"\{\{1\}\}"):
+			template_check.check_whatsapp_mapped(self._draft([]).channels[0])
+		fixed = self._draft([{"variable": "1", "fill_type": "Fixed text", "value": "friend"}])
+		template_check.check_whatsapp_mapped(fixed.channels[0])
+		template_check.check_whatsapp_mapped(frappe._dict(channel="Email"))
 
 	def test_email_and_whatsapp_are_both_named(self) -> None:
 		email = frappe.get_doc(

@@ -1357,7 +1357,7 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 
 	Returns:
 		dict: {"template_problem": why the launch would be refused because of its WhatsApp
-			template, or "", "blank_variables": the warning text, or "", "recent_marketing": who
+			template or a variable without a value, or "", "blank_variables": the warning text, or "", "recent_marketing": who
 			got a WhatsApp marketing template in the last day, as text, or ""}
 	"""
 	from msuite_campaigns.broadcast import template_check
@@ -1380,7 +1380,7 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 	recent_marketing = ""
 	if CHANNEL_WHATSAPP in permitted_channels(frappe.session.user):
 		recent_marketing = b_doc.recent_marketing_warning(people)
-	problem = next(filter(None, map(template_problem, b_doc.channels)), "")
+	problem = next(filter(None, map(template_problem, b_doc.channels)), "") or b_doc.unfilled_whatsapp_problem(people)
 	return {
 		"template_problem": problem,
 		"blank_variables": blank_variables,

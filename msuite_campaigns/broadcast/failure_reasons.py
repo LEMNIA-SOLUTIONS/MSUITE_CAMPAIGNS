@@ -37,6 +37,7 @@ from msuite_campaigns.broadcast.constants import (
 _CODE_LABELS: dict[str, str] = {
 	"INVALID_ADDRESS": "Invalid email address",
 	"OPTED_OUT": "Unsubscribed",
+	"EMPTY_VARIABLE": "Not sent: a template variable has no value for this person. Fill it under Template variables.",
 	AWS_PAUSED_ERROR_CODE: "Meta's marketing limit: paused for now, try again later",
 	AWS_OPTED_OUT_ERROR_CODE: "Opted out of marketing messages",
 	AWS_INVALID_NUMBER_ERROR_CODE: "Number cannot get WhatsApp messages",

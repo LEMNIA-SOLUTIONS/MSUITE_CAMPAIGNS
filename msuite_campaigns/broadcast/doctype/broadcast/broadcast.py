@@ -285,7 +285,20 @@ class Broadcast(Document):
 			if callable(validate_channel):
 				validate_channel(self, row)
 
+		if problem := self.unfilled_whatsapp_problem(individual_rows):
+			frappe.throw(problem, title=_("Template variables not filled"))
 		self.check_variables_filled(individual_rows, allow_blank=allow_blank_variables)
+
+	def unfilled_whatsapp_problem(self, individual_rows: list[dict] | None = None) -> str:
+		"""Say which WhatsApp variables are empty for everyone, or return "".
+
+		No message could be sent, so such a launch is refused and cannot be allowed.
+		"""
+		from msuite_campaigns.broadcast import template_check
+
+		missing, total = self._whatsapp_recipients_without_a_value(individual_rows)
+		names = [name for name, who in missing.items() if len(who) == total]
+		return template_check.whatsapp_unfilled_message(names) if names else ""
 
 	def check_variables_filled(self, individual_rows: list[dict] | None = None, allow_blank: bool = False) -> None:
 		"""Warn before a launch whose emails or WhatsApp messages would have an empty variable.
@@ -295,8 +308,9 @@ class Broadcast(Document):
 		is empty for a recipient when nothing gives it a value: no fixed text, no value
 		in the mapped field of their record, no non-empty column of that name in their data.
 
-		A WhatsApp template has no defaults, and only Template variables fill it. Meta
-		refuses a message with an empty value.
+		A WhatsApp template has no defaults, and only Template variables fill it. A person
+		without a value gets no message. A variable that is empty for everyone stops the
+		launch before this (see `unfilled_whatsapp_problem`).
 
 		Args:
 			individual_rows: The people typed in, for a broadcast sent to them.
@@ -324,7 +338,7 @@ class Broadcast(Document):
 			warnings.append(
 				_("Some WhatsApp messages would have an empty value, and WhatsApp refuses to send those:")
 				+ missing
-				+ _("Fill each one under Template variables, or launch anyway.")
+				+ _("Fill each one under Template variables, or launch anyway: those people get no WhatsApp message.")
 			)
 		if warnings:
 			frappe.throw(
@@ -360,6 +374,13 @@ class Broadcast(Document):
 
 	def _empty_whatsapp_variables(self, individual_rows: list[dict] | None) -> str:
 		"""The WhatsApp message's empty variables as an HTML list, or ""."""
+		missing, total = self._whatsapp_recipients_without_a_value(individual_rows)
+		return _empty_list({f"{{{{{name}}}}}": who for name, who in missing.items()}, total)
+
+	def _whatsapp_recipients_without_a_value(
+		self, individual_rows: list[dict] | None
+	) -> tuple[dict[str, list[str]], int]:
+		"""Return who each WhatsApp variable is empty for, and how many people get the message."""
 		from msuite_campaigns.broadcast import template_check
 		from msuite_campaigns.broadcast.record_fields import fill_from_records
 
@@ -367,10 +388,10 @@ class Broadcast(Document):
 		names = template_check.whatsapp_variables(row.whatsapp_template) if row else []
 		recipients = self._whatsapp_recipients(individual_rows) if names else []
 		if not recipients:
-			return ""
+			return {}, 0
 		fill_from_records(self, CHANNEL_WHATSAPP, recipients, check_permissions=True)
 		missing = template_check.empty_whatsapp_recipients(names, template_check.variable_mapping(row), recipients)
-		return _empty_list({f"{{{{{name}}}}}": who for name, who in missing.items()}, len(recipients))
+		return missing, len(recipients)
 
 	def recent_marketing_warning(self, individual_rows: list[dict] | None = None) -> str:
 		"""Say who got a WhatsApp marketing template in the day before this one goes out, or "".
