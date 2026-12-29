@@ -88,6 +88,31 @@ export function buttonRow(button, idx) {
   return row
 }
 
+// A flow in one of these states opens for customers
+const FLOW_OPENS = ['Published', 'Throttled']
+
+/**
+ * What stops a Flow button from being sent for approval, or ''.
+ * `flow` is what loadFlow found: null when it could not be read, and then only the server can check it.
+ */
+export function flowError(button, flow, wabaOf) {
+  if (flow) {
+    if (!flow.flow_id || !FLOW_OPENS.includes(flow.status)) {
+      return ['Blocked', 'Deprecated'].includes(flow.status)
+        ? __('WhatsApp does not open this flow any more. Select another one.')
+        : __('This flow is not published. Publish it first, or select another one.')
+    }
+    const [own, other] = [wabaOf.template, wabaOf.flow]
+    if (own && other && own !== other) return __('This flow belongs to another WhatsApp account. Select a flow of the account that sends the template.')
+  }
+  if (button.flow_action !== 'navigate') return ''
+  if (!button.navigate_screen.trim()) return __('Choose the screen that opens first.')
+  if (flow?.screens.length && !flow.screens.some((s) => s.value === button.navigate_screen.trim())) {
+    return __('The flow has no screen "{0}". Choose one from the list.', [button.navigate_screen.trim()])
+  }
+  return ''
+}
+
 /** What is wrong with a button, in words that say how to fix it, or ''. */
 export function buttonError(button, others) {
   const label = button.button_label.trim()

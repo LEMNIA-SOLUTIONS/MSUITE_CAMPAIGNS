@@ -58,7 +58,7 @@
       />
 
       <template v-else-if="button.button_type === 'Flow'">
-        <Link v-model="button.flow" doctype="WhatsApp Flow" :label="__('WhatsApp Flow')" :placeholder="__('Select a flow')" :disabled="disabled" />
+        <Link :model-value="button.flow" @update:model-value="(flow) => emit('change-flow', flow || '')" doctype="WhatsApp Flow" :label="__('WhatsApp Flow')" :placeholder="__('Select a flow')" :disabled="disabled" />
         <FormControl
           v-model="button.flow_action"
           type="select"
@@ -70,11 +70,20 @@
           :disabled="disabled"
         />
         <FormControl
-          v-if="button.flow_action === 'navigate'"
+          v-if="button.flow_action === 'navigate' && screens.length"
+          v-model="button.navigate_screen"
+          type="select"
+          :label="__('First screen')"
+          :options="screenOptions"
+          :disabled="disabled"
+        />
+        <!-- the flow's screens are not known here -->
+        <FormControl
+          v-else-if="button.flow_action === 'navigate' && button.flow"
           v-model="button.navigate_screen"
           type="text"
-          :label="__('Navigate Screen')"
-          :description="__('The ID of the first screen that opens.')"
+          :label="__('First screen')"
+          :description="__('The ID of the screen that opens first.')"
           :disabled="disabled"
         />
       </template>
@@ -119,17 +128,26 @@
 <script setup>
 // One button of a WhatsApp template: its type, its label, and the fields that type needs.
 import Link from '@/components/Controls/Link.vue'
+import { withCurrent } from '@/utils/templateVariables.js'
 import { BUTTONS } from '@/utils/whatsappTemplate.js'
+import { computed } from 'vue'
 import LucideX from '~icons/lucide/x'
 
-defineProps({
+const props = defineProps({
   types: { type: Array, required: true },
   disabled: { type: Boolean, default: false },
   removable: { type: Boolean, default: false },
   error: { type: String, default: '' },
+  // the screens of the button's flow: { label, value }
+  screens: { type: Array, default: () => [] },
 })
 const button = defineModel('button', { type: Object, required: true })
-const emit = defineEmits(['change-type', 'remove'])
+const emit = defineEmits(['change-type', 'change-flow', 'remove'])
+
+const screenOptions = computed(() => [
+  { label: __('Choose a screen'), value: '' },
+  ...withCurrent(props.screens, button.value.navigate_screen),
+])
 
 const DYNAMIC_HINT = 'End the Website URL with {{1}}, and give one full address as an example.'
 </script>
