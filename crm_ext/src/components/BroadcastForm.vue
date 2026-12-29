@@ -160,7 +160,7 @@
                 @update:modelValue="newPersonErrors.phone = ''"
                 @keydown.enter.prevent="addPerson"
               />
-              <Button :label="__('Add')" @click="addPerson" />
+              <Button :label="__('Add')" :loading="addingPerson" @click="addPerson" />
             </div>
             <div
               v-if="individualRows.length"
@@ -608,6 +608,7 @@ import {
 import { globalStore } from '@/stores/global'
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { checkPhone } from '@/utils/phoneCheck'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
@@ -960,21 +961,18 @@ const individualRows = ref([])
 const newPerson = reactive({ name: '', email: '', phone: '' })
 
 const newPersonErrors = reactive({ email: '', phone: '' })
+const addingPerson = ref(false)
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const isEmailAddress = (address) => address.includes('@')
-
-// A phone number has at least 7 digits
-function isPhone(value) {
-  return /^\+?[\d\s().-]+$/.test(value) && value.replace(/\D/g, '').length >= 7
-}
 
 function isAdded(address) {
   return individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())
 }
 
 // Each address is a row of its own, because each gets its own message.
-function addPerson() {
+async function addPerson() {
+  if (addingPerson.value) return
   const email = newPerson.email.trim()
   const phone = newPerson.phone.trim()
   newPersonErrors.email = ''
@@ -985,8 +983,12 @@ function addPerson() {
   }
   if (email && !EMAIL_PATTERN.test(email)) newPersonErrors.email = __('Enter a valid email address')
   else if (email && isAdded(email)) newPersonErrors.email = __('{0} is already added.', [email])
-  if (phone && !isPhone(phone)) newPersonErrors.phone = __('Enter a valid phone number')
-  else if (phone && isAdded(phone)) newPersonErrors.phone = __('{0} is already added.', [phone])
+  if (phone) {
+    addingPerson.value = true
+    newPersonErrors.phone = (await checkPhone(phone)).error
+    addingPerson.value = false
+  }
+  if (phone && !newPersonErrors.phone && isAdded(phone)) newPersonErrors.phone = __('{0} is already added.', [phone])
   if (newPersonErrors.email || newPersonErrors.phone) return
   for (const address of [email, phone].filter(Boolean))
     individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
