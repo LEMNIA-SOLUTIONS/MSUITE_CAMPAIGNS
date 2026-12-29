@@ -209,7 +209,8 @@
               </div>
             </div>
             <form v-if="record?.flow_id && perms.write" class="flex flex-col gap-2" @submit.prevent="sendTest">
-              <FormControl v-model="testPhone" type="tel" :label="__('Send Test')" :placeholder="__('Phone number with country code')" />
+              <FormControl v-model="testPhone" type="tel" :label="__('Send Test')" :placeholder="__('Phone number with country code')" @update:modelValue="testError = ''" />
+              <ErrorMessage :message="testError" />
               <Button type="submit" class="self-start" :label="__('Send')" :loading="busy === 'test'" :disabled="Boolean(busy) || !testPhone.trim()" />
             </form>
 
@@ -283,6 +284,8 @@ const notice = ref(null)
 const busy = ref('')
 const saved = ref('')
 const testPhone = ref('')
+// Why the last test was not sent, shown under its field
+const testError = ref('')
 const showJson = ref(false)
 const showResponses = ref(false)
 
@@ -506,14 +509,20 @@ async function openPreview() {
   } else tab?.close()
 }
 
-const sendTest = () =>
-  run('test', async () => {
+async function sendTest() {
+  testError.value = ''
+  await run('test', async () => {
     const typed = testPhone.value.trim()
-    const answer = await post('send_test_flow', { phone_number: typed })
-    // The server adds the country code when it is missing
-    const number = answer?.phone_number ? `+${answer.phone_number}` : typed
-    toast.success(__('Test sent to {0}', [number]))
-  }, __('Could not send the test'))
+    try {
+      const answer = await post('send_test_flow', { phone_number: typed })
+      // The server adds the country code when it is missing
+      const number = answer?.phone_number ? `+${answer.phone_number}` : typed
+      toast.success(__('Test sent to {0}', [number]))
+    } catch (err) {
+      testError.value = reason(err, __('Could not send the test'))
+    }
+  })
+}
 
 const menu = computed(() => {
   if (!record.value) return []
