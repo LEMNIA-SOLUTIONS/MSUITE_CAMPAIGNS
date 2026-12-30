@@ -23,17 +23,17 @@
   {
    "columns": 2,
    "default": "Field",
-   "description": "Fill from a field of each recipient's record, or with the same text for everyone",
+   "description": "Fill from a field of each recipient's record, from a column of the Recipient List, or with the same text for everyone",
    "fieldname": "fill_type",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Fill With",
-   "options": "Field\nFixed text"
+   "options": "Field\nList column\nFixed text"
   },
   {
    "columns": 2,
    "depends_on": "eval:doc.fill_type!='Fixed text'",
-   "description": "Field of the Broadcast's Reference Doctype",
+   "description": "Field of the Broadcast's Reference Doctype, or a column of its Recipient List",
    "fieldname": "field",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -53,7 +53,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-15 12:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Broadcast",
  "name": "Broadcast Template Variable",

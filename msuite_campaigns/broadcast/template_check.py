@@ -232,7 +232,7 @@ def empty_recipients(required: set[str], mapping: dict[str, dict], recipients: l
 				data = _data(recipient.get("recipient_data"))
 				key = entry.get("value") if entry.get("type") == "field" else name
 				value = data.get(key)
-				if value in (None, "") and name in ("recipient_name", "first_name"):
+				if value in (None, "") and key in ("recipient_name", "first_name"):
 					value = recipient.get("recipient_name")
 			if value is None or not str(value).strip():
 				who.append(recipient.get("address") or recipient.get("recipient_name") or "?")

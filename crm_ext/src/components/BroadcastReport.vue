@@ -707,9 +707,11 @@ function channelItems(ch) {
   ]
 }
 
-// What fills a template variable: a field of each record, or the same text for everyone
+// What fills a template variable: a field of each record, a column of the list, or the same text for everyone
+const PERSON_LABELS = { recipient_name: __('Name'), first_name: __('First name') }
 function variableFill(v) {
   if (v.fill_type === 'Fixed text') return v.value ? `"${v.value}"` : __('Empty text')
+  if (v.fill_type === 'List column') return PERSON_LABELS[v.field] || __('{0} column of the list', [v.field])
   return v.field ? __('{0} field', [v.field]) : '—'
 }
 
