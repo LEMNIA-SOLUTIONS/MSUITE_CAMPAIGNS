@@ -29692,7 +29692,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 }, UP = {
 	key: 1,
 	class: "divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2"
-}, WP = { class: "flex-1 truncate text-ink-gray-8" }, GP = {
+}, WP = { class: "min-w-0 flex-1 break-words text-ink-gray-8" }, GP = {
 	key: 0,
 	class: "text-ink-gray-5"
 }, KP = {
@@ -30207,8 +30207,8 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								modelValue: i || "",
 								disabled: e.disabled,
 								placeholder: __("Pick date and time"),
-								min: ke.value,
-								error: !e.disabled && je(i) ? __("Pick a time in the future") : void 0,
+								min: je.value,
+								error: !e.disabled && Ne(i) ? __("Pick a time in the future") : void 0,
 								"onUpdate:modelValue": r
 							}),
 							n.description && Q("p", { class: "text-xs text-ink-gray-5" }, n.description)
@@ -30271,7 +30271,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 		B(() => [M.value, b.value], () => {
 			if (!M.value || b.value) return;
 			let e = k[j.value[0].channel];
-			!e.enabled && De.value && (e.enabled = !0);
+			!e.enabled && ke.value && (e.enabled = !0);
 		});
 		let ee = /* @__PURE__ */ L([]), te = /* @__PURE__ */ Gt({
 			name: "",
@@ -30284,51 +30284,71 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 		function ae(e) {
 			return ee.value.some((t) => t.address.toLowerCase() === e.toLowerCase());
 		}
-		async function oe() {
+		let oe = Z(() => {
+			let e = ee.value, t = (t) => {
+				let n = e.filter((e) => e !== t && (t.person ? e.person === t.person : !e.person && t.recipient_name && e.recipient_name === t.recipient_name));
+				return n.length === 1 && ie(n[0].address) !== ie(t.address) ? n[0] : null;
+			}, n = [], r = /* @__PURE__ */ new Set();
+			for (let i of e) {
+				if (r.has(i)) continue;
+				let e = [i, t(i)].filter(Boolean).sort((e, t) => ie(t.address) - ie(e.address));
+				e.forEach((e) => r.add(e)), n.push({
+					name: i.recipient_name || "",
+					addresses: e.map((e) => e.address),
+					rows: e
+				});
+			}
+			return n;
+		});
+		function se(e) {
+			ee.value = ee.value.filter((t) => !e.rows.includes(t));
+		}
+		async function ce() {
 			if (ne.value) return;
 			let e = te.email.trim(), t = te.phone.trim();
 			if (N.email = "", N.phone = "", !e && !t) {
 				N.email = __("Enter an email address or a phone number");
 				return;
 			}
-			if (e && !re.test(e) ? N.email = __("Enter a valid email address") : e && ae(e) && (N.email = __("{0} is already added.", [e])), t && (ne.value = !0, N.phone = (await xP(t)).error, ne.value = !1), t && !N.phone && ae(t) && (N.phone = __("{0} is already added.", [t])), !(N.email || N.phone)) {
-				for (let n of [e, t].filter(Boolean)) ee.value.push({
-					recipient_name: te.name.trim(),
-					address: n
-				});
-				Object.assign(te, {
-					name: "",
-					email: "",
-					phone: ""
-				});
-			}
+			if (e && !re.test(e) ? N.email = __("Enter a valid email address") : e && ae(e) && (N.email = __("{0} is already added.", [e])), t && (ne.value = !0, N.phone = (await xP(t)).error, ne.value = !1), t && !N.phone && ae(t) && (N.phone = __("{0} is already added.", [t])), N.email || N.phone) return;
+			let n = Math.max(0, ...ee.value.map((e) => e.person || 0)) + 1;
+			for (let r of [e, t].filter(Boolean)) ee.value.push({
+				recipient_name: te.name.trim(),
+				address: r,
+				person: n
+			});
+			Object.assign(te, {
+				name: "",
+				email: "",
+				phone: ""
+			});
 		}
-		let se = Z(() => {
+		let le = Z(() => {
 			let e = ee.value.filter((e) => ie(e.address)).length, t = ee.value.length - e;
 			return [e && (e === 1 ? __("1 email address") : __("{0} email addresses", [e])), t && (t === 1 ? __("1 phone number") : __("{0} phone numbers", [t]))].filter(Boolean).join(", ");
-		}), ce = Z(() => {
-			let e = Ie().map((e) => e.channel);
-			if (!De.value || !e.length) return "";
+		}), ue = Z(() => {
+			let e = Re().map((e) => e.channel);
+			if (!ke.value || !e.length) return "";
 			let t = ee.value.some((e) => ie(e.address));
 			return ee.value.some((e) => !ie(e.address)) && e.every((e) => e === "Email") ? __("Phone numbers get no message: only Email is picked under Channels.") : t && !e.includes("Email") ? __("Email addresses get no message: Email is not picked under Channels.") : "";
-		}), le = /* @__PURE__ */ L([]), ue = /* @__PURE__ */ L(0), de = /* @__PURE__ */ L(!1);
-		async function fe() {
-			let e = !v.value && Ie().some((e) => k[e.channel].status !== "Draft");
-			de.value = e, le.value = [], ue.value = 0;
+		}), de = /* @__PURE__ */ L([]), fe = /* @__PURE__ */ L(0), pe = /* @__PURE__ */ L(!1);
+		async function me() {
+			let e = !v.value && Re().some((e) => k[e.channel].status !== "Draft");
+			pe.value = e, de.value = [], fe.value = 0;
 			try {
 				if (e) {
 					let e = await $(VF, {
 						name: _.value,
 						length: UF
 					});
-					le.value = (e?.rows || []).map((e) => ({
+					de.value = (e?.rows || []).map((e) => ({
 						name: e.recipient_name,
 						address: e.address,
 						channel: e.channel,
 						status: e.status,
 						failure_reason: e.failure_reason,
 						opened_at: e.opened_at || e.read_at
-					})), ue.value = e?.total || le.value.length;
+					})), fe.value = e?.total || de.value.length;
 					return;
 				}
 				if (O.recipient_source !== "Recipient List" || !O.recipient_list) return;
@@ -30350,70 +30370,70 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 					limit_page_length: UF
 				});
 				if (t !== O.recipient_list) return;
-				le.value = (n || []).map((e) => ({
+				de.value = (n || []).map((e) => ({
 					name: e.full_name,
 					phone: e.phone_e164 || e.raw_phone,
 					email: e.email_normalized || e.raw_email
-				})), ue.value = C.value ?? le.value.length;
+				})), fe.value = C.value ?? de.value.length;
 			} catch {
-				le.value = [];
+				de.value = [];
 			}
 		}
-		let pe = Z(() => j.value.filter((e) => !k[e.channel].enabled));
-		function me(e) {
+		let F = Z(() => j.value.filter((e) => !k[e.channel].enabled));
+		function he(e) {
 			k[e.channel].enabled = !0;
 		}
-		let F = /* @__PURE__ */ Gt({});
-		function he(e, t) {
-			return !!F[`${e}:${t}`];
+		let ge = /* @__PURE__ */ Gt({});
+		function _e(e, t) {
+			return !!ge[`${e}:${t}`];
 		}
-		function ge(e, t) {
-			F[`${e}:${t}`] = !he(e, t);
+		function ve(e, t) {
+			ge[`${e}:${t}`] = !_e(e, t);
 		}
-		function _e(e) {
+		function ye(e) {
 			O.schedule_mode = e ? BF : zF;
 		}
-		let ve = /* @__PURE__ */ Gt({
+		let be = /* @__PURE__ */ Gt({
 			open: !1,
 			saving: !1,
 			error: "",
 			values: {}
 		});
-		async function ye() {
-			let e = ve.values;
+		async function xe() {
+			let e = be.values;
 			if (!e.campaign_name?.trim()) {
-				ve.error = __("Give the campaign a name.");
+				be.error = __("Give the campaign a name.");
 				return;
 			}
-			ve.saving = !0, ve.error = "";
+			be.saving = !0, be.error = "";
 			try {
 				let t = await $("frappe.client.insert", { doc: {
 					doctype: "Marketing Campaign",
 					...Object.fromEntries(Object.entries(e).map(([e, t]) => [e, t === "" ? null : t])),
 					campaign_name: e.campaign_name.trim()
 				} });
-				O.campaign = t.name, ve.open = !1, bO.success(__("Campaign {0} created", [t.campaign_name]));
+				O.campaign = t.name, be.open = !1, bO.success(__("Campaign {0} created", [t.campaign_name]));
 			} catch (e) {
-				ve.error = e.messages?.[0] || __("Could not create the campaign");
+				be.error = e.messages?.[0] || __("Could not create the campaign");
 			} finally {
-				ve.saving = !1;
+				be.saving = !1;
 			}
 		}
-		let be = Z(() => O.recipient_source === "Individual" ? se.value || __("No one yet") : O.recipient_list ? C.value === null ? O.recipient_list : C.value === 1 ? __("1 contact") : __("{0} contacts", [C.value]) : __("No one yet")), xe = /* @__PURE__ */ L(!1), Se = !1;
-		SP(() => xe.value && De.value && !Se);
-		let Ce = !1;
+		let Se = Z(() => O.recipient_source === "Individual" ? le.value || __("No one yet") : O.recipient_list ? C.value === null ? O.recipient_list : C.value === 1 ? __("1 contact") : __("{0} contacts", [C.value]) : __("No one yet")), Ce = /* @__PURE__ */ L(!1), we = !1;
+		SP(() => Ce.value && ke.value && !we);
+		let Te = !1;
 		B([
 			O,
 			k,
 			ee,
 			S
 		], () => {
-			Ce && (xe.value = !0);
+			Te && (Ce.value = !0);
 		}, { deep: !0 });
-		function we() {
-			Ce = !1, xe.value = !1, Jn(() => Ce = !0);
+		function Ee() {
+			Te = !1, Ce.value = !1, Jn(() => Te = !0);
 		}
-		async function Te() {
+		async function De() {
 			try {
 				let e = await $(HF);
 				A.value = e?.channels || [];
@@ -30421,75 +30441,75 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				A.value = [];
 			}
 		}
-		Te();
-		let Ee = Z(() => !v.value && !b.value && D.value && !De.value), De = Z(() => v.value || i.includes(O.status)), Oe = Z(() => O.schedule_mode === BF ? [{
+		De();
+		let Oe = Z(() => !v.value && !b.value && D.value && !ke.value), ke = Z(() => v.value || i.includes(O.status)), Ae = Z(() => O.schedule_mode === BF ? [{
 			fieldname: "scheduled_time",
 			label: "Send at (empty: right away)",
 			type: "datetime"
-		}] : []), ke = /* @__PURE__ */ L(uA()), Ae = setInterval(() => ke.value = uA(), 6e4);
-		Ui(() => clearInterval(Ae));
-		function je(e) {
+		}] : []), je = /* @__PURE__ */ L(uA()), Me = setInterval(() => je.value = uA(), 6e4);
+		Ui(() => clearInterval(Me));
+		function Ne(e) {
 			return e ? String(e).replace("T", " ").slice(0, 19).padEnd(19, ":00") <= uA() : !1;
 		}
-		let Me = Z(() => O.schedule_mode === BF ? Ie().some((e) => k[e.channel].scheduled_time) : S.value), Ne = Z(() => __("Launch Broadcast")), Pe = Z(() => [{
+		let Pe = Z(() => O.schedule_mode === BF ? Re().some((e) => k[e.channel].scheduled_time) : S.value), Fe = Z(() => __("Launch Broadcast")), Ie = Z(() => [{
 			label: __("Broadcasts"),
 			route: { name: "Broadcasts" }
 		}, { label: v.value ? __("New Broadcast") : O.title || _.value }]);
-		function Fe(e) {
+		function Le(e) {
 			return f[e] || "gray";
 		}
-		function Ie() {
+		function Re() {
 			return d.filter((e) => k[e.channel].enabled);
 		}
-		function Le(e) {
-			let t = k[e].status;
-			return De.value && (!t || i.includes(t));
-		}
-		function Re(e) {
-			return !!k[e].name && !Le(e);
-		}
 		function ze(e) {
+			let t = k[e].status;
+			return ke.value && (!t || i.includes(t));
+		}
+		function Be(e) {
+			return !!k[e].name && !ze(e);
+		}
+		function Ve(e) {
 			S.value = e, e || (O.scheduled_time = "");
 		}
-		let Be = /* @__PURE__ */ L([]), Ve = /* @__PURE__ */ L([]), He = null;
+		let He = /* @__PURE__ */ L([]), Ue = /* @__PURE__ */ L([]), We = null;
 		B(() => [k.Email.email_template, k.Email.subject_override], ([e, t]) => {
-			if (clearTimeout(He), !e) {
-				Be.value = [];
+			if (clearTimeout(We), !e) {
+				He.value = [];
 				return;
 			}
-			He = setTimeout(async () => {
+			We = setTimeout(async () => {
 				try {
 					let n = await $("msuite_campaigns.broadcast.api.v1.broadcast.email_template_variables", {
 						template: e,
 						subject_override: t || ""
 					});
-					e === k.Email.email_template && (Be.value = n?.variables || [], Ve.value = n?.required || [], Be.value.length && Je(e));
+					e === k.Email.email_template && (He.value = n?.variables || [], Ue.value = n?.required || [], He.value.length && Xe(e));
 				} catch {
-					Be.value = [];
+					He.value = [];
 				}
 			}, 400);
 		}, { immediate: !0 });
-		let Ue = /* @__PURE__ */ L([]), We = /* @__PURE__ */ L("");
+		let Ge = /* @__PURE__ */ L([]), Ke = /* @__PURE__ */ L("");
 		B(() => k.WhatsApp.whatsapp_template, async (e) => {
-			if (Ue.value = [], We.value = "", e) try {
+			if (Ge.value = [], Ke.value = "", e) try {
 				let t = await $("msuite_campaigns.broadcast.api.v1.broadcast.whatsapp_template_variables", { template: e });
 				if (e !== k.WhatsApp.whatsapp_template) return;
-				We.value = t?.reference_doctype || "", Ue.value = t?.variables || [], Ue.value.length && qe(We.value, "WhatsApp", e);
+				Ke.value = t?.reference_doctype || "", Ge.value = t?.variables || [], Ge.value.length && Ye(Ke.value, "WhatsApp", e);
 			} catch {}
 		}, { immediate: !0 });
-		let Ge = "";
-		function Ke(e, t) {
+		let qe = "";
+		function Je(e, t) {
 			let n = {
 				Email: "email_template",
 				WhatsApp: "whatsapp_template"
 			}[e], r = E?.channels?.find((t) => t.channel === e)?.[n];
-			return De.value && t !== r && (!O.reference_doctype || O.reference_doctype === Ge);
+			return ke.value && t !== r && (!O.reference_doctype || O.reference_doctype === qe);
 		}
-		function qe(e, t, r) {
-			!n.includes(e) || e === O.reference_doctype || !Ke(t, r) || (it(e), Ge = e);
+		function Ye(e, t, r) {
+			!n.includes(e) || e === O.reference_doctype || !Je(t, r) || (ot(e), qe = e);
 		}
-		async function Je(e) {
-			if (Ke("Email", e)) try {
+		async function Xe(e) {
+			if (Je("Email", e)) try {
 				let { reference_doctype: t } = await $("frappe.client.get_value", {
 					doctype: "Email Template",
 					filters: { name: e },
@@ -30498,39 +30518,39 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				if (!n.includes(t)) return;
 				let r = await $("crm.api.doc.get_fields", { doctype: t });
 				if (e !== k.Email.email_template) return;
-				r.some((e) => Be.value.includes(e.fieldname)) && qe(t, "Email", e);
+				r.some((e) => He.value.includes(e.fieldname)) && Ye(t, "Email", e);
 			} catch {}
 		}
-		let Ye = Z(() => ({
-			WhatsApp: k.WhatsApp.enabled ? Ue.value.map((e) => e.variable) : [],
-			Email: k.Email.enabled ? Be.value : []
-		})), Xe = Z(() => [...new Set(Object.values(Ye.value).flat())]), Ze = Z(() => {
-			let e = Ie().map((e) => e.channel), t = Object.fromEntries(e.map((e) => [e, []])), n = e.find((e) => !(e in Ye.value)) || e[0];
+		let Ze = Z(() => ({
+			WhatsApp: k.WhatsApp.enabled ? Ge.value.map((e) => e.variable) : [],
+			Email: k.Email.enabled ? He.value : []
+		})), Qe = Z(() => [...new Set(Object.values(Ze.value).flat())]), $e = Z(() => {
+			let e = Re().map((e) => e.channel), t = Object.fromEntries(e.map((e) => [e, []])), n = e.find((e) => !(e in Ze.value)) || e[0];
 			for (let r of O.template_variable_map) {
-				let i = e.includes(r._channel) ? [r._channel] : Qe(r);
+				let i = e.includes(r._channel) ? [r._channel] : et(r);
 				for (let a of i.length ? i : e.length ? [n] : []) t[a].push(r);
 			}
 			return t;
 		});
-		function Qe(e) {
-			let t = (e.variable || "").trim();
-			return Object.keys(Ye.value).filter((e) => Ye.value[e].includes(t));
-		}
-		let $e = (e, t) => Qe(e).filter((e) => e !== t);
 		function et(e) {
-			return [We.value === O.reference_doctype ? Ue.value.find((t) => t.variable === e)?.field : "", e].find((e) => e && w.value.some((t) => t.value === e)) || "";
+			let t = (e.variable || "").trim();
+			return Object.keys(Ze.value).filter((e) => Ze.value[e].includes(t));
 		}
-		let tt = (e) => k.WhatsApp.enabled && Ue.value.find((t) => t.variable === e)?.value || "";
+		let tt = (e, t) => et(e).filter((e) => e !== t);
 		function nt(e) {
+			return [Ke.value === O.reference_doctype ? Ge.value.find((t) => t.variable === e)?.field : "", e].find((e) => e && w.value.some((t) => t.value === e)) || "";
+		}
+		let rt = (e) => k.WhatsApp.enabled && Ge.value.find((t) => t.variable === e)?.value || "";
+		function it(e) {
 			return e._auto ? e.fill_type === LF ? !!e._fixed && e.value === e._fixed : e.field === (e._matched || "") : !1;
 		}
-		function rt() {
-			if (!De.value) return;
-			Ce = !1, Jn(() => Ce = !0);
-			let e = new Set(Xe.value), t = O.template_variable_map.filter((t) => !nt(t) || e.has(t.variable));
+		function at() {
+			if (!ke.value) return;
+			Te = !1, Jn(() => Te = !0);
+			let e = new Set(Qe.value), t = O.template_variable_map.filter((t) => !it(t) || e.has(t.variable));
 			t.length !== O.template_variable_map.length && (O.template_variable_map = t);
 			let n = new Set(O.template_variable_map.map((e) => (e.variable || "").trim()));
-			for (let e of Xe.value) n.has(e) || O.template_variable_map.push({
+			for (let e of Qe.value) n.has(e) || O.template_variable_map.push({
 				variable: e,
 				fill_type: IF,
 				field: "",
@@ -30538,32 +30558,32 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				_auto: !0
 			});
 			for (let e of O.template_variable_map) {
-				let t = tt((e.variable || "").trim());
-				if (nt(e) && (t || e._fixed) && Object.assign(e, t ? {
+				let t = rt((e.variable || "").trim());
+				if (it(e) && (t || e._fixed) && Object.assign(e, t ? {
 					fill_type: LF,
 					field: "",
 					_matched: ""
 				} : { fill_type: IF }, {
 					value: t,
 					_fixed: t
-				}), e.fill_type !== LF && (!e.field || nt(e))) {
-					let t = et((e.variable || "").trim());
+				}), e.fill_type !== LF && (!e.field || it(e))) {
+					let t = nt((e.variable || "").trim());
 					(t || e._auto) && (e.field = t, e._matched = t);
 				}
 			}
 		}
 		B(() => [
-			Xe.value,
-			Ue.value,
+			Qe.value,
+			Ge.value,
 			O.reference_doctype,
 			w.value,
-			De.value,
+			ke.value,
 			O.template_variable_map
-		], rt, { deep: !1 });
-		function it(e) {
-			Ge = "", O.reference_doctype = e || "", O.template_variable_map = O.template_variable_map.filter((e) => e.fill_type === LF);
+		], at, { deep: !1 });
+		function ot(e) {
+			qe = "", O.reference_doctype = e || "", O.template_variable_map = O.template_variable_map.filter((e) => e.fill_type === LF);
 		}
-		let at = Z(() => [
+		let st = Z(() => [
 			{
 				label: "",
 				value: ""
@@ -30574,24 +30594,24 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 			},
 			...w.value.filter((e) => e.value)
 		]);
-		function ot(e, t) {
+		function ct(e, t) {
 			t === RF ? (e.fill_type = LF, e.field = "") : (e.fill_type = IF, e.field = t, e.value = "");
 		}
-		function st(e) {
+		function lt(e) {
 			return e.fill_type === LF ? !!(e.value || "").trim() : !!e.field;
 		}
-		function ct() {
+		function ut() {
 			let e = T.value.trim();
 			e && (O.products.some((t) => t.item_code === e) || O.products.push({ item_code: e }), T.value = "");
 		}
-		function lt(e) {
+		function dt(e) {
 			return {
 				enabled: !1,
 				channel: e,
 				status: "Draft"
 			};
 		}
-		function ut(e) {
+		function ft(e) {
 			E = e, D.value = e;
 			for (let t of Object.keys(O)) e[t] !== void 0 && e[t] !== null && (O[t] = e[t]);
 			if (O.template_variable_map = (e.template_variable_map || []).map(({ variable: e, fill_type: t, field: n, value: r }) => ({
@@ -30609,18 +30629,18 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				k[t.channel] = n ? {
 					...n,
 					enabled: !0
-				} : lt(t.channel);
+				} : dt(t.channel);
 			}
-			S.value = !!O.scheduled_time, we();
+			S.value = !!O.scheduled_time, Ee();
 		}
-		async function dt({ silent: e = !1 } = {}) {
+		async function pt({ silent: e = !1 } = {}) {
 			if (v.value) {
 				b.value = !1;
 				return;
 			}
 			e || (b.value = !0);
 			try {
-				ut(await $("frappe.client.get", {
+				ft(await $("frappe.client.get", {
 					doctype: PF,
 					name: _.value
 				}));
@@ -30630,21 +30650,21 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				b.value = !1;
 			}
 		}
-		dt().then(() => v.value && we()), B(() => [O.recipient_source, O.recipient_list], async ([e, t]) => {
+		pt().then(() => v.value && Ee()), B(() => [O.recipient_source, O.recipient_list], async ([e, t]) => {
 			if (C.value = null, e !== "Recipient List" || !t) return;
 			let n = await $("frappe.client.get_value", {
 				doctype: "Recipient List",
 				filters: { name: t },
 				fieldname: "total_contacts"
 			});
-			C.value = n?.total_contacts ?? null, !de.value && t === O.recipient_list && (ue.value = C.value ?? ue.value);
+			C.value = n?.total_contacts ?? null, !pe.value && t === O.recipient_list && (fe.value = C.value ?? fe.value);
 		}, { immediate: !0 }), B(() => [
 			b.value,
 			O.recipient_source,
 			O.recipient_list,
 			O.status
 		], () => {
-			b.value || fe();
+			b.value || me();
 		}, { immediate: !0 }), B(() => O.reference_doctype, async (e) => {
 			if (w.value = [], !e) return;
 			let t = await $("crm.api.doc.get_fields", { doctype: e });
@@ -30663,10 +30683,10 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				}))
 			];
 		}, { immediate: !0 });
-		let ft = {
+		let mt = {
 			subject_override: "subject",
 			from_name: "from_name"
-		}, pt = {
+		}, ht = {
 			subject_override: "",
 			from_name: ""
 		};
@@ -30679,19 +30699,19 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 			let [i, a] = await Promise.all([t ? $("frappe.client.get_value", {
 				doctype: "Email Template",
 				filters: { name: t },
-				fieldname: Object.values(ft)
-			}).then((e) => e || {}) : {}, n ? mt(n) : ""]);
+				fieldname: Object.values(mt)
+			}).then((e) => e || {}) : {}, n ? gt(n) : ""]);
 			if (t !== k.Email.email_template || n !== k.Email.email_account) return;
 			let o = {
 				subject: i.subject || "",
 				from_name: i.from_name || a || ""
 			}, s = !r || r[0];
-			for (let [e, t] of Object.entries(ft)) {
-				let n = o[t], r = k.Email[e] || "", i = s ? !r && n : !r || r === pt[e];
-				De.value && i && (k.Email[e] = n), pt[e] = n;
+			for (let [e, t] of Object.entries(mt)) {
+				let n = o[t], r = k.Email[e] || "", i = s ? !r && n : !r || r === ht[e];
+				ke.value && i && (k.Email[e] = n), ht[e] = n;
 			}
 		}, { immediate: !0 });
-		async function mt(e) {
+		async function gt(e) {
 			try {
 				let t = await $("frappe.client.get_value", {
 					doctype: "Email Account",
@@ -30703,28 +30723,28 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				return "";
 			}
 		}
-		let ht = /* @__PURE__ */ L(!1);
-		function gt(e) {
-			if (e._auto && !st(e)) return "";
+		let _t = /* @__PURE__ */ L(!1);
+		function vt(e) {
+			if (e._auto && !lt(e)) return "";
 			let t = (e.variable || "").trim(), n = e.fill_type === LF;
 			return t && n && !(e.value || "").trim() ? "value" : t && !n && !e.field ? "field" : !t && (n || e.field) ? "variable" : "";
 		}
-		function _t() {
+		function yt() {
 			for (let e of O.template_variable_map) {
-				let t = gt(e);
+				let t = vt(e);
 				if (t === "field") return __("Pick a field for {0}.", [e.variable.trim()]);
 				if (t === "value") return __("Enter the text for {0}.", [e.variable.trim()]);
 				if (t === "variable") return __("Name the variable in each Template variables row.");
 			}
 			return "";
 		}
-		let vt = {
+		let bt = {
 			Email: "email_template",
 			WhatsApp: "whatsapp_template"
-		}, yt = {
+		}, xt = {
 			Email: "msuite_campaigns.broadcast.api.v1.broadcast.preview_email",
 			WhatsApp: "msuite_campaigns.broadcast.api.v1.broadcast.preview_whatsapp"
-		}, bt = /* @__PURE__ */ Gt({
+		}, St = /* @__PURE__ */ Gt({
 			open: !1,
 			channel: "Email",
 			loading: !1,
@@ -30735,58 +30755,58 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 			total: 0,
 			skipped: {}
 		});
-		function xt(e = "Email") {
-			bt.channel = e, bt.email = null, bt.message = null, bt.open = !0, Tt(0);
+		function Ct(e = "Email") {
+			St.channel = e, St.email = null, St.message = null, St.open = !0, Dt(0);
 		}
-		let St = Z(() => {
-			let e = Object.entries(bt.skipped || {});
+		let wt = Z(() => {
+			let e = Object.entries(St.skipped || {});
 			if (!e.length) return "";
 			let t = e.reduce((e, [, t]) => e + t, 0), n = e.map(([e, t]) => `${__(e)}: ${t}`).join(", ");
-			return bt.channel === "WhatsApp" ? __("{0} not shown, as the message does not go to them ({1}).", [t, n]) : __("{0} not shown, as the email does not go to them ({1}).", [t, n]);
+			return St.channel === "WhatsApp" ? __("{0} not shown, as the message does not go to them ({1}).", [t, n]) : __("{0} not shown, as the email does not go to them ({1}).", [t, n]);
 		});
-		function Ct(e) {
+		function Tt(e) {
 			let t = e.map((e) => `${WF} ${e} ${GF}`).join(", ");
 			return __("Not filled for this recipient, so it shows as written: {0}. Fill it under Template variables, or add a column with this name to the recipient list.", [t]);
 		}
-		function wt(e) {
+		function Et(e) {
 			let t = e.map((e) => `${WF}${e}${GF}`).join(", ");
 			return __("Not filled for this recipient, so it shows as written: {0}. Map it under Variables, or fill it from records.", [t]);
 		}
-		async function Tt(e) {
-			let t = bt.channel;
-			bt.loading = !0, bt.error = "";
+		async function Dt(e) {
+			let t = St.channel;
+			St.loading = !0, St.error = "";
 			try {
-				let n = await $(yt[t], {
-					doc: JSON.stringify(Dt()),
+				let n = await $(xt[t], {
+					doc: JSON.stringify(kt()),
 					individual_rows: JSON.stringify(O.recipient_source === "Individual" ? ee.value : []),
 					sample: e
 				});
-				if (bt.channel !== t) return;
-				t === "WhatsApp" ? bt.message = n : bt.email = n, bt.sample = n.sample, bt.total = n.total, bt.skipped = n.skipped || {};
+				if (St.channel !== t) return;
+				t === "WhatsApp" ? St.message = n : St.email = n, St.sample = n.sample, St.total = n.total, St.skipped = n.skipped || {};
 			} catch (e) {
-				bt.error = e.messages?.[0] || __("Could not build the preview");
+				St.error = e.messages?.[0] || __("Could not build the preview");
 			} finally {
-				bt.loading = !1;
+				St.loading = !1;
 			}
 		}
-		function Et() {
+		function Ot() {
 			if (!O.title?.trim()) return __("Give the broadcast a title.");
 			if (O.recipient_source === "Recipient List" && !O.recipient_list) return __("Pick a recipient list.");
-			let e = Ie();
+			let e = Re();
 			if (!e.length) return __("Turn on at least one channel.");
 			for (let t of e) for (let e of t.fields.filter((e) => e.required)) if (!k[t.channel][e.fieldname]) return __("{0}: fill in {1}.", [__(t.channel), __(e.label)]);
-			let t = _t();
-			if (t) return ht.value = !0, t;
+			let t = yt();
+			if (t) return _t.value = !0, t;
 			if (O.schedule_mode === zF && S.value && !O.scheduled_time) return __("Pick when to send it, or choose Send now.");
-			if (O.schedule_mode === zF && S.value && je(O.scheduled_time)) return __("Pick a time in the future");
+			if (O.schedule_mode === zF && S.value && Ne(O.scheduled_time)) return __("Pick a time in the future");
 			if (O.schedule_mode === BF) {
-				let t = e.find((e) => Le(e.channel) && je(k[e.channel].scheduled_time));
+				let t = e.find((e) => ze(e.channel) && Ne(k[e.channel].scheduled_time));
 				if (t) return __("{0}: pick a time in the future.", [__(t.channel)]);
 			}
 			return "";
 		}
-		function Dt() {
-			let e = O.schedule_mode === zF, t = Ie().map((t, n) => {
+		function kt() {
+			let e = O.schedule_mode === zF, t = Re().map((t, n) => {
 				let { enabled: r, ...i } = k[t.channel];
 				return {
 					...i,
@@ -30807,7 +30827,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				reference_doctype: O.reference_doctype || null,
 				schedule_mode: O.schedule_mode,
 				scheduled_time: e ? S.value ? O.scheduled_time : null : O.scheduled_time,
-				template_variable_map: O.template_variable_map.filter((e) => e.variable?.trim() && st(e)).map(({ _auto: e, _matched: t, _fixed: n, _channel: r, ...i }) => ({
+				template_variable_map: O.template_variable_map.filter((e) => e.variable?.trim() && lt(e)).map(({ _auto: e, _matched: t, _fixed: n, _channel: r, ...i }) => ({
 					...i,
 					doctype: "Broadcast Template Variable"
 				})),
@@ -30819,39 +30839,39 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				...v.value && { status: "Draft" }
 			};
 		}
-		function Ot() {
+		function At() {
 			if (!O.title?.trim()) return __("Give the broadcast a title.");
-			let e = _t();
-			return e && (ht.value = !0), e;
+			let e = yt();
+			return e && (_t.value = !0), e;
 		}
-		async function kt(e = Et) {
+		async function jt(e = Ot) {
 			let t = e();
 			if (t) return bO.error(t), "";
-			let n = await $(v.value ? "frappe.client.insert" : "frappe.client.save", { doc: Dt() });
-			return g.value = n.name, ut(n), n.name;
+			let n = await $(v.value ? "frappe.client.insert" : "frappe.client.save", { doc: kt() });
+			return g.value = n.name, ft(n), n.name;
 		}
-		function At(e) {
-			t.docname !== e && (Se = !0, m.replace({
+		function Mt(e) {
+			t.docname !== e && (we = !0, m.replace({
 				name: "Broadcast",
 				params: { docname: e }
-			}).finally(() => Se = !1));
+			}).finally(() => we = !1));
 		}
-		async function jt() {
+		async function Nt() {
 			x.value = "save";
 			try {
-				let e = await kt(Ot);
+				let e = await jt(At);
 				if (!e) return;
-				bO.success(__("Draft saved")), At(e);
+				bO.success(__("Draft saved")), Mt(e);
 			} catch (e) {
 				bO.error(e.messages?.[0] || __("Could not save the broadcast"));
 			} finally {
 				x.value = "";
 			}
 		}
-		async function Mt(e = !1) {
+		async function Pt(e = !1) {
 			x.value = "launch";
 			try {
-				let t = await kt();
+				let t = await jt();
 				if (!t) return;
 				try {
 					await $(FF, {
@@ -30861,34 +30881,34 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 					});
 				} catch (e) {
 					if (e.exc_type === "BlankTemplateVariables") {
-						At(t), Pt(e.messages?.[0] || "");
+						Mt(t), It(e.messages?.[0] || "");
 						return;
 					}
-					bO.error(e.messages?.[0] || __("Saved, but could not launch the broadcast")), At(t);
+					bO.error(e.messages?.[0] || __("Saved, but could not launch the broadcast")), Mt(t);
 					return;
 				}
 				let n = await $("frappe.client.get", {
 					doctype: PF,
 					name: t
 				});
-				ut(n), n.launch_error ? bO.error(n.launch_error) : (n.channels || []).some((e) => e.status === "Draft") ? bO.warning(__("No reachable recipients were found for one or more channels, so they stay in Draft.")) : bO.success(__("Broadcast launched to {0} recipients", [n.total_recipients || 0])), At(t);
+				ft(n), n.launch_error ? bO.error(n.launch_error) : (n.channels || []).some((e) => e.status === "Draft") ? bO.warning(__("No reachable recipients were found for one or more channels, so they stay in Draft.")) : bO.success(__("Broadcast launched to {0} recipients", [n.total_recipients || 0])), Mt(t);
 			} catch (e) {
 				bO.error(e.messages?.[0] || __("Could not save the broadcast"));
 			} finally {
 				x.value = "";
 			}
 		}
-		function Nt(e) {
+		function Ft(e) {
 			let t = new DOMParser().parseFromString(e, "text/html");
 			return t.querySelectorAll("ul").forEach((e) => {
 				let t = [...e.querySelectorAll("li")].map((e) => e.textContent.trim());
 				e.replaceWith(` ${t.join("; ")}. `);
 			}), t.querySelectorAll("br").forEach((e) => e.replaceWith(" ")), (t.body.textContent || "").replace(/\s+/g, " ").trim();
 		}
-		function Pt(e) {
+		function It(e) {
 			h({
 				title: __("Some messages have empty values"),
-				message: Nt(e),
+				message: Ft(e),
 				size: "md",
 				actions: [{
 					label: __("Go back"),
@@ -30897,19 +30917,19 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 					label: __("Launch anyway"),
 					variant: "solid",
 					onClick: ({ close: e }) => {
-						e(), Mt(!0);
+						e(), Pt(!0);
 					}
 				}]
 			});
 		}
-		let Ft = {
+		let Lt = {
 			invalid_email: "Invalid email address",
 			invalid_phone: "Invalid phone number",
 			duplicate: "Added twice",
 			unsubscribed: "Already unsubscribed"
 		};
-		async function It() {
-			let e = Ie().map((e) => e.channel);
+		async function Rt() {
+			let e = Re().map((e) => e.channel);
 			try {
 				return await $("msuite_campaigns.broadcast.api.v1.broadcast.preview_broadcast", { payload: JSON.stringify({
 					recipient_source: O.recipient_source,
@@ -30921,10 +30941,10 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				return null;
 			}
 		}
-		function Lt(e) {
+		function zt(e) {
 			let t = e?.total || 0;
 			return Object.entries(e?.channels || {}).map(([e, n]) => {
-				let r = Object.entries(n.reasons || {}).map(([e, t]) => `${__(Ft[e] || e)}: ${t}`).join(", "), i = O.recipient_source === "Individual" ? __("{0}: goes to {1}", [__(e), n.reachable]) : __("{0}: goes to {1} of {2}", [
+				let r = Object.entries(n.reasons || {}).map(([e, t]) => `${__(Lt[e] || e)}: ${t}`).join(", "), i = O.recipient_source === "Individual" ? __("{0}: goes to {1}", [__(e), n.reachable]) : __("{0}: goes to {1} of {2}", [
 					__(e),
 					n.reachable,
 					t
@@ -30932,27 +30952,27 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 				return n.dropped ? `${i}; ${__("{0} skipped", [n.dropped])} (${r})` : i;
 			}).join(". ") + ".";
 		}
-		async function Rt() {
-			let e = Et() || (O.recipient_source === "Individual" && !ee.value.length ? __("Add at least one person to send to.") : "");
+		async function Bt() {
+			let e = Ot() || (O.recipient_source === "Individual" && !ee.value.length ? __("Add at least one person to send to.") : "");
 			if (e) {
 				bO.error(e);
 				return;
 			}
 			x.value = "launch";
-			let [t, n] = await Promise.all([It(), zt()]);
+			let [t, n] = await Promise.all([Rt(), Vt()]);
 			if (n.template_problem) {
 				x.value = "", bO.error(n.template_problem);
 				return;
 			}
 			let r = n.blank_variables, i = n.recent_marketing;
 			x.value = "";
-			let a = t ? Lt(t) : O.recipient_source === "Recipient List" ? __("It goes to everyone in {0}.", [O.recipient_list]) : __("It goes to {0}.", [se.value]), o = Me.value ? __("It goes out at the scheduled time.") : __("It goes out right away.");
+			let a = t ? zt(t) : O.recipient_source === "Recipient List" ? __("It goes to everyone in {0}.", [O.recipient_list]) : __("It goes to {0}.", [le.value]), o = Pe.value ? __("It goes out at the scheduled time.") : __("It goes out right away.");
 			h({
 				title: r ? __("Launch with empty values?") : i ? __("Some people just got a marketing message") : __("Launch this broadcast?"),
 				message: [
 					a,
 					o,
-					r && Nt(r),
+					r && Ft(r),
 					i
 				].filter(Boolean).join(" "),
 				size: "md",
@@ -30963,16 +30983,16 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 					label: r || i ? __("Launch anyway") : __("Launch"),
 					variant: "solid",
 					onClick: ({ close: e }) => {
-						e(), Mt(!!r);
+						e(), Pt(!!r);
 					}
 				}]
 			});
 		}
-		async function zt() {
-			if (!Ie().some(({ channel: e }) => k[e][vt[e]])) return {};
+		async function Vt() {
+			if (!Re().some(({ channel: e }) => k[e][bt[e]])) return {};
 			try {
 				return await $("msuite_campaigns.broadcast.api.v1.broadcast.launch_warnings", {
-					doc: JSON.stringify(Dt()),
+					doc: JSON.stringify(kt()),
 					individual_rows: O.recipient_source === "Individual" ? JSON.stringify(ee.value) : "[]"
 				}) || {};
 			} catch {
@@ -30981,43 +31001,43 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 		}
 		return (e, t) => {
 			let i = Zi("Button");
-			return Ee.value ? (W(), K(bN, {
+			return Oe.value ? (W(), K(bN, {
 				key: 0,
 				broadcast: D.value,
-				onReload: t[0] ||= (e) => dt({ silent: !0 })
+				onReload: t[0] ||= (e) => pt({ silent: !0 })
 			}, null, 8, ["broadcast"])) : (W(), G(U, { key: 1 }, [
 				J(_u, null, {
-					"left-header": z(() => [q("div", CP, [J(R(XD), { items: Pe.value }, null, 8, ["items"]), v.value || xe.value ? (W(), K(R(mD), {
+					"left-header": z(() => [q("div", CP, [J(R(XD), { items: Ie.value }, null, 8, ["items"]), v.value || Ce.value ? (W(), K(R(mD), {
 						key: 0,
 						variant: "subtle",
 						label: e.__("Not saved")
 					}, null, 8, ["label"])) : (W(), K(R(mD), {
 						key: 1,
 						variant: "subtle",
-						theme: Fe(O.status),
+						theme: Le(O.status),
 						label: R(dA)(O.status)
 					}, null, 8, ["theme", "label"]))])]),
-					"right-header": z(() => [!v.value && De.value ? (W(), K(i, {
+					"right-header": z(() => [!v.value && ke.value ? (W(), K(i, {
 						key: 0,
 						theme: "red",
 						label: e.__("Delete"),
 						disabled: !!x.value,
 						onClick: y
-					}, null, 8, ["label", "disabled"])) : Y("", !0), De.value ? (W(), G(U, { key: 1 }, [J(i, {
+					}, null, 8, ["label", "disabled"])) : Y("", !0), ke.value ? (W(), G(U, { key: 1 }, [J(i, {
 						label: e.__("Save Draft"),
 						loading: x.value === "save",
 						disabled: !!x.value,
-						onClick: t[1] ||= (e) => jt()
+						onClick: t[1] ||= (e) => Nt()
 					}, null, 8, [
 						"label",
 						"loading",
 						"disabled"
 					]), J(i, {
 						variant: "solid",
-						label: Ne.value,
+						label: Fe.value,
 						loading: x.value === "launch",
 						disabled: !!x.value,
-						onClick: Rt
+						onClick: Bt
 					}, null, 8, [
 						"label",
 						"loading",
@@ -31033,7 +31053,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 						size: "xl",
 						class: "text-xl",
 						placeholder: e.__("e.g. Diwali offer"),
-						disabled: !De.value
+						disabled: !ke.value
 					}, null, 8, [
 						"modelValue",
 						"placeholder",
@@ -31043,7 +31063,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 						step: 1,
 						title: e.__("Recipients")
 					}, {
-						aside: z(() => [q("span", jP, I(be.value), 1)]),
+						aside: z(() => [q("span", jP, I(Se.value), 1)]),
 						default: z(() => [
 							q("div", MP, [J(R(Ew), {
 								modelValue: O.recipient_source,
@@ -31051,7 +31071,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								type: "select",
 								label: e.__("Recipients from"),
 								options: r,
-								disabled: !De.value
+								disabled: !ke.value
 							}, null, 8, [
 								"modelValue",
 								"label",
@@ -31063,7 +31083,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								doctype: "Recipient List",
 								label: e.__("Recipient List"),
 								placeholder: e.__("Select a list"),
-								disabled: !De.value,
+								disabled: !ke.value,
 								required: ""
 							}, null, 8, [
 								"modelValue",
@@ -31071,25 +31091,25 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								"placeholder",
 								"disabled"
 							])) : Y("", !0)]),
-							O.recipient_source === "Recipient List" && le.value.length ? (W(), G("div", NP, [q("div", PP, [q("div", FP, [
+							O.recipient_source === "Recipient List" && de.value.length ? (W(), G("div", NP, [q("div", PP, [q("div", FP, [
 								q("span", null, I(e.__("Name")), 1),
 								q("span", null, I(e.__("Phone")), 1),
 								q("span", null, I(e.__("Email")), 1)
-							]), q("div", IP, [(W(!0), G(U, null, ra(le.value, (e, t) => (W(), G("div", {
+							]), q("div", IP, [(W(!0), G(U, null, ra(de.value, (e, t) => (W(), G("div", {
 								key: t,
 								class: "grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,2fr)] items-center gap-3 border-t border-outline-gray-1 px-3 py-2 text-base text-ink-gray-8"
 							}, [
 								q("span", LP, I(e.name || "—"), 1),
 								q("span", RP, I(e.phone || "—"), 1),
 								q("span", zP, I(e.email || "—"), 1)
-							]))), 128))])]), ue.value > le.value.length ? (W(), G("p", BP, I(e.__("Showing the first {0} of {1}.", [le.value.length, ue.value])), 1)) : Y("", !0)])) : Y("", !0),
+							]))), 128))])]), fe.value > de.value.length ? (W(), G("p", BP, I(e.__("Showing the first {0} of {1}.", [de.value.length, fe.value])), 1)) : Y("", !0)])) : Y("", !0),
 							O.recipient_source === "Individual" ? (W(), G("div", VP, [
-								De.value ? (W(), G("div", HP, [
+								ke.value ? (W(), G("div", HP, [
 									J(R(Ew), {
 										modelValue: te.name,
 										"onUpdate:modelValue": t[5] ||= (e) => te.name = e,
 										placeholder: e.__("Name (optional)"),
-										onKeydown: Kl(Wl(oe, ["prevent"]), ["enter"])
+										onKeydown: Kl(Wl(ce, ["prevent"]), ["enter"])
 									}, null, 8, [
 										"modelValue",
 										"placeholder",
@@ -31102,7 +31122,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 										placeholder: e.__("Email address"),
 										"aria-label": e.__("Email address"),
 										error: N.email || void 0,
-										onKeydown: Kl(Wl(oe, ["prevent"]), ["enter"])
+										onKeydown: Kl(Wl(ce, ["prevent"]), ["enter"])
 									}, null, 8, [
 										"modelValue",
 										"placeholder",
@@ -31117,7 +31137,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 										placeholder: e.__("Phone number"),
 										"aria-label": e.__("Phone number"),
 										error: N.phone || void 0,
-										onKeydown: Kl(Wl(oe, ["prevent"]), ["enter"])
+										onKeydown: Kl(Wl(ce, ["prevent"]), ["enter"])
 									}, null, 8, [
 										"modelValue",
 										"placeholder",
@@ -31128,18 +31148,18 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 									J(i, {
 										label: e.__("Add"),
 										loading: ne.value,
-										onClick: oe
+										onClick: ce
 									}, null, 8, ["label", "loading"])
 								])) : Y("", !0),
-								ee.value.length ? (W(), G("div", UP, [(W(!0), G(U, null, ra(ee.value, (t, n) => (W(), G("div", {
-									key: t.address,
+								ee.value.length ? (W(), G("div", UP, [(W(!0), G(U, null, ra(oe.value, (t) => (W(), G("div", {
+									key: t.addresses[0],
 									class: "flex items-center gap-3 px-3 py-2 text-base"
-								}, [q("span", WP, [ps(I(t.recipient_name || t.address) + " ", 1), t.recipient_name ? (W(), G("span", GP, " · " + I(t.address), 1)) : Y("", !0)]), De.value ? (W(), K(i, {
+								}, [q("span", WP, [ps(I(t.name || t.addresses.join(" · ")) + " ", 1), t.name ? (W(), G("span", GP, " · " + I(t.addresses.join(" · ")), 1)) : Y("", !0)]), ke.value ? (W(), K(i, {
 									key: 0,
 									variant: "ghost",
-									"aria-label": e.__("Remove {0}", [t.address]),
+									"aria-label": e.__("Remove {0}", [t.name || t.addresses.join(", ")]),
 									title: e.__("Remove"),
-									onClick: (e) => ee.value.splice(n, 1)
+									onClick: (e) => se(t)
 								}, {
 									default: z(() => [J(R(Cu), { class: "size-4" })]),
 									_: 1
@@ -31148,7 +31168,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 									"title",
 									"onClick"
 								])) : Y("", !0)]))), 128))])) : Y("", !0),
-								ce.value ? (W(), G("p", KP, I(ce.value), 1)) : Y("", !0),
+								ue.value ? (W(), G("p", KP, I(ue.value), 1)) : Y("", !0),
 								q("p", qP, I(e.__("They are saved with the draft and sent with the launch.")), 1)
 							])) : Y("", !0)
 						]),
@@ -31159,27 +31179,27 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 						title: e.__("Channels")
 					}, {
 						default: z(() => [
-							De.value && pe.value.length ? (W(), G("div", JP, [(W(!0), G(U, null, ra(pe.value, (t) => (W(), G("button", {
+							ke.value && F.value.length ? (W(), G("div", JP, [(W(!0), G(U, null, ra(F.value, (t) => (W(), G("button", {
 								key: t.channel,
 								type: "button",
 								class: "flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-outline-gray-2 px-4 py-3 text-left hover:bg-surface-gray-1",
 								"aria-label": e.__("Add {0}", [e.__(t.channel)]),
-								onClick: (e) => me(t)
+								onClick: (e) => he(t)
 							}, [
 								q("span", XP, [(W(), K($i(t.icon), { class: "size-4 text-ink-gray-7" }))]),
 								q("span", ZP, [q("span", QP, I(e.__(t.channel)), 1), q("span", $P, I(e.__(t.hint)), 1)]),
 								J(R(xu), { class: "size-4 shrink-0 text-ink-gray-5" })
 							], 8, YP))), 128))])) : Y("", !0),
-							A.value && !j.value.length ? (W(), G("p", eF, I(e.__("No channel can send yet. Check that your plan includes one, and connect its account.")), 1)) : Ie().length ? Y("", !0) : (W(), G("p", tF, I(De.value ? e.__("Pick a channel above to choose what people get.") : e.__("No channel.")), 1)),
-							Ie().length && (De.value || O.reference_doctype) ? (W(), K(CA, {
+							A.value && !j.value.length ? (W(), G("p", eF, I(e.__("No channel can send yet. Check that your plan includes one, and connect its account.")), 1)) : Re().length ? Y("", !0) : (W(), G("p", tF, I(ke.value ? e.__("Pick a channel above to choose what people get.") : e.__("No channel.")), 1)),
+							Re().length && (ke.value || O.reference_doctype) ? (W(), K(CA, {
 								key: 3,
 								modelValue: O.reference_doctype,
 								doctype: "DocType",
 								filters: { name: ["in", n] },
 								label: e.__("Fill template variables from records · optional"),
 								placeholder: e.__("e.g. CRM Lead"),
-								disabled: !De.value,
-								"onUpdate:modelValue": it
+								disabled: !ke.value,
+								"onUpdate:modelValue": ot
 							}, null, 8, [
 								"modelValue",
 								"filters",
@@ -31187,18 +31207,18 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								"placeholder",
 								"disabled"
 							])) : Y("", !0),
-							(W(!0), G(U, null, ra(Ie(), (n) => (W(), G("div", {
+							(W(!0), G(U, null, ra(Re(), (n) => (W(), G("div", {
 								key: n.channel,
 								class: "rounded-lg border border-outline-gray-2"
 							}, [q("div", nF, [
 								q("span", rF, [(W(), K($i(n.icon), { class: "size-4 text-ink-gray-8" }))]),
 								q("span", iF, I(e.__(n.channel)), 1),
-								vt[n.channel] ? (W(), K(i, {
+								bt[n.channel] ? (W(), K(i, {
 									key: 0,
 									label: e.__("Preview"),
-									disabled: !k[n.channel][vt[n.channel]],
-									tooltip: k[n.channel][vt[n.channel]] ? "" : e.__("Pick a template first"),
-									onClick: (e) => xt(n.channel)
+									disabled: !k[n.channel][bt[n.channel]],
+									tooltip: k[n.channel][bt[n.channel]] ? "" : e.__("Pick a template first"),
+									onClick: (e) => Ct(n.channel)
 								}, {
 									prefix: z(() => [J(R(pP), { class: "size-4" })]),
 									_: 1
@@ -31208,7 +31228,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 									"tooltip",
 									"onClick"
 								])) : Y("", !0),
-								!M.value && !Re(n.channel) && De.value ? (W(), K(i, {
+								!M.value && !Be(n.channel) && ke.value ? (W(), K(i, {
 									key: 1,
 									variant: "ghost",
 									"aria-label": e.__("Remove {0}", [e.__(n.channel)]),
@@ -31221,32 +31241,32 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								J(R(p), {
 									fields: n.fields,
 									row: k[n.channel],
-									disabled: !Le(n.channel)
+									disabled: !ze(n.channel)
 								}, null, 8, [
 									"fields",
 									"row",
 									"disabled"
 								]),
 								J(R(p), {
-									fields: Oe.value,
+									fields: Ae.value,
 									row: k[n.channel],
-									disabled: !Le(n.channel)
+									disabled: !ze(n.channel)
 								}, null, 8, [
 									"fields",
 									"row",
 									"disabled"
 								]),
-								De.value || Ze.value[n.channel].length ? (W(), G("div", oF, [
+								ke.value || $e.value[n.channel].length ? (W(), G("div", oF, [
 									q("p", sF, I(e.__("Template variables")), 1),
-									(W(!0), G(U, null, ra(Ze.value[n.channel], (t, r) => (W(), G("div", { key: O.template_variable_map.indexOf(t) }, [q("div", cF, [
+									(W(!0), G(U, null, ra($e.value[n.channel], (t, r) => (W(), G("div", { key: O.template_variable_map.indexOf(t) }, [q("div", cF, [
 										J(R(Ew), {
 											modelValue: t.variable,
 											"onUpdate:modelValue": [(e) => t.variable = e, (e) => t._channel = n.channel],
 											class: "flex-1",
 											label: r === 0 ? e.__("Variable") : "",
 											placeholder: e.__("e.g. 1"),
-											disabled: !De.value,
-											error: ht.value && gt(t) === "variable" ? e.__("Name the variable") : void 0
+											disabled: !ke.value,
+											error: _t.value && vt(t) === "variable" ? e.__("Name the variable") : void 0
 										}, null, 8, [
 											"modelValue",
 											"onUpdate:modelValue",
@@ -31260,10 +31280,10 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 											class: "flex-1",
 											type: "select",
 											label: r === 0 ? e.__("Fill with") : "",
-											options: at.value,
-											disabled: !De.value,
-											error: ht.value && gt(t) === "field" ? e.__("Pick a field or Fixed text") : void 0,
-											"onUpdate:modelValue": (e) => ot(t, e)
+											options: st.value,
+											disabled: !ke.value,
+											error: _t.value && vt(t) === "field" ? e.__("Pick a field or Fixed text") : void 0,
+											"onUpdate:modelValue": (e) => ct(t, e)
 										}, null, 8, [
 											"modelValue",
 											"label",
@@ -31279,8 +31299,8 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 											class: "flex-1",
 											label: r === 0 ? e.__("Text") : "",
 											placeholder: e.__("Same for everyone"),
-											disabled: !De.value,
-											error: ht.value && gt(t) === "value" ? e.__("Enter the text") : void 0
+											disabled: !ke.value,
+											error: _t.value && vt(t) === "value" ? e.__("Enter the text") : void 0
 										}, null, 8, [
 											"modelValue",
 											"onUpdate:modelValue",
@@ -31289,7 +31309,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 											"disabled",
 											"error"
 										])) : Y("", !0),
-										De.value ? (W(), K(i, {
+										ke.value ? (W(), K(i, {
 											key: 1,
 											variant: "ghost",
 											class: P(r === 0 && "mt-[22px]"),
@@ -31303,8 +31323,8 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 											"aria-label",
 											"onClick"
 										])) : Y("", !0)
-									]), $e(t, n.channel).length ? (W(), G("p", lF, I(e.__("Also used by {0}, with the same value.", [$e(t, n.channel).map((t) => e.__(t)).join(", ")])), 1)) : Y("", !0)]))), 128)),
-									De.value ? (W(), K(i, {
+									]), tt(t, n.channel).length ? (W(), G("p", lF, I(e.__("Also used by {0}, with the same value.", [tt(t, n.channel).map((t) => e.__(t)).join(", ")])), 1)) : Y("", !0)]))), 128)),
+									ke.value ? (W(), K(i, {
 										key: 0,
 										class: "self-start",
 										label: e.__("Add variable"),
@@ -31322,15 +31342,15 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								])) : Y("", !0),
 								n.more ? (W(), G("div", uF, [J(i, {
 									label: e.__("More options"),
-									onClick: (e) => ge(n.channel, "more")
+									onClick: (e) => ve(n.channel, "more")
 								}, {
-									prefix: z(() => [J(R(gP), { class: P(["size-4 transition-transform", he(n.channel, "more") && "rotate-90"]) }, null, 8, ["class"])]),
+									prefix: z(() => [J(R(gP), { class: P(["size-4 transition-transform", _e(n.channel, "more") && "rotate-90"]) }, null, 8, ["class"])]),
 									_: 2
 								}, 1032, ["label", "onClick"])])) : Y("", !0),
-								n.more && he(n.channel, "more") ? (W(), G("div", dF, [J(R(p), {
+								n.more && _e(n.channel, "more") ? (W(), G("div", dF, [J(R(p), {
 									fields: n.more,
 									row: k[n.channel],
-									disabled: !Le(n.channel)
+									disabled: !ze(n.channel)
 								}, null, 8, [
 									"fields",
 									"row",
@@ -31340,7 +31360,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 									q("div", mF, [(W(!0), G(U, null, ra(O.products, (t, n) => (W(), G("span", {
 										key: n,
 										class: "flex items-center gap-1 rounded-full bg-surface-gray-3 py-1 pl-3 pr-1 text-sm text-ink-gray-8"
-									}, [ps(I(t.item_code) + " ", 1), De.value ? (W(), K(i, {
+									}, [ps(I(t.item_code) + " ", 1), ke.value ? (W(), K(i, {
 										key: 0,
 										variant: "ghost",
 										size: "sm",
@@ -31350,19 +31370,19 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 										default: z(() => [J(R(Cu), { class: "size-3" })]),
 										_: 1
 									}, 8, ["aria-label", "onClick"])) : Y("", !0)]))), 128))]),
-									De.value ? (W(), G("div", hF, [J(R(Ew), {
+									ke.value ? (W(), G("div", hF, [J(R(Ew), {
 										modelValue: T.value,
 										"onUpdate:modelValue": t[10] ||= (e) => T.value = e,
 										class: "flex-1",
 										placeholder: e.__("Product Retailer ID"),
-										onKeydown: Kl(Wl(ct, ["prevent"]), ["enter"])
+										onKeydown: Kl(Wl(ut, ["prevent"]), ["enter"])
 									}, null, 8, [
 										"modelValue",
 										"placeholder",
 										"onKeydown"
 									]), J(i, {
 										label: e.__("Add"),
-										onClick: ct
+										onClick: ut
 									}, null, 8, ["label"])])) : Y("", !0)
 								])) : Y("", !0)])) : Y("", !0)
 							])]))), 128))
@@ -31378,17 +31398,17 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 								key: t.later,
 								type: "button",
 								class: P(["flex items-start gap-3 rounded-lg border px-4 py-3 text-left", S.value === t.later ? "border-outline-gray-5 bg-surface-gray-1" : "border-outline-gray-2 hover:bg-surface-gray-1"]),
-								disabled: !De.value,
-								onClick: (e) => ze(t.later)
+								disabled: !ke.value,
+								onClick: (e) => Ve(t.later)
 							}, [q("span", { class: P(["mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", S.value === t.later ? "border-outline-gray-5" : "border-outline-gray-4"]) }, [S.value === t.later ? (W(), G("span", vF)) : Y("", !0)], 2), q("span", null, [q("span", yF, I(e.__(t.label)), 1), q("span", bF, I(e.__(t.hint)), 1)])], 10, _F)), 64))])) : Y("", !0),
 							O.schedule_mode === zF && S.value ? (W(), K(R(Tw), {
 								key: 1,
 								modelValue: O.scheduled_time,
 								"onUpdate:modelValue": t[11] ||= (e) => O.scheduled_time = e,
 								placeholder: e.__("Pick date and time"),
-								disabled: !De.value,
-								min: ke.value,
-								error: De.value && je(O.scheduled_time) ? e.__("Pick a time in the future") : void 0
+								disabled: !ke.value,
+								min: je.value,
+								error: ke.value && Ne(O.scheduled_time) ? e.__("Pick a time in the future") : void 0
 							}, null, 8, [
 								"modelValue",
 								"placeholder",
@@ -31400,8 +31420,8 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 							J(R(Bb), {
 								modelValue: O.schedule_mode === BF,
 								label: e.__("Set a different time for each channel"),
-								disabled: !De.value,
-								"onUpdate:modelValue": _e
+								disabled: !ke.value,
+								"onUpdate:modelValue": ye
 							}, null, 8, [
 								"modelValue",
 								"label",
@@ -31413,8 +31433,8 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 					O.legacy_doctype || O.legacy_name ? (W(), G("div", SF, I(e.__("Migrated from {0} {1}", [O.legacy_doctype, O.legacy_name])), 1)) : Y("", !0)
 				])]))]),
 				J(R(mO), {
-					open: ve.open,
-					"onUpdate:open": t[12] ||= (e) => ve.open = e,
+					open: be.open,
+					"onUpdate:open": t[12] ||= (e) => be.open = e,
 					title: e.__("New campaign"),
 					size: "2xl"
 				}, {
@@ -31423,33 +31443,33 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 						class: "flex flex-col gap-3"
 					}, [t.title ? (W(), G("div", wF, [q("div", TF, I(e.__(t.title)), 1), t.hint ? (W(), G("div", EF, I(e.__(t.hint)), 1)) : Y("", !0)])) : Y("", !0), J(R(p), {
 						fields: t.fields,
-						row: ve.values
-					}, null, 8, ["fields", "row"])])), 64)), ve.error ? (W(), G("p", DF, I(ve.error), 1)) : Y("", !0)])]),
+						row: be.values
+					}, null, 8, ["fields", "row"])])), 64)), be.error ? (W(), G("p", DF, I(be.error), 1)) : Y("", !0)])]),
 					actions: z(() => [J(i, {
 						class: "w-full",
 						variant: "solid",
 						label: e.__("Create"),
-						loading: ve.saving,
-						onClick: ye
+						loading: be.saving,
+						onClick: xe
 					}, null, 8, ["label", "loading"])]),
 					_: 1
 				}, 8, ["open", "title"]),
 				J(Gj, {
-					open: bt.open && bt.channel === "Email",
+					open: St.open && St.channel === "Email",
 					title: e.__("Email preview"),
-					email: bt.email,
-					loading: bt.loading,
-					error: bt.error,
-					note: bt.email && !bt.total ? O.recipient_source === "Individual" ? e.__("Add people under Recipients to preview the email as one of them would get it.") : e.__("Pick a recipient list under Recipients to preview the email as one of them would get it.") : "",
-					"onUpdate:open": t[15] ||= (e) => bt.open = e
+					email: St.email,
+					loading: St.loading,
+					error: St.error,
+					note: St.email && !St.total ? O.recipient_source === "Individual" ? e.__("Add people under Recipients to preview the email as one of them would get it.") : e.__("Pick a recipient list under Recipients to preview the email as one of them would get it.") : "",
+					"onUpdate:open": t[15] ||= (e) => St.open = e
 				}, {
-					before: z(() => [bt.email?.unfilled?.length ? (W(), G("div", OF, I(Ct(bt.email.unfilled)), 1)) : Y("", !0)]),
-					"header-extra": z(() => [St.value ? (W(), G("p", kF, I(St.value), 1)) : Y("", !0), bt.total > 1 ? (W(), G("div", AF, [
-						q("span", null, I(e.__("Recipient {0} of {1}", [bt.sample + 1, bt.total])), 1),
+					before: z(() => [St.email?.unfilled?.length ? (W(), G("div", OF, I(Tt(St.email.unfilled)), 1)) : Y("", !0)]),
+					"header-extra": z(() => [wt.value ? (W(), G("p", kF, I(wt.value), 1)) : Y("", !0), St.total > 1 ? (W(), G("div", AF, [
+						q("span", null, I(e.__("Recipient {0} of {1}", [St.sample + 1, St.total])), 1),
 						J(i, {
 							variant: "ghost",
 							"aria-label": e.__("Previous recipient"),
-							onClick: t[13] ||= (e) => Tt(bt.sample - 1 + bt.total)
+							onClick: t[13] ||= (e) => Dt(St.sample - 1 + St.total)
 						}, {
 							default: z(() => [J(R(fP), { class: "size-4" })]),
 							_: 1
@@ -31457,7 +31477,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 						J(i, {
 							variant: "ghost",
 							"aria-label": e.__("Next recipient"),
-							onClick: t[14] ||= (e) => Tt(bt.sample + 1)
+							onClick: t[14] ||= (e) => Dt(St.sample + 1)
 						}, {
 							default: z(() => [J(R(gP), { class: "size-4" })]),
 							_: 1
@@ -31473,21 +31493,21 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 					"note"
 				]),
 				J(dP, {
-					open: bt.open && bt.channel === "WhatsApp",
+					open: St.open && St.channel === "WhatsApp",
 					title: e.__("WhatsApp preview"),
-					message: bt.message,
-					loading: bt.loading,
-					error: bt.error,
-					note: bt.message && !bt.total ? O.recipient_source === "Individual" ? e.__("Add people under Recipients to preview the message as one of them would get it.") : e.__("Pick a recipient list under Recipients to preview the message as one of them would get it.") : "",
-					"onUpdate:open": t[18] ||= (e) => bt.open = e
+					message: St.message,
+					loading: St.loading,
+					error: St.error,
+					note: St.message && !St.total ? O.recipient_source === "Individual" ? e.__("Add people under Recipients to preview the message as one of them would get it.") : e.__("Pick a recipient list under Recipients to preview the message as one of them would get it.") : "",
+					"onUpdate:open": t[18] ||= (e) => St.open = e
 				}, {
-					before: z(() => [bt.message?.unfilled?.length ? (W(), G("div", jF, I(wt(bt.message.unfilled)), 1)) : Y("", !0)]),
-					"header-extra": z(() => [St.value ? (W(), G("p", MF, I(St.value), 1)) : Y("", !0), bt.total > 1 ? (W(), G("div", NF, [
-						q("span", null, I(e.__("Recipient {0} of {1}", [bt.sample + 1, bt.total])), 1),
+					before: z(() => [St.message?.unfilled?.length ? (W(), G("div", jF, I(Et(St.message.unfilled)), 1)) : Y("", !0)]),
+					"header-extra": z(() => [wt.value ? (W(), G("p", MF, I(wt.value), 1)) : Y("", !0), St.total > 1 ? (W(), G("div", NF, [
+						q("span", null, I(e.__("Recipient {0} of {1}", [St.sample + 1, St.total])), 1),
 						J(i, {
 							variant: "ghost",
 							"aria-label": e.__("Previous recipient"),
-							onClick: t[16] ||= (e) => Tt(bt.sample - 1 + bt.total)
+							onClick: t[16] ||= (e) => Dt(St.sample - 1 + St.total)
 						}, {
 							default: z(() => [J(R(fP), { class: "size-4" })]),
 							_: 1
@@ -31495,7 +31515,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 						J(i, {
 							variant: "ghost",
 							"aria-label": e.__("Next recipient"),
-							onClick: t[17] ||= (e) => Tt(bt.sample + 1)
+							onClick: t[17] ||= (e) => Dt(St.sample + 1)
 						}, {
 							default: z(() => [J(R(gP), { class: "size-4" })]),
 							_: 1
