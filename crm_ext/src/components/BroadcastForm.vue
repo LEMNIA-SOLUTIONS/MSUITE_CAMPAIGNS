@@ -167,22 +167,22 @@
               class="divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2"
             >
               <div
-                v-for="(person, idx) in individualRows"
-                :key="person.address"
+                v-for="person in individualPeople"
+                :key="person.addresses[0]"
                 class="flex items-center gap-3 px-3 py-2 text-base"
               >
-                <span class="flex-1 truncate text-ink-gray-8">
-                  {{ person.recipient_name || person.address }}
-                  <span v-if="person.recipient_name" class="text-ink-gray-5">
-                    · {{ person.address }}
+                <span class="min-w-0 flex-1 break-words text-ink-gray-8">
+                  {{ person.name || person.addresses.join(' · ') }}
+                  <span v-if="person.name" class="text-ink-gray-5">
+                    · {{ person.addresses.join(' · ') }}
                   </span>
                 </span>
                 <Button
                   v-if="editable"
                   variant="ghost"
-                  :aria-label="__('Remove {0}', [person.address])"
+                  :aria-label="__('Remove {0}', [person.name || person.addresses.join(', ')])"
                   :title="__('Remove')"
-                  @click="individualRows.splice(idx, 1)"
+                  @click="removePerson(person)"
                 >
                   <LucideX class="size-4" />
                 </Button>
@@ -970,6 +970,30 @@ function isAdded(address) {
   return individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())
 }
 
+// The rows as people, for the list: an email address and a phone number of one person share a line.
+// They belong together when they were added together (`person`). Rows without that number, such as
+// those of an older draft or a copied broadcast, are joined when only these two have the name.
+const individualPeople = computed(() => {
+  const all = individualRows.value
+  const partner = (row) => {
+    const others = all.filter((other) => other !== row && (row.person ? other.person === row.person : !other.person && row.recipient_name && other.recipient_name === row.recipient_name))
+    return others.length === 1 && isEmailAddress(others[0].address) !== isEmailAddress(row.address) ? others[0] : null
+  }
+  const people = []
+  const seen = new Set()
+  for (const row of all) {
+    if (seen.has(row)) continue
+    const rows = [row, partner(row)].filter(Boolean).sort((a, b) => isEmailAddress(b.address) - isEmailAddress(a.address))
+    rows.forEach((r) => seen.add(r))
+    people.push({ name: row.recipient_name || '', addresses: rows.map((r) => r.address), rows })
+  }
+  return people
+})
+
+function removePerson(person) {
+  individualRows.value = individualRows.value.filter((row) => !person.rows.includes(row))
+}
+
 // Each address is a row of its own, because each gets its own message.
 async function addPerson() {
   if (addingPerson.value) return
@@ -990,8 +1014,9 @@ async function addPerson() {
   }
   if (phone && !newPersonErrors.phone && isAdded(phone)) newPersonErrors.phone = __('{0} is already added.', [phone])
   if (newPersonErrors.email || newPersonErrors.phone) return
+  const person = Math.max(0, ...individualRows.value.map((row) => row.person || 0)) + 1
   for (const address of [email, phone].filter(Boolean))
-    individualRows.value.push({ recipient_name: newPerson.name.trim(), address })
+    individualRows.value.push({ recipient_name: newPerson.name.trim(), address, person })
   Object.assign(newPerson, { name: '', email: '', phone: '' })
 }
 
