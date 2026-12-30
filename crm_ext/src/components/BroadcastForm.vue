@@ -301,13 +301,13 @@
                       @update:modelValue="row._channel = option.channel"
                     />
                     <FormControl
-                      :modelValue="row.fill_type === FIXED_TEXT ? FIXED_CHOICE : row.field"
+                      :modelValue="fillChoice(row)"
                       class="flex-1"
                       type="select"
                       :label="idx === 0 ? __('Fill with') : ''"
-                      :options="fillOptions"
+                      :options="fillOptionsFor(row)"
                       :disabled="!editable"
-                      :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick a field or Fixed text') : undefined"
+                      :error="checkVariables && variableRowProblem(row) === 'field' ? __('Pick what fills it') : undefined"
                       @update:modelValue="(v) => setFill(row, v)"
                     />
                     <FormControl
@@ -621,11 +621,19 @@ const LAUNCH_METHOD =
 // CRM's own record types: the ones template variables are filled from here.
 const VARIABLE_SOURCES = ['CRM Lead', 'CRM Deal', 'Contact', 'CRM Organization']
 // How a template variable is filled: from a field of each recipient's record,
-// or with the same text for everyone. FIXED_CHOICE stands for Fixed text in
-// the "Fill with" picker, beside the field names.
+// from a column of the recipient list, or with the same text for everyone. In the
+// "Fill with" picker, beside the field names, FIXED_CHOICE stands for Fixed text
+// and COLUMN_CHOICE starts the name of a column.
 const FILL_FIELD = 'Field'
 const FIXED_TEXT = 'Fixed text'
 const FIXED_CHOICE = '__fixed_text__'
+const LIST_COLUMN = 'List column'
+const COLUMN_CHOICE = '__column__:'
+// What every recipient has, in a list or added by hand: read like a column
+const PERSON_COLUMNS = [
+  { label: __('Name'), value: 'recipient_name' },
+  { label: __('First name'), value: 'first_name' },
+]
 const SAME_FOR_ALL = 'Same for all channels'
 const PER_CHANNEL = 'Per channel'
 const SCHEDULE_MODES = [SAME_FOR_ALL, PER_CHANNEL]
@@ -895,6 +903,8 @@ const busy = ref('')
 const sendLater = ref(false)
 const listSize = ref(null)
 const fieldOptions = ref([])
+// the columns the chosen recipient list keeps: { value, label } each
+const listColumns = ref([])
 const newProduct = ref('')
 
 // The Broadcast as loaded, so saving keeps every field this form does not show.
@@ -1444,21 +1454,29 @@ const otherChannels = (row, channel) => channelsUsing(row).filter((other) => oth
 // row the form added (_auto) and nobody filled is not saved and stops nothing;
 // it goes when no template uses the variable any more. Its Fill with starts as
 // the field the WhatsApp template maps it to, else the record type's field of
-// the same name (_matched), until a person picks something else.
-function matchingField(variable) {
+// the same name, else the list's column of that name (_matched), until a person
+// picks something else.
+function matchingChoice(variable) {
   const mapped =
     whatsappSource.value === doc.reference_doctype
       ? whatsappVariables.value.find((v) => v.variable === variable)?.field
       : ''
-  return [mapped, variable].find((name) => name && fieldOptions.value.some((o) => o.value === name)) || ''
+  const field = [mapped, variable].find((name) => name && fieldOptions.value.some((o) => o.value === name))
+  if (field) return field
+  const column = columnOptions.value.find((o) => sameName(o.label, variable) || o.value === COLUMN_CHOICE + variable)
+  return column?.value || ''
 }
+
+// "Course Name" in a file is {{course_name}} in a template
+const nameKey = (text) => String(text || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+const sameName = (a, b) => Boolean(nameKey(a)) && nameKey(a) === nameKey(b)
 
 // The text the WhatsApp template fills a variable with for everyone
 const fixedValue = (variable) => (rows.WhatsApp.enabled && whatsappVariables.value.find((v) => v.variable === variable)?.value) || ''
 
 function isUntouched(row) {
   if (!row._auto) return false
-  return row.fill_type === FIXED_TEXT ? Boolean(row._fixed) && row.value === row._fixed : row.field === (row._matched || '')
+  return row.fill_type === FIXED_TEXT ? Boolean(row._fixed) && row.value === row._fixed : fillChoice(row) === (row._matched || '')
 }
 
 function syncVariableRows() {
@@ -1480,10 +1498,10 @@ function syncVariableRows() {
       Object.assign(row, text ? { fill_type: FIXED_TEXT, field: '', _matched: '' } : { fill_type: FILL_FIELD }, { value: text, _fixed: text })
     }
     if (row.fill_type !== FIXED_TEXT && (!row.field || isUntouched(row))) {
-      const field = matchingField((row.variable || '').trim())
-      if (field || row._auto) {
-        row.field = field
-        row._matched = field
+      const choice = matchingChoice((row.variable || '').trim())
+      if (choice || row._auto) {
+        setFill(row, choice)
+        row._matched = choice
       }
     }
   }
@@ -1491,7 +1509,7 @@ function syncVariableRows() {
 
 watch(
   // the map itself too: loading a draft replaces it
-  () => [usedVariables.value, whatsappVariables.value, doc.reference_doctype, fieldOptions.value, editable.value, doc.template_variable_map],
+  () => [usedVariables.value, whatsappVariables.value, doc.reference_doctype, fieldOptions.value, columnOptions.value, editable.value, doc.template_variable_map],
   syncVariableRows,
   { deep: false },
 )
@@ -1499,24 +1517,44 @@ watch(
 function setReferenceDoctype(doctype) {
   adoptedSource = ''
   doc.reference_doctype = doctype || ''
-  // Field rows belonged to the old record type; fixed text still applies.
-  doc.template_variable_map = doc.template_variable_map.filter((row) => row.fill_type === FIXED_TEXT)
+  // Field rows belonged to the old record type; list columns and fixed text still apply.
+  doc.template_variable_map = doc.template_variable_map.filter((row) => row.fill_type !== FILL_FIELD)
 }
 
-// "Fill with" offers Fixed text, then the record type's fields when one is picked.
+const columnOptions = computed(() =>
+  [...PERSON_COLUMNS, ...listColumns.value].map((column) => ({ label: column.label, value: COLUMN_CHOICE + column.value })),
+)
+
+// "Fill with" offers Fixed text, the person's name, the list's columns, then the
+// record type's fields when one is picked.
 const fillOptions = computed(() => [
   { label: '', value: '' },
   { label: __('Fixed text'), value: FIXED_CHOICE },
+  ...columnOptions.value.map((o, idx) => (idx < PERSON_COLUMNS.length ? o : { ...o, label: __('{0} · from the list', [o.label]) })),
   ...fieldOptions.value.filter((o) => o.value),
 ])
+
+// A column that the chosen list does not have stays visible, or the row would look empty.
+function fillOptionsFor(row) {
+  const choice = fillChoice(row)
+  if (row.fill_type !== LIST_COLUMN || !choice || fillOptions.value.some((o) => o.value === choice)) return fillOptions.value
+  return [...fillOptions.value, { label: __('{0} · not in this list', [row.field]), value: choice }]
+}
+
+// The picker's value for a row
+function fillChoice(row) {
+  if (row.fill_type === FIXED_TEXT) return FIXED_CHOICE
+  return row.fill_type === LIST_COLUMN && row.field ? COLUMN_CHOICE + row.field : row.field
+}
 
 function setFill(row, value) {
   if (value === FIXED_CHOICE) {
     row.fill_type = FIXED_TEXT
     row.field = ''
   } else {
-    row.fill_type = FILL_FIELD
-    row.field = value
+    const isColumn = value.startsWith(COLUMN_CHOICE)
+    row.fill_type = isColumn ? LIST_COLUMN : FILL_FIELD
+    row.field = isColumn ? value.slice(COLUMN_CHOICE.length) : value
     row.value = ''
   }
 }
@@ -1599,6 +1637,21 @@ watch(
     listSize.value = value?.total_contacts ?? null
     if (!audienceSent.value && list === doc.recipient_list)
       audienceTotal.value = listSize.value ?? audienceTotal.value
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [doc.recipient_source, doc.recipient_list],
+  async ([source, list]) => {
+    listColumns.value = []
+    if (source !== 'Recipient List' || !list) return
+    try {
+      const columns = await call('msuite_campaigns.audience.api.v1.recipient_list.get_list_columns', { recipient_list: list })
+      if (doc.recipient_source === source && doc.recipient_list === list) listColumns.value = columns || []
+    } catch {
+      // the other ways to fill a variable still work
+    }
   },
   { immediate: true },
 )

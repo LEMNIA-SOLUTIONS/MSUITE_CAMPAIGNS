@@ -4,6 +4,7 @@
 const LAUNCH_METHOD = "msuite_campaigns.broadcast.api.v1.broadcast.launch_broadcast";
 const LAUNCHABLE_CHANNEL_STATUSES = ["Draft"];
 const AVAILABLE_CHANNELS_METHOD = "msuite_campaigns.broadcast.api.v1.broadcast.get_available_channels";
+const LIST_COLUMNS_METHOD = "msuite_campaigns.audience.api.v1.recipient_list.get_list_columns";
 const CHANNEL_NAMES = ["WhatsApp", "Email", "SMS"];
 
 frappe.ui.form.on("Broadcast", {
@@ -13,11 +14,14 @@ frappe.ui.form.on("Broadcast", {
 		set_channel_options(frm);
 	},
 
+	recipient_list: set_template_variable_options,
+	recipient_source: set_template_variable_options,
+
 	reference_doctype(frm) {
-		// Rows filled from a field belonged to the old doctype; fixed text stays.
-		const kept = (frm.doc.template_variable_map || []).filter((row) => row.fill_type === "Fixed text");
+		// Rows filled from a field belonged to the old doctype; list columns and fixed text stay.
+		const kept = (frm.doc.template_variable_map || []).filter((row) => (row.fill_type || "Field") !== "Field");
 		frm.clear_table("template_variable_map");
-		kept.forEach((row) => frm.add_child("template_variable_map", { variable: row.variable, fill_type: row.fill_type, value: row.value }));
+		kept.forEach((row) => frm.add_child("template_variable_map", { variable: row.variable, fill_type: row.fill_type, field: row.field, value: row.value }));
 		set_template_variable_options(frm);
 	},
 });
@@ -64,20 +68,36 @@ frappe.ui.form.on("Broadcast Channel", {
 	},
 });
 
-function set_template_variable_options(frm) {
-	const ref_doctype = frm.doc.reference_doctype;
-	if (!ref_doctype) {
-		apply_template_variable_options(frm, []);
-		return;
-	}
+async function set_template_variable_options(frm) {
+	const request = (frm._variable_options_request = (frm._variable_options_request || 0) + 1);
+	const { reference_doctype, recipient_source, recipient_list } = frm.doc;
+	const [fields, columns] = await Promise.all([
+		record_field_options(reference_doctype),
+		list_column_options(recipient_source === "Recipient List" && recipient_list),
+	]);
+	// Another choice was made while these were loading.
+	if (request !== frm._variable_options_request) return;
+	apply_template_variable_options(frm, [...columns, ...fields]);
+}
 
-	frappe.model.with_doctype(ref_doctype, () => {
-		const fields = frappe
-			.get_meta(ref_doctype)
-			.fields.filter((df) => !frappe.model.no_value_type.includes(df.fieldtype))
-			.map((df) => ({ value: df.fieldname, label: `${__(df.label || df.fieldname)} (${df.fieldname})` }));
-		apply_template_variable_options(frm, [{ value: "name", label: __("ID (name)") }, ...fields]);
-	});
+async function record_field_options(doctype) {
+	if (!doctype) return [];
+	await frappe.model.with_doctype(doctype);
+	const fields = frappe
+		.get_meta(doctype)
+		.fields.filter((df) => !frappe.model.no_value_type.includes(df.fieldtype))
+		.map((df) => ({ value: df.fieldname, label: `${__(df.label || df.fieldname)} (${df.fieldname})` }));
+	return [{ value: "name", label: __("ID (name)") }, ...fields];
+}
+
+// For rows with Fill With = List column.
+async function list_column_options(recipient_list) {
+	const columns = recipient_list ? await frappe.xcall(LIST_COLUMNS_METHOD, { recipient_list }) : [];
+	return [
+		{ value: "recipient_name", label: __("Name") },
+		{ value: "first_name", label: __("First name") },
+		...columns,
+	].map((column) => ({ value: column.value, label: __("{0} (list column)", [column.label]) }));
 }
 
 function apply_template_variable_options(frm, options) {

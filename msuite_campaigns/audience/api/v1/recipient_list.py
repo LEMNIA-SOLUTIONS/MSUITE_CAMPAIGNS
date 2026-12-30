@@ -1174,6 +1174,51 @@ def get_doctype_fields(doctype: str = "") -> dict:
 
 
 @frappe.whitelist()
+def get_list_columns(recipient_list: str) -> list[dict]:
+	"""The columns a list keeps for each contact, which can fill a broadcast's template variables.
+
+	They are the columns of an uploaded file, or the "Extra data to keep" of a list built from
+	records. A column that only repeats every contact's name is left out: the form offers the name itself.
+
+	Args:
+		recipient_list: Name of the Recipient List document.
+
+	Returns:
+		list[dict]: {"value": column, "label": its name for people}, in the order of the file.
+
+	Raises:
+		frappe.PermissionError: If caller lacks read permission.
+		frappe.DoesNotExistError: If recipient list does not exist.
+	"""
+	frappe.has_permission(DOCTYPE, "read", recipient_list, throw=True)
+	contacts = frappe.get_all(
+		"Recipient Contact",
+		filters={"parent": recipient_list, "parenttype": DOCTYPE},
+		fields=["full_name", "recipient_data"],
+		order_by="idx asc",
+		limit=0,
+	)
+	# column -> whether it has a value that is not the contact's name
+	columns: dict[str, bool] = {}
+	for contact in contacts:
+		data = _loads(contact.recipient_data, {})
+		if not isinstance(data, dict):
+			continue
+		name = (contact.full_name or "").strip()
+		for column, value in data.items():
+			text = "" if value is None else str(value).strip()
+			columns[column] = columns.get(column, False) or text != name
+
+	source = frappe.db.get_value(DOCTYPE, recipient_list, "doctype_to_import")
+	meta = frappe.get_meta(source) if source and frappe.db.exists("DocType", source) else None
+	return [
+		{"value": column, "label": _(meta.get_label(column)) if meta and meta.has_field(column) else column}
+		for column, is_more_than_name in columns.items()
+		if column and is_more_than_name
+	]
+
+
+@frappe.whitelist()
 def get_reachable_contacts(recipient_list: str, channel: str = "WhatsApp") -> list[dict]:
 	"""Return reachable contacts for a channel formatted as address and recipient_name.
 

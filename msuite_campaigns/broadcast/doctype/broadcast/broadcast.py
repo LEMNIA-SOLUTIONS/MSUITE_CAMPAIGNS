@@ -69,6 +69,8 @@ CHANNEL_SPECIFIC_FIELDS: dict[str, tuple[str, ...]] = {
 # How a Template Variables row is filled.
 FILL_FIELD = "Field"
 FILL_FIXED = "Fixed text"
+# A column of the Recipient List, or the person's own name (recipient_name, first_name).
+FILL_COLUMN = "List column"
 
 
 class Broadcast(Document):
@@ -657,7 +659,7 @@ class Broadcast(Document):
 		"""Write the Template Variables table into each channel row's `template_variables` JSON.
 
 		Builds `{variable: {"type": "field", "value": fieldname}}` for rows filled from a
-		field, read from the recipient's `recipient_data` at send time, and
+		field or a list column, read from the recipient's `recipient_data` at send time, and
 		`{variable: {"type": "static", "value": text}}` for rows filled with fixed text,
 		the same for every recipient. Both are shapes the channel senders read. Channel
 		rows already launched keep their current JSON. Nothing changes when the table
@@ -688,6 +690,9 @@ class Broadcast(Document):
 				continue
 			if not var.field:
 				frappe.throw(_("Template Variables row {0}: pick a field for {1}.").format(var.idx, name))
+			if var.fill_type == FILL_COLUMN:
+				mapping[name] = {"type": "field", "value": var.field}
+				continue
 			if var.field != "name" and not meta.has_field(var.field):
 				frappe.throw(
 					_("Template Variables row {0}: {1} has no field {2}.").format(

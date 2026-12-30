@@ -477,6 +477,16 @@ mit
 - Backend-only install: the CRM Templates page has its own WhatsApp template form when `msuite_frontend` is not installed. See `crm_ext/README.md`.
 - Tests: `bench --site <site> run-tests --module msuite_campaigns.tests.test_template_fixed_values`.
 
+### Columns of a recipient list for template variables (2026-12-29)
+
+- "Fill with" on the broadcast form offers the columns of the chosen Recipient List: every column of an uploaded file, or the "Extra data to keep" of a list built from records. The people need no lead.
+- It also offers Name and First name, for a list and for people added by hand.
+- Such a row has `fill_type` "List column" and the column in `field`. It needs no Reference Doctype, and it compiles to the same `{"type": "field"}` entry as a field, so all channels and AWS send it without a change.
+- `audience.api.v1.recipient_list.get_list_columns` returns the columns. The caller must be able to read the list.
+- A person with an empty column is counted in the launch warning about empty variables.
+- Run `bench migrate` after the update: it adds the "List column" option.
+- Tests: `bench --site <site> run-tests --module msuite_campaigns.tests.test_list_column_variables`.
+
 ### One Channel Message per person (2026-12-23)
 
 A recipient of a broadcast is one `Channel Message`, from the launch to the report. The send and the delivery results update the same row.
