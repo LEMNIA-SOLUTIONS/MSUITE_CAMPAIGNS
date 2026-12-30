@@ -38,6 +38,7 @@ which template. Knowing you send through MSG91 is not a credential.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterator
 
 import frappe
@@ -74,6 +75,10 @@ _SPEC = {
 		"extra_filters": {},
 	},
 }
+
+# The sender Lambdas read only this many bytes of the file to get the header
+# (MANIFEST_HEADER_MAX_BYTES in aws-bulk-messaging/src/ts/common/pipeline.ts).
+MANIFEST_HEADER_MAX_BYTES = 256 * 1024
 
 # Kept for callers that imported the Phase 1 name.
 SENDABLE_STATUSES = _SPEC["Bulk Email Message"]["sendable"]
@@ -117,6 +122,8 @@ def build(bulk_doc, rows: list | None = None) -> tuple[dict, Iterator[str]]:
 	that work byte-for-byte instead of re-deriving a set that could disagree.
 	When omitted the sendable rows are read fresh — used by tests and by any
 	standalone re-export.
+
+	Raises frappe.ValidationError when the header is larger than AWS reads.
 	"""
 	sp = spec(bulk_doc.doctype)
 
@@ -135,12 +142,28 @@ def build(bulk_doc, rows: list | None = None) -> tuple[dict, Iterator[str]]:
 		)
 
 	header = _channel(bulk_doc.doctype)["manifest_header"](bulk_doc)
-	return header, _lines(header, bulk_doc, rows)
+	return header, _lines(header_line(header), bulk_doc, rows)
 
 
-def _lines(header: dict, bulk_doc, rows) -> Iterator[str]:
+def header_line(header: dict) -> str:
+	"""Return line 1 of a manifest, for a bulk message and for a Broadcast.
+
+	Raises frappe.ValidationError when it is larger than the sender Lambdas read.
+	"""
+	line = json.dumps(header, separators=(",", ":"))
+	size = len(line)  # json.dumps writes ASCII only, so characters are bytes
+	if size > MANIFEST_HEADER_MAX_BYTES:
+		frappe.throw(
+			_("The template is too large for a bulk send: {0} KB, the limit is {1} KB. Make it shorter.").format(
+				math.ceil(size / 1024), MANIFEST_HEADER_MAX_BYTES // 1024
+			)
+		)
+	return line
+
+
+def _lines(first_line: str, bulk_doc, rows) -> Iterator[str]:
 	row_builder = _channel(bulk_doc.doctype)["manifest_row"]
-	yield json.dumps(header, separators=(",", ":"))
+	yield first_line
 	for row in rows:
 		yield json.dumps(row_builder(bulk_doc, row), separators=(",", ":"))
 

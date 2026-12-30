@@ -25,6 +25,7 @@ from msuite_campaigns.aws_pipeline.dispatch import (
 	get_min_recipient_threshold,
 	is_ready,
 )
+from msuite_campaigns.aws_pipeline.manifest import header_line
 from msuite_campaigns.aws_pipeline.rollup import dynamo_key
 from msuite_campaigns.broadcast.constants import (
 	RECIPIENT_INSERT_BATCH,
@@ -399,7 +400,7 @@ def export_and_enqueue_channel(broadcast: str, channel: str) -> dict:
 	if not row_fn or not callable(row_fn):
 		frappe.throw(_("Adapter for '{0}' does not provide manifest_row.").format(channel))
 
-	lines = [json.dumps(header, separators=(",", ":"))]
+	lines = [header_line(header)]
 	count = 0
 	for recipient in _recipients_generator(broadcast, channel):
 		row_data = row_fn(broadcast_doc, channel_row, recipient)
