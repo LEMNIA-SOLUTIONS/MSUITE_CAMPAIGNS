@@ -1,5 +1,8 @@
 <template>
-  <Teleport v-if="showHeader" to="#app-header">
+  <Teleport v-if="inline && headerBox" :to="headerBox">
+    <slot name="right-header" />
+  </Teleport>
+  <Teleport v-else-if="!inline && showHeader" to="#app-header">
     <slot>
       <header
         class="msuite-header flex h-10.5 items-center justify-between py-[7px] sm:pl-5 pl-2"
@@ -15,7 +18,11 @@
   </Teleport>
 </template>
 <script setup>
-import { ref, nextTick } from 'vue'
+import { headerBox } from '@/parts.js'
+import { inject, ref, nextTick } from 'vue'
+
+// in a tab of CRM's record page (see InlinePart.vue)
+const inline = inject('msuite-inline', false)
 
 const showHeader = ref(false)
 

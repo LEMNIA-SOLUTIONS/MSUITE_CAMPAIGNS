@@ -4,13 +4,17 @@
 // icon and link changed. CRM redraws its sidebar at times (collapse, route
 // change), so the items are checked again after every change to the page.
 // The items appear only when the subscription includes Campaigns.
+//
+// From CRM 16.11 an admin can add a row for any DocType ("Customize sidebar"). Such a row takes the
+// place of ours: it opens the same page (see main.js), under the name and in the place the admin chose.
 import LucideFileText from '~icons/lucide/file-text'
 import LucideMailX from '~icons/lucide/mail-x'
 import LucideSend from '~icons/lucide/send'
 import LucideUsers from '~icons/lucide/users'
 import LucideWorkflow from '~icons/lucide/workflow'
 import { h, render } from 'vue'
-import { SECTIONS, sectionRouteNames } from './pages.js'
+import { crmSection } from './crmLists.js'
+import { SECTIONS, crmPath, sectionRouteNames } from './pages.js'
 import { campaignsAccess, loadCampaignsAccess } from './stores/access.js'
 
 const ICONS = { 'file-text': LucideFileText, workflow: LucideWorkflow, users: LucideUsers, send: LucideSend, 'mail-x': LucideMailX }
@@ -61,17 +65,32 @@ function crmItems() {
   )
 }
 
+/** CRM's own row for a section's DocType, if it has one. */
+function crmRow(items, section, router) {
+  const path = crmPath(section)
+  if (!path) return null
+  const hrefs = [path, `/app${path}`].map((address) => router.resolve(address).href)
+  return items.find((el) => hrefs.includes((el.querySelector('a') || el).getAttribute('href')?.split(/[?#]/)[0]))
+}
+
 function sync(router) {
   const items = crmItems()
+  const route = router.currentRoute.value
+  const isOpen = (section) => sectionRouteNames(section).includes(route.name) || crmSection(route) === section
+  const crmRows = new Map(SECTIONS.map((section) => [section, crmRow(items, section, router)]))
+  // CRM marks a row by its own address, not by the page that it leads to
+  for (const [section, row] of crmRows) if (row) setActive(row, isOpen(section))
   const anchor = items.find((el) => el.textContent.trim() === tr(ANCHOR_LABEL))
   const ours = [...document.querySelectorAll(`[${MARK}]`)]
   if (!anchor) {
     ours.forEach((el) => el.remove())
     return
   }
-  // a CRM that already has these rows (its own configurable sidebar) keeps them
+  // a CRM that already has these rows keeps them
   const crmLabels = items.map((el) => el.textContent.trim())
-  const sections = shown() ? SECTIONS.filter((section) => (!section.needs || campaignsAccess[section.needs]) && !crmLabels.includes(tr(section.label))) : []
+  const isCrms = (section) =>
+    crmRows.get(section) || campaignsAccess.sidebarDoctypes.includes(section.doctype) || crmLabels.includes(tr(section.label))
+  const sections = shown() ? SECTIONS.filter((section) => (!section.needs || campaignsAccess[section.needs]) && !isCrms(section)) : []
 
   const shape = labelShape(anchor)
   const inPlace =
@@ -88,10 +107,9 @@ function sync(router) {
       after = item
     }
   }
-  const current = router.currentRoute.value.name
   for (const el of document.querySelectorAll(`[${MARK}]`)) {
     const section = SECTIONS.find((s) => s.listRoute === el.getAttribute(MARK))
-    setActive(el, sectionRouteNames(section).includes(current))
+    setActive(el, isOpen(section))
   }
 }
 

@@ -9,7 +9,7 @@ export function useLeaveGuard(isDirty) {
   const { $dialog } = globalStore()
 
   onBeforeRouteLeave((to, from) => {
-    if (!isDirty() || to.fullPath === from.fullPath) return true
+    if (!isDirty() || to.path === from.path) return true
     return new Promise((resolve) => {
       let settled = false
       const settle = (leave) => {
