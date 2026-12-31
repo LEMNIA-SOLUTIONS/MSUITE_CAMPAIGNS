@@ -352,14 +352,6 @@ METRIC_KEYS: list[str] = list(METRICS.keys())
 # ─────────────────────────────────────────────────────────────────────
 
 
-def get_metric(key: str) -> Metric:
-	"""Lookup with a clear error when the catalog drifts from a caller."""
-	try:
-		return METRICS[key]
-	except KeyError:
-		raise KeyError(f"Unknown metric '{key}'. Known keys: {', '.join(METRIC_KEYS)}")
-
-
 def applies_to(metric_key: str, channel: str) -> bool:
 	"""True when the metric has a source for the given channel.
 

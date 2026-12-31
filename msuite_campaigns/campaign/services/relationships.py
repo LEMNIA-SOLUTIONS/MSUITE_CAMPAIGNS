@@ -139,9 +139,3 @@ def register_with_campaign(doctype: str, name: str | None, campaign: str | None)
 # ----------------------------------------------------------------------
 # Reverse-link helpers (Campaign -> children), channel-agnostic
 # ----------------------------------------------------------------------
-
-
-def get_children(campaign: str) -> dict[str, list[dict]]:
-	"""`{channel_key: preview_rows}` across every registered channel.
-	Thin fan-out — no channel-specific logic lives here."""
-	return {key: adapter["preview"](campaign) for key, adapter in get_adapters().items()}
