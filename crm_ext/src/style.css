@@ -53,10 +53,10 @@ html[data-theme='dark'][data-msuite-page] {
 
 /* On a phone a list keeps readable columns, and scrolls sideways inside its own frame. */
 @media (max-width: 639px) {
-  [data-msuite-pages] .msuite-table {
+  :is([data-msuite-pages], [data-msuite-part]) .msuite-table {
     overflow-x: auto;
   }
-  [data-msuite-pages] .msuite-table > * {
+  :is([data-msuite-pages], [data-msuite-part]) .msuite-table > * {
     min-width: 46rem;
   }
 }

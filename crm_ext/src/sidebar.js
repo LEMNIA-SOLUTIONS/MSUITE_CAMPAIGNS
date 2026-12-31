@@ -13,7 +13,7 @@ import LucideSend from '~icons/lucide/send'
 import LucideUsers from '~icons/lucide/users'
 import LucideWorkflow from '~icons/lucide/workflow'
 import { h, render } from 'vue'
-import { crmListSection } from './crmLists.js'
+import { crmSection } from './crmLists.js'
 import { SECTIONS, crmPath, sectionRouteNames } from './pages.js'
 import { campaignsAccess, loadCampaignsAccess } from './stores/access.js'
 
@@ -76,7 +76,7 @@ function crmRow(items, section, router) {
 function sync(router) {
   const items = crmItems()
   const route = router.currentRoute.value
-  const isOpen = (section) => sectionRouteNames(section).includes(route.name) || crmListSection(route) === section
+  const isOpen = (section) => sectionRouteNames(section).includes(route.name) || crmSection(route) === section
   const crmRows = new Map(SECTIONS.map((section) => [section, crmRow(items, section, router)]))
   // CRM marks a row by its own address, not by the page that it leads to
   for (const [section, row] of crmRows) if (row) setActive(row, isOpen(section))

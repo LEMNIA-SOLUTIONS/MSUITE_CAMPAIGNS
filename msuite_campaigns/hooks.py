@@ -19,8 +19,11 @@ extend_doctype_class = {
 	"Email Unsubscribe": "msuite_campaigns.broadcast.crm_unsubscribe_list.UnsubscribeListHooks"
 }
 
-# CRM's Delete on its lists of Broadcasts and Recipients would take linked messages along (see crm_ext.py).
-override_whitelisted_methods = {"crm.api.list_view.get_list_view": "msuite_campaigns.crm_ext.get_list_view"}
+# CRM's Delete on its pages of Broadcasts and Recipients would take linked messages along (see crm_ext.py).
+override_whitelisted_methods = {
+	"crm.api.list_view.get_list_view": "msuite_campaigns.crm_ext.get_list_view",
+	"frappe.client.get_doc_permissions": "msuite_campaigns.crm_ext.get_doc_permissions",
+}
 
 PE = "msuite_core.services.plans.plan_enforcer"
 _UNSUB = "msuite_campaigns.broadcast.crm_unsubscribe_flag"

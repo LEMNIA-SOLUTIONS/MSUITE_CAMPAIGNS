@@ -1,46 +1,62 @@
 // From CRM 16.11, Broadcasts, Recipients and Unsubscribes show in CRM's own list page: its filters, sort, saved
 // views and columns. A list script of ours (setup/crm_list_scripts.py) makes its Create button open
-// our full page instead of a small empty dialog, and adds our Delete. A record opens our page too
-// (see openOurPages in main.js).
+// open a new record's page instead of a small empty dialog, and adds our Delete. A record
+// opens in CRM's own record page too (see crmRecords.js).
 //
-// Our own list still shows on an older CRM, when an admin turned the script off, and, as the
+// Our own pages still show on an older CRM, when an admin turned the script off, and, as the
 // "Locked" page, when the plan does not include Campaigns. Unsubscribes also keeps ours for users
 // who may not read its records themselves.
 import { call, dayjs } from 'frappe-ui'
+import { createRecord } from './crmRecords.js'
 import { SECTIONS, crmPath } from './pages.js'
 import { campaignsAccess, loadCampaignsAccess } from './stores/access.js'
 import { askToDelete } from './utils/deleteRecords.js'
 
 const CRM_LIST = 'Generic List'
+const CRM_RECORD = 'Generic Record'
 
 const usesCrmList = (section) => campaignsAccess.allowed && campaignsAccess.crmLists.includes(section.doctype)
+const usesCrmRecord = (section) => campaignsAccess.allowed && campaignsAccess.crmRecords.includes(section.doctype)
 
-/** The section whose CRM list `route` is, if any. */
-export function crmListSection(route) {
-  if (route.name !== CRM_LIST) return undefined
+// the DocType whose Create is to open once its list is there: from our "new" address
+let pendingCreate = ''
+
+/** The section whose CRM list or record `route` is, if any. */
+export function crmSection(route) {
+  if (![CRM_LIST, CRM_RECORD].includes(route.name)) return undefined
   return SECTIONS.find((section) => section.crmList && crmPath(section) === `/${route.params.slug}`)
 }
 
-/** Where a list address leads instead, or undefined when it is the right one. */
-function otherList(to) {
+/** Where an address leads instead, or undefined when it is the right one. */
+function otherPage(to) {
+  const record = SECTIONS.find((section) => section.crmList && section.recordRoute === to.name)
+  if (record && usesCrmRecord(record)) {
+    if (to.params.docname !== 'new') return { name: CRM_RECORD, params: { slug: crmPath(record).slice(1), name: to.params.docname }, query: to.query, hash: to.hash }
+    if (!usesCrmList(record)) return undefined
+    pendingCreate = record.doctype
+    return { path: crmPath(record) }
+  }
   const ours = SECTIONS.find((section) => section.crmList && section.listRoute === to.name)
   if (ours && usesCrmList(ours)) return { path: crmPath(ours), query: to.query, hash: to.hash }
-  const crms = crmListSection(to)
+  const crms = crmSection(to)
+  if (crms && to.name === CRM_RECORD) {
+    return usesCrmRecord(crms) ? undefined : { name: crms.recordRoute, params: { docname: to.params.name } }
+  }
   if (crms && !usesCrmList(crms)) return { name: crms.listRoute }
   return undefined
 }
 
 export function startCrmLists(router) {
   if (!router.hasRoute(CRM_LIST)) return
-  const isList = (to) => crmListSection(to) || SECTIONS.some((section) => section.crmList && section.listRoute === to.name)
+  const isOurs = (to) => crmSection(to) || SECTIONS.some((section) => section.crmList && [section.listRoute, section.recordRoute].includes(to.name))
   router.beforeEach(async (to) => {
-    if (!isList(to)) return undefined
+    if (!isOurs(to)) return undefined
     await loadCampaignsAccess()
-    return otherList(to)
+    return otherPage(to)
   })
-  // the list CRM opened before this script was there
+  // the page CRM opened before this script was there
   Promise.all([loadCampaignsAccess(), router.isReady()]).then(() => {
-    const target = otherList(router.currentRoute.value)
+    const target = otherPage(router.currentRoute.value)
     if (target) router.replace(target).catch(() => {})
   })
 }
@@ -95,7 +111,7 @@ function askForAddress(controller) {
 window.msuiteCrmList = function setUpList(controller, doctype) {
   const section = SECTIONS.find((one) => one.doctype === doctype)
   if (!section) return
-  controller.create = () => controller.router.push({ name: section.recordRoute, params: { docname: 'new' } })
+  controller.create = (values) => createRecord(controller, section, values)
   EXTRAS[doctype]?.(controller)
   controller.bulkActions = [
     ...controller.bulkActions,
@@ -117,6 +133,10 @@ window.msuiteCrmList = function setUpList(controller, doctype) {
       },
     },
   ]
+  if (pendingCreate === doctype) {
+    pendingCreate = ''
+    controller.create()
+  }
 }
 
 // CRM shows a stored status as it is; people read this one as in `statusLabel`

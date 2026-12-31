@@ -6,6 +6,8 @@
     @reload="load({ silent: true })"
   />
   <template v-else>
+  <!-- opened from CRM's record page, only the dialogs below show (see crmRecords.js) -->
+  <template v-if="!mode">
   <LayoutHeader>
     <template #left-header>
       <div class="flex items-center gap-2">
@@ -132,67 +134,12 @@
           </div>
 
           <!-- people added by hand, sent with the launch -->
-          <div v-if="doc.recipient_source === 'Individual'" class="flex flex-col gap-3">
-            <div
-              v-if="editable"
-              class="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]"
-            >
-              <FormControl
-                v-model="newPerson.name"
-                :placeholder="__('Name (optional)')"
-                @keydown.enter.prevent="addPerson"
-              />
-              <FormControl
-                v-model="newPerson.email"
-                type="email"
-                :placeholder="__('Email address')"
-                :aria-label="__('Email address')"
-                :error="newPersonErrors.email || undefined"
-                @update:modelValue="newPersonErrors.email = ''"
-                @keydown.enter.prevent="addPerson"
-              />
-              <FormControl
-                v-model="newPerson.phone"
-                type="tel"
-                :placeholder="__('Phone number')"
-                :aria-label="__('Phone number')"
-                :error="newPersonErrors.phone || undefined"
-                @update:modelValue="newPersonErrors.phone = ''"
-                @keydown.enter.prevent="addPerson"
-              />
-              <Button :label="__('Add')" :loading="addingPerson" @click="addPerson" />
-            </div>
-            <div
-              v-if="individualRows.length"
-              class="divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2"
-            >
-              <div
-                v-for="person in individualPeople"
-                :key="person.addresses[0]"
-                class="flex items-center gap-3 px-3 py-2 text-base"
-              >
-                <span class="min-w-0 flex-1 break-words text-ink-gray-8">
-                  {{ person.name || person.addresses.join(' · ') }}
-                  <span v-if="person.name" class="text-ink-gray-5">
-                    · {{ person.addresses.join(' · ') }}
-                  </span>
-                </span>
-                <Button
-                  v-if="editable"
-                  variant="ghost"
-                  :aria-label="__('Remove {0}', [person.name || person.addresses.join(', ')])"
-                  :title="__('Remove')"
-                  @click="removePerson(person)"
-                >
-                  <LucideX class="size-4" />
-                </Button>
-              </div>
-            </div>
-            <p v-if="unusedAddresses" class="text-sm text-ink-amber-7" role="status">{{ unusedAddresses }}</p>
-            <p class="text-sm text-ink-gray-6">
-              {{ __('They are saved with the draft and sent with the launch.') }}
-            </p>
-          </div>
+          <IndividualPeople
+            v-if="doc.recipient_source === 'Individual'"
+            v-model:rows="individualRows"
+            :channels="enabledOptions().map((option) => option.channel)"
+            :disabled="!editable"
+          />
         </Panel>
 
         <!-- Channels -->
@@ -460,6 +407,7 @@
 
     </div>
   </div>
+  </template>
 
   <!-- a new marketing campaign, made without leaving the broadcast -->
   <Dialog v-model:open="newCampaign.open" :title="__('New campaign')" size="2xl">
@@ -576,6 +524,7 @@
 // msuite_campaigns' launch_broadcast.
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import { confirmDeleteRecord } from '@/utils/deleteRecord'
+import IndividualPeople from '@/components/IndividualPeople.vue'
 import BroadcastReport from '@/components/BroadcastReport.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import WhatsAppPreviewDialog from '@/components/WhatsAppPreviewDialog.vue'
@@ -608,12 +557,15 @@ import {
 import { globalStore } from '@/stores/global'
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { checkPhone } from '@/utils/phoneCheck'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
   docname: { type: String, required: true },
+  // from CRM's record page of a saved draft: 'preview' (of `channel`) or 'launch', without the form
+  mode: { type: String, default: '' },
+  channel: { type: String, default: '' },
 })
+const emit = defineEmits(['changed'])
 
 const DOCTYPE = 'Broadcast'
 const LAUNCH_METHOD =
@@ -973,67 +925,7 @@ watch(
 // People added by hand for an Individual broadcast. The server takes them
 // only at launch, so they live here until then.
 const individualRows = ref([])
-const newPerson = reactive({ name: '', email: '', phone: '' })
-
-const newPersonErrors = reactive({ email: '', phone: '' })
-const addingPerson = ref(false)
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 const isEmailAddress = (address) => address.includes('@')
-
-function isAdded(address) {
-  return individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())
-}
-
-// The rows as people, for the list: an email address and a phone number of one person share a line.
-// They belong together when they were added together (`person`). Rows without that number, such as
-// those of an older draft or a copied broadcast, are joined when only these two have the name.
-const individualPeople = computed(() => {
-  const all = individualRows.value
-  const partner = (row) => {
-    const others = all.filter((other) => other !== row && (row.person ? other.person === row.person : !other.person && row.recipient_name && other.recipient_name === row.recipient_name))
-    return others.length === 1 && isEmailAddress(others[0].address) !== isEmailAddress(row.address) ? others[0] : null
-  }
-  const people = []
-  const seen = new Set()
-  for (const row of all) {
-    if (seen.has(row)) continue
-    const rows = [row, partner(row)].filter(Boolean).sort((a, b) => isEmailAddress(b.address) - isEmailAddress(a.address))
-    rows.forEach((r) => seen.add(r))
-    people.push({ name: row.recipient_name || '', addresses: rows.map((r) => r.address), rows })
-  }
-  return people
-})
-
-function removePerson(person) {
-  individualRows.value = individualRows.value.filter((row) => !person.rows.includes(row))
-}
-
-// Each address is a row of its own, because each gets its own message.
-async function addPerson() {
-  if (addingPerson.value) return
-  const email = newPerson.email.trim()
-  const phone = newPerson.phone.trim()
-  newPersonErrors.email = ''
-  newPersonErrors.phone = ''
-  if (!email && !phone) {
-    newPersonErrors.email = __('Enter an email address or a phone number')
-    return
-  }
-  if (email && !EMAIL_PATTERN.test(email)) newPersonErrors.email = __('Enter a valid email address')
-  else if (email && isAdded(email)) newPersonErrors.email = __('{0} is already added.', [email])
-  if (phone) {
-    addingPerson.value = true
-    newPersonErrors.phone = (await checkPhone(phone)).error
-    addingPerson.value = false
-  }
-  if (phone && !newPersonErrors.phone && isAdded(phone)) newPersonErrors.phone = __('{0} is already added.', [phone])
-  if (newPersonErrors.email || newPersonErrors.phone) return
-  const person = Math.max(0, ...individualRows.value.map((row) => row.person || 0)) + 1
-  for (const address of [email, phone].filter(Boolean))
-    individualRows.value.push({ recipient_name: newPerson.name.trim(), address, person })
-  Object.assign(newPerson, { name: '', email: '', phone: '' })
-}
 
 // "1 email address, 2 phone numbers"
 const individualSummary = computed(() => {
@@ -1045,19 +937,6 @@ const individualSummary = computed(() => {
   ]
     .filter(Boolean)
     .join(', ')
-})
-
-// Added addresses that no picked channel sends to
-const unusedAddresses = computed(() => {
-  const channels = enabledOptions().map((o) => o.channel)
-  if (!editable.value || !channels.length) return ''
-  const hasEmail = individualRows.value.some((p) => isEmailAddress(p.address))
-  const hasPhone = individualRows.value.some((p) => !isEmailAddress(p.address))
-  if (hasPhone && channels.every((c) => c === 'Email'))
-    return __('Phone numbers get no message: only Email is picked under Channels.')
-  if (hasEmail && !channels.includes('Email'))
-    return __('Email addresses get no message: Email is not picked under Channels.')
-  return ''
 })
 
 // The people shown under Recipients: once launched, the rows it was sent to;
@@ -1245,7 +1124,7 @@ const openItems = computed(() => checklist.value.filter((i) => !i.ok).length)
 // "Not saved" once anything changes after load or save.
 const dirty = ref(false)
 let opening = false // on the way to the page of the broadcast just saved
-useLeaveGuard(() => dirty.value && editable.value && !opening)
+useLeaveGuard(() => !props.mode && dirty.value && editable.value && !opening)
 let tracking = false
 watch(
   [doc, rows, individualRows, sendLater],
@@ -1272,7 +1151,7 @@ async function loadAvailableChannels() {
 loadAvailableChannels()
 
 const showReport = computed(
-  () => !isNew.value && !loading.value && reportDoc.value && !editable.value,
+  () => !props.mode && !isNew.value && !loading.value && reportDoc.value && !editable.value,
 )
 
 const editable = computed(
@@ -1627,7 +1506,12 @@ async function load({ silent = false } = {}) {
   }
 }
 
-load().then(() => isNew.value && resetDirty())
+load().then(() => {
+  if (isNew.value) resetDirty()
+  if (!savedDoc) return
+  if (props.mode === 'preview') openPreview(props.channel)
+  if (props.mode === 'launch') confirmLaunch()
+})
 
 watch(
   () => [doc.recipient_source, doc.recipient_list],
@@ -1984,6 +1868,7 @@ async function launch(allowBlankVariables = false) {
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not save the broadcast'))
   } finally {
+    emit('changed')
     busy.value = ''
   }
 }

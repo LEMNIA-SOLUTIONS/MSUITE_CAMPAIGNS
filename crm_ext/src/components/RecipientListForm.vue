@@ -1,5 +1,5 @@
 <template>
-  <LayoutHeader>
+  <LayoutHeader v-if="!addOnly">
     <template #left-header>
       <div class="flex items-center gap-2">
         <Breadcrumbs :items="breadcrumbs" />
@@ -32,15 +32,15 @@
     </template>
   </LayoutHeader>
 
-  <div class="flex-1 overflow-y-auto">
+  <component :is="addOnly ? AddContactsDialog : 'div'" class="flex-1 overflow-y-auto">
     <div v-if="loading" class="flex justify-center py-16 text-ink-gray-5">
       <LoadingIndicator class="size-5" />
     </div>
 
-    <div v-else class="flex flex-col gap-4 px-6 py-5">
+    <div v-else class="flex flex-col gap-4" :class="!addOnly && 'px-6 py-5'">
       <!-- main column -->
       <div class="flex flex-col gap-4">
-        <div class="flex flex-col gap-1.5">
+        <div v-if="!addOnly" class="flex flex-col gap-1.5">
           <label class="text-sm text-ink-gray-6">
             {{ __('List name') }} <span class="text-ink-red-3">*</span>
           </label>
@@ -52,7 +52,7 @@
         </div>
 
         <!-- Add contacts -->
-        <Panel :step="1" :title="__('Add contacts')">
+        <component :is="addOnly ? 'div' : Panel" class="flex flex-col gap-4" v-bind="addOnly ? {} : { step: 1, title: __('Add contacts') }">
           <div class="flex gap-1 rounded-lg bg-surface-gray-2 p-1">
             <button
               v-for="tab in SOURCE_TABS"
@@ -318,9 +318,9 @@
               </Button>
             </div>
           </template>
-        </Panel>
+        </component>
 
-        <Panel :title="__('Details')">
+        <Panel v-if="!addOnly" :title="__('Details')">
           <template #badge>
             <span class="ml-1 text-base font-normal text-ink-gray-5">· {{ __('optional') }}</span>
           </template>
@@ -341,7 +341,7 @@
         </Panel>
 
         <!-- Contacts in this list -->
-        <Panel :step="2" :title="__('Contacts in this list')" flush>
+        <Panel v-if="!addOnly" :step="2" :title="__('Contacts in this list')" flush>
           <template #badge>
             <span class="ml-1 font-normal text-ink-gray-5">· {{ doc.contacts.length }}</span>
           </template>
@@ -430,7 +430,7 @@
       </div>
 
     </div>
-  </div>
+  </component>
 </template>
 
 <script setup>
@@ -456,6 +456,7 @@ import LucideX from '~icons/lucide/x'
 import {
   Badge,
   Breadcrumbs,
+  Dialog,
   FileUploader,
   FormControl,
   LoadingIndicator,
@@ -464,14 +465,31 @@ import {
   dayjs,
   toast,
 } from 'frappe-ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { checkPhone } from '@/utils/phoneCheck'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
   docname: { type: String, required: true },
+  // from CRM's record page of a saved list: only "Add contacts", in a dialog. What is added is saved at once.
+  addOnly: { type: Boolean, default: false },
 })
+const emit = defineEmits(['changed'])
+
+const dialogOpen = ref(true)
+const AddContactsDialog = (_, { slots }) =>
+  h(
+    Dialog,
+    {
+      open: dialogOpen.value,
+      title: __('Add contacts'),
+      size: '3xl',
+      'onUpdate:open': (value) => (dialogOpen.value = value),
+    },
+    { default: slots.default },
+  )
+AddContactsDialog.inheritAttrs = false
 
 const DOCTYPE = 'Recipient List'
 const API = 'msuite_campaigns.audience.api.v1.recipient_list'
@@ -546,7 +564,7 @@ function confirmDelete() {
 const loading = ref(true)
 const busy = ref('')
 const dirty = ref(false)
-useLeaveGuard(() => dirty.value)
+useLeaveGuard(() => dirty.value && !props.addOnly)
 const search = ref('')
 const visible = ref(PAGE)
 const fieldOptions = ref([])
@@ -899,9 +917,26 @@ function formState() {
   }
 }
 
-function appendContacts({ contacts = [], skipped = 0 }) {
+// In the dialog, what was added is saved at once, and the page behind it shows it.
+async function saveAdded({ close = false } = {}) {
+  const saved = await call('frappe.client.save', { doc: buildDoc() })
+  applyDoc(saved)
+  emit('changed')
+  if (close) dialogOpen.value = false
+}
+
+async function appendContacts({ contacts = [], skipped = 0 }) {
+  const before = [...doc.contacts]
   doc.contacts.push(...contacts.map(withKey))
   if (contacts.length) dirty.value = true
+  if (props.addOnly && contacts.length) {
+    try {
+      await saveAdded({ close: true })
+    } catch (err) {
+      doc.contacts = before
+      throw err
+    }
+  }
   const message = __('{0} contact(s) added', [contacts.length]) +
     (skipped ? ` · ${__('{0} skipped (empty or already in the list)', [skipped])}` : '')
   contacts.length ? toast.success(message) : toast.warning(message)
@@ -925,7 +960,7 @@ async function importFromRecords() {
     return toast.error(__('Pick a phone field or an email field.'))
   busy.value = 'import'
   try {
-    appendContacts(await call(`${API}.preview_doctype_import`, { doc: JSON.stringify(formState()) }))
+    await appendContacts(await call(`${API}.preview_doctype_import`, { doc: JSON.stringify(formState()) }))
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not import contacts'))
   } finally {
@@ -952,7 +987,7 @@ async function importFromFile() {
     return toast.error(__('Pick a phone column or an email column.'))
   busy.value = 'import'
   try {
-    appendContacts(
+    await appendContacts(
       await call(`${API}.preview_file_import`, {
         doc: JSON.stringify(formState()),
         file_url: file.value.file_url,
@@ -1001,8 +1036,21 @@ async function addManual() {
     ? { phone_status: phone.status, phone_e164: phone.e164, phone_country: phone.country, phone_type: phone.number_type }
     : { phone_status: 'Pending' }
   doc.contacts.push(withKey({ ...contact, ...phoneVerdict, email_status: 'Pending' }))
-  Object.assign(manual, { full_name: '', raw_phone: '', raw_email: '' })
   dirty.value = true
+  if (props.addOnly) {
+    addingManual.value = true
+    try {
+      await saveAdded()
+      toast.success(__('{0} contact(s) added', [1]))
+    } catch (err) {
+      doc.contacts.pop()
+      toast.error(err.messages?.[0] || __('Could not save the list'))
+      return
+    } finally {
+      addingManual.value = false
+    }
+  }
+  Object.assign(manual, { full_name: '', raw_phone: '', raw_email: '' })
 }
 
 function removeContact(contact) {

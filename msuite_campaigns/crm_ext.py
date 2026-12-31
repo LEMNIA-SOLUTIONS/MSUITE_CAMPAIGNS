@@ -150,13 +150,14 @@ def get_campaigns_access() -> dict:
 			"has_msuite_frontend": the MSuite editor for WhatsApp templates is there,
 			"has_whatsapp_flows": the site has WhatsApp flows and the user may read them,
 			"sidebar_doctypes": DocTypes with a row in CRM's own sidebar, hidden rows included,
-			"crm_lists": DocTypes that show in CRM's own list page}
+			"crm_lists": DocTypes that show in CRM's own list page,
+			"crm_records": DocTypes whose records open in CRM's own record page}
 	"""
 	# perm: no data, only whether the site's plan includes Campaigns, which apps it has and what the user may open
 	from msuite_core.services.plans.plan_enforcer import is_product_enabled
 	from msuite_core.utils.apps import is_app_installed
 
-	from msuite_campaigns.setup.crm_list_scripts import doctypes_with_crm_list
+	from msuite_campaigns.setup.crm_list_scripts import doctypes_with_crm_list, doctypes_with_crm_record
 
 	return {
 		"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT)),
@@ -164,6 +165,7 @@ def get_campaigns_access() -> dict:
 		"has_whatsapp_flows": is_app_installed("msuite_whatsapp") and bool(frappe.has_permission("WhatsApp Flow", "read")),
 		"sidebar_doctypes": _crm_sidebar_doctypes(),
 		"crm_lists": doctypes_with_crm_list(),
+		"crm_records": doctypes_with_crm_record(),
 	}
 
 
@@ -201,3 +203,64 @@ def get_list_view(**kwargs) -> dict:
 	if res.get("permissions") and kwargs.get("doctype") in doctypes_with_crm_list():
 		res["permissions"]["delete"] = False
 	return res
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_doc_permissions(doctype: str, docname: str | int) -> dict:
+	"""Frappe's `get_doc_permissions`, without delete and create on records of ours in CRM's record page.
+
+	CRM reads it only to offer its own Delete and Duplicate there. Its Delete has the problem told in
+	`get_list_view`, and its Duplicate opens a small empty dialog. Our own buttons take their place
+	(crm_ext/src/crmRecords.js), and the server checks the real permissions on each of them.
+
+	Returns:
+		dict: what Frappe's method returns.
+	"""
+	# perm: Frappe's method answers only for a document the user may read
+	from frappe.client import get_doc_permissions as frappe_get_doc_permissions
+
+	from msuite_campaigns.setup.crm_list_scripts import LIST_DOCTYPES, doctypes_with_crm_record
+
+	res = frappe_get_doc_permissions(doctype, docname)
+	if doctype in LIST_DOCTYPES and res.get("permissions") and doctype in doctypes_with_crm_record():
+		res["permissions"] = {**res["permissions"], "delete": 0, "create": 0}
+	return res
+
+
+@frappe.whitelist(methods=["POST"])
+def discard_untouched(doctype: str, name: str, modified: str) -> bool:
+	"""Delete a broadcast or recipient list that Create just made and its user left as it was.
+
+	CRM's record page shows only saved records, so Create saves one before anything is filled in.
+
+	Args:
+		doctype: "Broadcast" or "Recipient List".
+		name: The record.
+		modified: Its `modified` when it was made.
+
+	Returns:
+		bool: whether it was deleted. A record that was changed, commented on, assigned or given a file
+			stays, as does another user's.
+
+	Side effects:
+		Deletes the record.
+	"""
+	if doctype not in ("Broadcast", "Recipient List") or not frappe.db.exists(doctype, name):
+		return False
+	doc = frappe.get_doc(doctype, name)
+	if doc.owner != frappe.session.user or str(doc.modified) != str(modified):
+		return False
+	if doc.get("contacts") or doc.get("status", "Draft") != "Draft" or not doc.has_permission("delete"):
+		return False
+	used = (
+		("File", {"attached_to_doctype": doctype, "attached_to_name": name}),
+		("Comment", {"reference_doctype": doctype, "reference_name": name, "comment_type": "Comment"}),
+		("ToDo", {"reference_type": doctype, "reference_name": name}),
+	)
+	if any(frappe.db.exists(other, filters) for other, filters in used):
+		return False
+	try:
+		frappe.delete_doc(doctype, name)
+	except frappe.LinkExistsError:
+		return False
+	return True

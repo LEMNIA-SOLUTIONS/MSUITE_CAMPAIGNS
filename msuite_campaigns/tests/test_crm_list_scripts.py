@@ -27,6 +27,35 @@ class TestCrmListScripts(IntegrationTestCase):
 			self.assertEqual((row.dt, row.view, row.is_standard), (doctype, "List", 1))
 			self.assertIn(f"class {class_name} {{", row.script)
 
+	def test_adds_a_record_script_with_a_class_for_each_table(self):
+		row = frappe.db.get_value(
+			scripts.FORM_SCRIPT, scripts.script_name("Broadcast", "Form"), ["dt", "view", "script", "enabled"], as_dict=True
+		)
+		self.assertEqual((row.dt, row.view, row.enabled), ("Broadcast", "Form", 1))
+		classes = [line.split()[1] for line in row.script.splitlines() if line.startswith("class ")]
+		# CRM wants the DocType's own class first
+		self.assertEqual(classes, ["Broadcast", "BroadcastChannel", "BroadcastTemplateVariable"])
+
+	def test_record_hooks_name_real_fields(self):
+		"""A renamed field would silently stop its hook."""
+		tables = {"BroadcastChannel": "Broadcast Channel", "BroadcastTemplateVariable": "Broadcast Template Variable"}
+		for doctype, classes in scripts.RECORD_HOOKS.items():
+			for class_name, hooks in classes.items():
+				table = scripts.TABLES.get(class_name)
+				if table:
+					self.assertEqual(frappe.get_meta(doctype).get_field(table).options.replace(" ", ""), class_name)
+				meta = frappe.get_meta(tables.get(class_name, doctype))
+				for hook in hooks:
+					if not hook.endswith(("_add", "_remove")):
+						self.assertTrue(meta.has_field(hook), f"{class_name}.{hook}")
+
+	def test_crm_record_page_follows_its_own_script(self):
+		with patch.dict(sys.modules, {"crm.fcrm.sidebar": SimpleNamespace(SIDEBAR="Frappe CRM")}):
+			frappe.db.set_value(scripts.FORM_SCRIPT, {"dt": ["in", scripts.LIST_DOCTYPES], "view": "Form"}, "enabled", 1)
+			frappe.db.set_value(scripts.FORM_SCRIPT, scripts.script_name("Broadcast", "Form"), "enabled", 0)
+			self.assertEqual(scripts.doctypes_with_crm_record(), ["Recipient List", "Email Unsubscribe"])
+			self.assertIn("Broadcast", scripts.doctypes_with_crm_list())
+
 	def test_updates_the_code_and_keeps_a_script_turned_off(self):
 		name = scripts.script_name("Broadcast")
 		frappe.db.set_value(scripts.FORM_SCRIPT, name, {"script": "old", "enabled": 0})
@@ -69,3 +98,45 @@ class TestGetListView(IntegrationTestCase):
 			res = self.view(doctype, lists)
 			self.assertEqual((res["permissions"]["delete"], res["permissions"]["write"]), (expected, True))
 			self.assertEqual(res["page_length"], 50)
+
+
+class TestGetDocPermissions(IntegrationTestCase):
+	def test_hides_delete_and_duplicate_on_our_records_only(self):
+		records = "msuite_campaigns.setup.crm_list_scripts.doctypes_with_crm_record"
+		given = {"permissions": {"read": 1, "write": 1, "delete": 1, "create": 1}}
+		cases = (("Broadcast", ["Broadcast"], 0), ("CRM Lead", ["Broadcast"], 1), ("Broadcast", [], 1))
+		for doctype, on, expected in cases:
+			with (
+				patch("frappe.client.get_doc_permissions", Mock(return_value={"permissions": dict(given["permissions"])})),
+				patch(records, Mock(return_value=on)),
+			):
+				res = crm_ext.get_doc_permissions(doctype, "X")["permissions"]
+			self.assertEqual((res["delete"], res["create"], res["write"]), (expected, expected, 1))
+
+
+class TestDiscardUntouched(IntegrationTestCase):
+	def make(self, title):
+		return frappe.get_doc({"doctype": "Recipient List", "list_name": title}).insert()
+
+	def test_deletes_only_what_was_left_as_made(self):
+		new = self.make("_Test untouched list")
+		self.assertTrue(crm_ext.discard_untouched("Recipient List", new.name, str(new.modified)))
+		self.assertFalse(frappe.db.exists("Recipient List", new.name))
+
+		changed = self.make("_Test changed list")
+		made = str(changed.modified)
+		changed.description = "kept"
+		changed.save()
+		self.assertFalse(crm_ext.discard_untouched("Recipient List", changed.name, made))
+
+		commented = self.make("_Test commented list")
+		commented.add_comment("Comment", "kept")
+		self.assertFalse(crm_ext.discard_untouched("Recipient List", commented.name, str(commented.modified)))
+
+		others = self.make("_Test list of another user")
+		with self.set_user("Guest"):
+			self.assertFalse(crm_ext.discard_untouched("Recipient List", others.name, str(others.modified)))
+		self.assertTrue(frappe.db.exists("Recipient List", others.name))
+
+	def test_other_doctypes_are_refused(self):
+		self.assertFalse(crm_ext.discard_untouched("ToDo", "x", ""))

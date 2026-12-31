@@ -78,6 +78,9 @@ export const SECTIONS = [
       { key: 'source', label: 'Source', type: 'select', options: ['Manual', 'CSV Upload', 'DocType Import'] },
     ],
     deleteMethod: 'msuite_campaigns.audience.api.v1.recipient_list.bulk_delete_recipient_lists',
+    // the same for one record, from its page
+    deleteOneNote: 'The list and its contacts are deleted. This cannot be undone.',
+    unlinkOneNote: 'Broadcasts or automations still use this list. They are kept, but they will no longer have a recipient list, so a draft broadcast or automation step needs a new one before it can send. A broadcast that is sending keeps its list. This cannot be undone.',
     deleteNote: 'The lists and their contacts are deleted. A list a broadcast uses is kept. This cannot be undone.',
     unlinkNote: 'Broadcasts or automations still use these lists. They are kept, but they will no longer have a recipient list, so a draft broadcast or automation step needs a new one before it can send. A broadcast that is sending keeps its list. This cannot be undone.',
   },
@@ -111,6 +114,9 @@ export const SECTIONS = [
       { key: 'recipient_list', label: 'Recipient list', type: 'text' },
     ],
     deleteMethod: 'msuite_campaigns.broadcast.api.v1.broadcast.delete_broadcasts',
+    // the same for one record, from its page
+    deleteOneNote: 'The broadcast and its recipient report are deleted. This cannot be undone.',
+    unlinkOneNote: 'Messages sent by this broadcast still point at it. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
     deleteNote: 'The broadcasts and their recipient reports are deleted. A broadcast that is sending is kept. This cannot be undone.',
     unlinkNote: 'Messages sent by these broadcasts still point at them. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
   },
@@ -127,6 +133,8 @@ export const SECTIONS = [
     form: UnsubscribeRecord,
     searchField: 'email',
     deleteMethod: 'msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes',
+    // the same for one record, from its page
+    deleteOneNote: 'Broadcast emails will reach this address again: its email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone.',
     deleteNote: 'Broadcast emails will reach these addresses again: their email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone.',
   },
 ]

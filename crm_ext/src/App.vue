@@ -16,6 +16,13 @@
         :docname="docname"
       />
     </template>
+    <!-- inside CRM's own record pages (see parts.js) -->
+    <template v-for="part in parts" :key="part.id">
+      <Teleport v-if="part.el" :to="part.el">
+        <InlinePart><component :is="part.component" v-bind="part.props" /></InlinePart>
+      </Teleport>
+      <component :is="part.component" v-else v-bind="part.props" />
+    </template>
     <MsuiteDialogs />
   </FrappeUIProvider>
 </template>
@@ -23,10 +30,12 @@
 <script setup>
 // The root of the added pages: shows the page for the CRM route in `state`,
 // or nothing when CRM is on one of its own pages.
+import InlinePart from '@/components/InlinePart.vue'
 import LockedPage from '@/components/LockedPage.vue'
 import RecordList from '@/pages/RecordList.vue'
 import { campaignsAccess, loadCampaignsAccess } from '@/stores/access.js'
 import { routeFor } from '@/pages.js'
+import { parts } from '@/parts.js'
 import { MsuiteDialogs } from '@/stores/global.js'
 import { FrappeUIProvider } from 'frappe-ui'
 import { computed } from 'vue'

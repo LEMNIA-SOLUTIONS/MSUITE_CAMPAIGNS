@@ -6,6 +6,8 @@
 // page, a separate small Vue app, in CRM's main column, under CRM's header.
 import App from './App.vue'
 import { startCrmLists } from './crmLists.js'
+import { discardUntouched } from './crmRecords.js'
+import { closePart } from './parts.js'
 import { ROUTES, SECTIONS, crmPath } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
@@ -80,7 +82,10 @@ function start(router) {
   startCrmLists(router)
   // A navigation a guard stopped (such as leaving unsaved changes) stays put.
   router.afterEach((to, from, failure) => {
-    if (!failure) show(to)
+    if (failure) return
+    if (to.path !== from.path) closePart()
+    discardUntouched(to.path)
+    show(to)
   })
   // Opened straight on one of these pages: CRM matched the URL before these routes
   // existed, so its first navigation goes nowhere. Navigate to the URL again.
@@ -112,10 +117,11 @@ function openOurPages(router, section) {
   const meta = { msuite: true }
   // the list of these can be CRM's own (see crmLists.js); a CRM without such lists has no address for it
   const list = !section.crmList || !router.hasRoute('Generic List')
+  const record = !section.crmList || !router.hasRoute('Generic Record')
   for (const base of [path, `/app${path}`]) {
     if (list) router.addRoute({ path: base, redirect: go(section.listRoute), meta })
     if (list) router.addRoute({ path: `${base}/view/:viewType?`, redirect: go(section.listRoute), meta })
-    router.addRoute({ path: `${base}/:docname`, redirect: go(section.recordRoute), meta })
+    if (record) router.addRoute({ path: `${base}/:docname`, redirect: go(section.recordRoute), meta })
   }
 }
 
@@ -123,11 +129,12 @@ function show(to) {
   document.documentElement.toggleAttribute('data-msuite-page', Boolean(to.meta?.msuite))
   if (!to.meta?.msuite) {
     state.route = null
-    if (container) container.style.display = 'none'
+    // still there without a page: it draws the dialogs and tabs of ours in CRM's record pages
+    place(document.body)
     return
   }
   state.route = { name: to.name, params: { ...to.params }, fullPath: to.fullPath }
-  waitFor(mainColumn, 10000).then(place)
+  waitFor(mainColumn, 10000).then((column) => state.route && place(column))
 }
 
 // CRM's main column: the parent of its header bar, where its pages draw.
@@ -138,12 +145,11 @@ function mainColumn() {
 function place(column) {
   if (!container) {
     container = document.createElement('div')
-    container.className = 'flex min-h-0 flex-1 flex-col'
-    container.setAttribute('data-msuite-pages', '')
     makeApp().mount(container)
   }
   if (container.parentElement !== column) column.appendChild(container)
-  container.style.display = state.route ? '' : 'none'
+  container.className = state.route ? 'flex min-h-0 flex-1 flex-col' : 'contents'
+  container.toggleAttribute('data-msuite-pages', Boolean(state.route))
 }
 
 function makeApp() {
