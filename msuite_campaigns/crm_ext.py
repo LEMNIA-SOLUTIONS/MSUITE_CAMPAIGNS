@@ -149,17 +149,21 @@ def get_campaigns_access() -> dict:
 		dict: {"allowed": the subscription includes Campaigns,
 			"has_msuite_frontend": the MSuite editor for WhatsApp templates is there,
 			"has_whatsapp_flows": the site has WhatsApp flows and the user may read them,
-			"sidebar_doctypes": DocTypes with a row in CRM's own sidebar, hidden rows included}
+			"sidebar_doctypes": DocTypes with a row in CRM's own sidebar, hidden rows included,
+			"crm_lists": DocTypes that show in CRM's own list page}
 	"""
 	# perm: no data, only whether the site's plan includes Campaigns, which apps it has and what the user may open
 	from msuite_core.services.plans.plan_enforcer import is_product_enabled
 	from msuite_core.utils.apps import is_app_installed
+
+	from msuite_campaigns.setup.crm_list_scripts import doctypes_with_crm_list
 
 	return {
 		"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT)),
 		"has_msuite_frontend": is_app_installed("msuite_frontend"),
 		"has_whatsapp_flows": is_app_installed("msuite_whatsapp") and bool(frappe.has_permission("WhatsApp Flow", "read")),
 		"sidebar_doctypes": _crm_sidebar_doctypes(),
+		"crm_lists": doctypes_with_crm_list(),
 	}
 
 
@@ -175,3 +179,25 @@ def _crm_sidebar_doctypes() -> list[str]:
 		# The pages must open also when CRM changes this function
 		frappe.log_error(title="Could not read the rows of the CRM sidebar")
 		return []
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_list_view(**kwargs) -> dict:
+	"""CRM's `get_list_view`, without CRM's Delete on the Broadcasts and Recipients lists.
+
+	CRM's Delete can delete every record linked to the selected ones, for a broadcast its WhatsApp
+	conversation messages, and also deletes a broadcast that is sending. Those lists have our Delete
+	instead (crm_ext/src/crmLists.js).
+
+	Returns:
+		dict: what CRM's method returns.
+	"""
+	# perm: CRM's method checks the read permission
+	from crm.api.list_view import get_list_view as crm_get_list_view
+
+	from msuite_campaigns.setup.crm_list_scripts import doctypes_with_crm_list
+
+	res = frappe.call(crm_get_list_view, **kwargs)
+	if res.get("permissions") and kwargs.get("doctype") in doctypes_with_crm_list():
+		res["permissions"]["delete"] = False
+	return res

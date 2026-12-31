@@ -102,7 +102,8 @@ class TestPostOnlyMsuiteCampaigns(IntegrationTestCase):
 				self.assertIn(fn, frappe.whitelisted, f"{path} is not whitelisted")
 				allowed = frappe.allowed_http_methods_for_whitelisted_func.get(fn)
 				self.assertEqual(
-					allowed,
+					# a list, or a tuple from Frappe 16.69
+					list(allowed or []),
 					["POST"],
 					f"{path} allows {allowed}, expected ['POST']",
 				)

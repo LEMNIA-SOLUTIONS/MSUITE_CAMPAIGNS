@@ -57,6 +57,8 @@ export const SECTIONS = [
     label: 'Recipients',
     icon: 'users',
     doctype: 'Recipient List',
+    // from CRM 16.11 its list is CRM's own list page (see crmLists.js)
+    crmList: true,
     listRoute: 'Recipient Lists',
     recordRoute: 'Recipient List',
     path: '/recipient-lists',
@@ -83,6 +85,7 @@ export const SECTIONS = [
     label: 'Broadcasts',
     icon: 'send',
     doctype: 'Broadcast',
+    crmList: true,
     listRoute: 'Broadcasts',
     recordRoute: 'Broadcast',
     path: '/broadcasts',

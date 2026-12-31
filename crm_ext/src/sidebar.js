@@ -13,6 +13,7 @@ import LucideSend from '~icons/lucide/send'
 import LucideUsers from '~icons/lucide/users'
 import LucideWorkflow from '~icons/lucide/workflow'
 import { h, render } from 'vue'
+import { crmListSection } from './crmLists.js'
 import { SECTIONS, crmPath, sectionRouteNames } from './pages.js'
 import { campaignsAccess, loadCampaignsAccess } from './stores/access.js'
 
@@ -74,10 +75,11 @@ function crmRow(items, section, router) {
 
 function sync(router) {
   const items = crmItems()
-  const current = router.currentRoute.value.name
+  const route = router.currentRoute.value
+  const isOpen = (section) => sectionRouteNames(section).includes(route.name) || crmListSection(route) === section
   const crmRows = new Map(SECTIONS.map((section) => [section, crmRow(items, section, router)]))
   // CRM marks a row by its own address, not by the page that it leads to
-  for (const [section, row] of crmRows) if (row) setActive(row, sectionRouteNames(section).includes(current))
+  for (const [section, row] of crmRows) if (row) setActive(row, isOpen(section))
   const anchor = items.find((el) => el.textContent.trim() === tr(ANCHOR_LABEL))
   const ours = [...document.querySelectorAll(`[${MARK}]`)]
   if (!anchor) {
@@ -107,7 +109,7 @@ function sync(router) {
   }
   for (const el of document.querySelectorAll(`[${MARK}]`)) {
     const section = SECTIONS.find((s) => s.listRoute === el.getAttribute(MARK))
-    setActive(el, sectionRouteNames(section).includes(current))
+    setActive(el, isOpen(section))
   }
 }
 

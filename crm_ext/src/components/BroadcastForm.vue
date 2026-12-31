@@ -962,7 +962,11 @@ watch(
   () => {
     if (!onlyOneChannel.value || loading.value) return
     const row = rows[visibleChannelOptions.value[0].channel]
-    if (!row.enabled && editable.value) row.enabled = true
+    if (row.enabled || !editable.value) return
+    // the form's own choice, not a change to save
+    tracking = false
+    nextTick(() => (tracking = true))
+    row.enabled = true
   },
 )
 
@@ -1508,6 +1512,10 @@ function syncVariableRows() {
   }
 }
 
+const columnOptions = computed(() =>
+  [...PERSON_COLUMNS, ...listColumns.value].map((column) => ({ label: column.label, value: COLUMN_CHOICE + column.value })),
+)
+
 watch(
   // the map itself too: loading a draft replaces it
   () => [usedVariables.value, whatsappVariables.value, doc.reference_doctype, fieldOptions.value, columnOptions.value, editable.value, doc.template_variable_map],
@@ -1521,10 +1529,6 @@ function setReferenceDoctype(doctype) {
   // Field rows belonged to the old record type; list columns and fixed text still apply.
   doc.template_variable_map = doc.template_variable_map.filter((row) => row.fill_type !== FILL_FIELD)
 }
-
-const columnOptions = computed(() =>
-  [...PERSON_COLUMNS, ...listColumns.value].map((column) => ({ label: column.label, value: COLUMN_CHOICE + column.value })),
-)
 
 // "Fill with" offers Fixed text, the person's name, the list's columns, then the
 // record type's fields when one is picked.

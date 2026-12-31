@@ -16,6 +16,7 @@ from msuite_campaigns.broadcast.template_fixed_values import sync_custom_field a
 from msuite_campaigns.broadcast.whatsapp_template_switch import sync_custom_field as sync_template_disabled_field
 from msuite_campaigns.patches import copy_recipients_to_channel_message
 from msuite_campaigns.setup.campaign_fields import sync_marketing_campaign_custom_fields
+from msuite_campaigns.setup.crm_list_scripts import sync_crm_list_scripts
 from msuite_campaigns.setup.crm_sidebar import add_crm_sidebar_rows
 
 INBOX_APP = "msuite_inbox"  # owns Channel Message
@@ -53,5 +54,6 @@ def after_migrate() -> None:
 	sync_template_disabled_field()
 	sync_channel_message_broadcast_field()
 	add_crm_sidebar_rows()
+	sync_crm_list_scripts()
 	frappe.db.commit()
 	copy_recipients_to_channel_message.drop_old_table()

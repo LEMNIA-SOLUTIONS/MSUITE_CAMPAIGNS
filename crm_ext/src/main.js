@@ -5,6 +5,7 @@
 // in CRM's own view), and adds the sidebar items. On those routes it shows the
 // page, a separate small Vue app, in CRM's main column, under CRM's header.
 import App from './App.vue'
+import { startCrmLists } from './crmLists.js'
 import { ROUTES, SECTIONS, crmPath } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
@@ -76,6 +77,7 @@ function start(router) {
     }
   }
   for (const section of SECTIONS) openOurPages(router, section)
+  startCrmLists(router)
   // A navigation a guard stopped (such as leaving unsaved changes) stays put.
   router.afterEach((to, from, failure) => {
     if (!failure) show(to)
@@ -108,9 +110,11 @@ function openOurPages(router, section) {
     return { name, params: to.params.docname ? { docname: to.params.docname } : {}, query, hash: to.hash }
   }
   const meta = { msuite: true }
+  // the list of these can be CRM's own (see crmLists.js); a CRM without such lists has no address for it
+  const list = !section.crmList || !router.hasRoute('Generic List')
   for (const base of [path, `/app${path}`]) {
-    router.addRoute({ path: base, redirect: go(section.listRoute), meta })
-    router.addRoute({ path: `${base}/view/:viewType?`, redirect: go(section.listRoute), meta })
+    if (list) router.addRoute({ path: base, redirect: go(section.listRoute), meta })
+    if (list) router.addRoute({ path: `${base}/view/:viewType?`, redirect: go(section.listRoute), meta })
     router.addRoute({ path: `${base}/:docname`, redirect: go(section.recordRoute), meta })
   }
 }

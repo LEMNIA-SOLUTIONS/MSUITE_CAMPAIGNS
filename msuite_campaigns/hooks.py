@@ -14,6 +14,9 @@ after_migrate = "msuite_campaigns.setup.install.after_migrate"
 # Adds the Recipient List and Broadcast pages to Frappe CRM's /crm page (see crm_ext.py).
 after_request = ["msuite_campaigns.crm_ext.add_to_crm_page"]
 
+# CRM's Delete on its lists of Broadcasts and Recipients would take linked messages along (see crm_ext.py).
+override_whitelisted_methods = {"crm.api.list_view.get_list_view": "msuite_campaigns.crm_ext.get_list_view"}
+
 PE = "msuite_core.services.plans.plan_enforcer"
 _UNSUB = "msuite_campaigns.broadcast.crm_unsubscribe_flag"
 

@@ -14,6 +14,8 @@ export const campaignsAccess = reactive({
   hasWhatsAppFlows: false,
   // DocTypes that CRM's own sidebar has a row for, also when an admin hid that row
   sidebarDoctypes: [],
+  // DocTypes that show in CRM's own list page
+  crmLists: [],
 })
 
 let loading = null
@@ -26,6 +28,7 @@ export function loadCampaignsAccess() {
         campaignsAccess.hasMsuiteFrontend = Boolean(res?.has_msuite_frontend)
         campaignsAccess.hasWhatsAppFlows = Boolean(res?.has_whatsapp_flows)
         campaignsAccess.sidebarDoctypes = res?.sidebar_doctypes || []
+        campaignsAccess.crmLists = res?.crm_lists || []
       })
       .catch(() => {
         // Could not tell: leave the pages open rather than lock a paying client out

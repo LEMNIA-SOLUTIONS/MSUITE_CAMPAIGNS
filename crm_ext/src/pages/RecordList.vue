@@ -173,6 +173,7 @@ import LucideUpload from '~icons/lucide/upload'
 import LucideX from '~icons/lucide/x'
 import { globalStore } from '@/stores/global'
 import { statusLabel } from '@/utils'
+import { askToDelete } from '@/utils/deleteRecords.js'
 import { asFilter, inputType, toCondition } from '@/utils/quickFilters.js'
 import { Badge, Breadcrumbs, Checkbox, Dropdown, LoadingIndicator, Select, TextInput, call, dayjs, toast } from 'frappe-ui'
 import { computed, h, reactive, ref, watch } from 'vue'
@@ -357,81 +358,20 @@ function toggleAll() {
 }
 
 function confirmDelete() {
-  const count = selected.value.size
-  const what = __(props.section.label).toLowerCase()
-  $dialog({
-    title: __('Delete {0} {1}?', [count, what]),
-    message: props.section.deleteNote
-      ? __(props.section.deleteNote)
-      : __('This cannot be undone.'),
-    size: 'sm',
-    actions: [
-      { label: __('Keep them'), onClick: ({ close }) => close() },
-      {
-        label: __('Delete'),
-        variant: 'solid',
-        theme: 'red',
-        onClick: ({ close }) => {
-          close()
-          deleteSelected()
-        },
-      },
-    ],
-  })
-}
-
-async function deleteSelected(unlink = false) {
-  deleting.value = true
-  try {
-    const res = await call(props.section.deleteMethod, {
-      names: JSON.stringify([...selected.value]),
-      ...(unlink ? { unlink: 1 } : {}),
-    })
-    const deleted = Array.isArray(res?.deleted) ? res.deleted.length : Number(res?.deleted || 0)
-    const failed = res?.failed || []
-    // linked ones get their own question instead of an error
-    const linked = !unlink && props.section.unlinkNote ? failed.filter((f) => f.linked) : []
-    const others = failed.filter((f) => !linked.includes(f))
-    if (deleted) toast.success(__('Deleted {0}', [deleted]))
-    if (others.length) {
-      const titles = Object.fromEntries(rows.value.map((r) => [r.name, r[columns.value[0].key] || r.name]))
-      const lines = others.slice(0, 3).map((f) => `${titles[f.name] || f.name}: ${f.reason}`)
-      if (others.length > 3) lines.push(__('and {0} more', [others.length - 3]))
-      toast.error(__('Not deleted: {0}', [lines.join('; ')]))
-    }
-    // keep the ones that could not go selected, so they can be dealt with
-    selected.value = new Set(failed.map((f) => f.name))
-    if (linked.length) offerUnlink(linked.map((f) => f.name))
-  } catch (err) {
-    toast.error(err.messages?.[0] || __('Could not delete'))
-  } finally {
-    deleting.value = false
-    load()
-  }
-}
-
-// Some records are kept only because other records point at them: offer to
-// clear those references and delete again.
-function offerUnlink(names) {
-  const count = names.length
-  const what = __(props.section.label).toLowerCase()
-  $dialog({
-    title: __('Unlink and delete {0} {1}?', [count, what]),
-    message: __(props.section.unlinkNote),
-    size: 'sm',
-    actions: [
-      { label: __('Keep them'), onClick: ({ close }) => close() },
-      {
-        label: __('Unlink and delete'),
-        variant: 'solid',
-        theme: 'red',
-        onClick: ({ close }) => {
-          close()
-          selected.value = new Set(names)
-          deleteSelected(true)
-        },
-      },
-    ],
+  const titles = Object.fromEntries(rows.value.map((r) => [r.name, r[columns.value[0].key]]))
+  askToDelete({
+    section: props.section,
+    names: [...selected.value],
+    titleOf: (name) => titles[name],
+    dialog: $dialog,
+    toast,
+    onStart: () => (deleting.value = true),
+    onDone: (left) => {
+      // the ones that could not go stay selected, so they can be dealt with
+      selected.value = new Set(left)
+      deleting.value = false
+      load()
+    },
   })
 }
 
