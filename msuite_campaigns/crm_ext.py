@@ -183,11 +183,11 @@ def _crm_sidebar_doctypes() -> list[str]:
 
 @frappe.whitelist(methods=["GET", "POST"])
 def get_list_view(**kwargs) -> dict:
-	"""CRM's `get_list_view`, without CRM's Delete on the Broadcasts and Recipients lists.
+	"""CRM's `get_list_view`, without CRM's Delete on our lists (Broadcasts, Recipients, Unsubscribes).
 
 	CRM's Delete can delete every record linked to the selected ones, for a broadcast its WhatsApp
-	conversation messages, and also deletes a broadcast that is sending. Those lists have our Delete
-	instead (crm_ext/src/crmLists.js).
+	conversation messages, and also deletes a broadcast that is sending. After it, an unsubscribed address would
+	keep its opt-outs. Those lists have our Delete instead (crm_ext/src/crmLists.js).
 
 	Returns:
 		dict: what CRM's method returns.

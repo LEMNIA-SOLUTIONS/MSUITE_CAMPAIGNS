@@ -16,9 +16,11 @@ class TestCrmListScripts(IntegrationTestCase):
 		if not frappe.db.exists("DocType", scripts.FORM_SCRIPT):
 			self.skipTest("Frappe CRM is not installed")
 		scripts.sync_crm_list_scripts()
+		# also after a test that turned one off
+		frappe.db.set_value(scripts.FORM_SCRIPT, {"dt": ["in", scripts.LIST_DOCTYPES], "view": "List"}, "enabled", 1)
 
 	def test_adds_a_list_script_for_each_doctype(self):
-		for doctype, class_name in (("Broadcast", "Broadcast"), ("Recipient List", "RecipientList")):
+		for doctype, class_name in (("Broadcast", "Broadcast"), ("Recipient List", "RecipientList"), ("Email Unsubscribe", "EmailUnsubscribe")):
 			row = frappe.db.get_value(
 				scripts.FORM_SCRIPT, scripts.script_name(doctype), ["dt", "view", "script", "is_standard"], as_dict=True
 			)
@@ -36,9 +38,18 @@ class TestCrmListScripts(IntegrationTestCase):
 		with patch.dict(sys.modules, {"crm.fcrm.sidebar": None}):
 			self.assertEqual(scripts.doctypes_with_crm_list(), [])
 		with patch.dict(sys.modules, {"crm.fcrm.sidebar": SimpleNamespace(SIDEBAR="Frappe CRM")}):
-			self.assertEqual(scripts.doctypes_with_crm_list(), ["Broadcast", "Recipient List"])
+			self.assertEqual(scripts.doctypes_with_crm_list(), ["Broadcast", "Recipient List", "Email Unsubscribe"])
 			frappe.db.set_value(scripts.FORM_SCRIPT, scripts.script_name("Broadcast"), "enabled", 0)
-			self.assertEqual(scripts.doctypes_with_crm_list(), ["Recipient List"])
+			self.assertEqual(scripts.doctypes_with_crm_list(), ["Recipient List", "Email Unsubscribe"])
+
+	def test_leaves_out_a_list_the_user_may_not_read(self):
+		"""Only System Manager reads Email Unsubscribe; others keep our own Unsubscribes list."""
+		may_read = lambda doctype, ptype="read", *args, **kwargs: doctype != "Email Unsubscribe"
+		with (
+			patch.dict(sys.modules, {"crm.fcrm.sidebar": SimpleNamespace(SIDEBAR="Frappe CRM")}),
+			patch.object(frappe, "has_permission", side_effect=may_read),
+		):
+			self.assertEqual(scripts.doctypes_with_crm_list(), ["Broadcast", "Recipient List"])
 
 
 class TestGetListView(IntegrationTestCase):

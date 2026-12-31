@@ -1,4 +1,4 @@
-"""List scripts that fit Frappe CRM's own list page (CRM 16.11) to Broadcasts and Recipients.
+"""List scripts that fit Frappe CRM's own list page (CRM 16.11) to our lists.
 
 CRM reads them from CRM Form Script records. Each only calls crm_ext (src/crmLists.js), which
 opens our full page from the Create button and adds our Delete.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import frappe
 
 FORM_SCRIPT = "CRM Form Script"
-LIST_DOCTYPES = ("Broadcast", "Recipient List")
+LIST_DOCTYPES = ("Broadcast", "Recipient List", "Email Unsubscribe")
 
 
 def script_name(doctype: str) -> str:
@@ -66,7 +66,11 @@ def _sync(doctype: str) -> None:
 
 
 def doctypes_with_crm_list() -> list[str]:
-	"""The DocTypes that show in CRM's own list page here: CRM 16.11 or later, with the script on."""
+	"""The DocTypes that show in CRM's own list page here: CRM 16.11 or later, with the script on.
+
+	One that the user may not read is left out: CRM would say "Not permitted", while our own
+	Unsubscribes list is open to everyone who may read broadcasts.
+	"""
 	if not _crm_has_list_pages():
 		return []
 	on = set(
@@ -74,7 +78,7 @@ def doctypes_with_crm_list() -> list[str]:
 			FORM_SCRIPT, filters={"name": ["in", [script_name(d) for d in LIST_DOCTYPES]], "enabled": 1}, pluck="dt"
 		)
 	)
-	return [doctype for doctype in LIST_DOCTYPES if doctype in on]
+	return [doctype for doctype in LIST_DOCTYPES if doctype in on and frappe.has_permission(doctype, "read")]
 
 
 def _crm_has_list_pages() -> bool:

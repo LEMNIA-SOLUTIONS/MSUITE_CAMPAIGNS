@@ -115,7 +115,8 @@ export const SECTIONS = [
     unlinkNote: 'Messages sent by these broadcasts still point at them. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone.',
   },
   {
-    // Read-only: its own list page instead of RecordList
+    // Its own list page instead of RecordList; from CRM 16.11 CRM's, for those who may read the records
+    crmList: true,
     label: 'Unsubscribes',
     icon: 'mail-x',
     doctype: 'Email Unsubscribe',
@@ -124,6 +125,9 @@ export const SECTIONS = [
     path: '/unsubscribes',
     page: UnsubscribeList,
     form: UnsubscribeRecord,
+    searchField: 'email',
+    deleteMethod: 'msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes',
+    deleteNote: 'Broadcast emails will reach these addresses again: their email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone.',
   },
 ]
 

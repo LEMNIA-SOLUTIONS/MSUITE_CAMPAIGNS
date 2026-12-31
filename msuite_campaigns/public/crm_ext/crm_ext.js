@@ -41977,14 +41977,14 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 }, b$ = { class: "flex justify-end gap-2" }, x$ = {
 	key: 0,
 	class: "fixed bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-outline-gray-2 bg-surface-modal px-4 py-2 shadow-xl"
-}, S$ = { class: "text-base text-ink-gray-8" }, C$ = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribes", w$ = 50, T$ = "msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes", E$ = "__any__", D$ = {
+}, S$ = { class: "text-base text-ink-gray-8" }, C$ = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribes", w$ = 50, T$ = "__any__", E$ = {
 	__name: "UnsubscribeList",
 	props: { section: {
 		type: Object,
 		required: !0
 	} },
 	setup(e) {
-		let t = uS(), n = /* @__PURE__ */ I([]), r = /* @__PURE__ */ I(null), a = [{
+		let t = e, n = uS(), r = /* @__PURE__ */ I([]), a = /* @__PURE__ */ I(null), s = [{
 			key: "email",
 			label: "Email",
 			type: "text",
@@ -41994,78 +41994,78 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 			label: "From broadcast",
 			type: "text",
 			options: []
-		}], s = /* @__PURE__ */ I(null), c = Q(() => s.value || a), l = /* @__PURE__ */ ut({});
-		async function u() {
+		}], c = /* @__PURE__ */ I(null), l = Q(() => c.value || s), u = /* @__PURE__ */ ut({});
+		async function d() {
 			try {
 				let e = await yP("msuite_campaigns.crm_ext.get_list_quick_filters", { doctype: "Email Unsubscribe" });
-				s.value = e?.customized ? (e.filters || []).map(ZR) : null;
+				c.value = e?.customized ? (e.filters || []).map(ZR) : null;
 			} catch {
-				s.value = null;
+				c.value = null;
 			}
-			for (let e of Object.keys(l)) c.value.some((t) => t.key === e) || delete l[e];
+			for (let e of Object.keys(u)) l.value.some((t) => t.key === e) || delete u[e];
 		}
-		u();
-		function d(e) {
-			let t = String(l[e.key] || "").trim();
-			return t === E$ ? "" : t;
-		}
-		function f() {
-			return Object.fromEntries(c.value.map((e) => [e.key, d(e)]).filter(([, e]) => e));
+		d();
+		function f(e) {
+			let t = String(u[e.key] || "").trim();
+			return t === T$ ? "" : t;
 		}
 		function p() {
-			for (let e of c.value) l[e.key] = "";
+			return Object.fromEntries(l.value.map((e) => [e.key, f(e)]).filter(([, e]) => e));
 		}
-		let m = Q(() => JSON.stringify(f()) === "{}" ? "" : JSON.stringify(f())), h = /* @__PURE__ */ I(!1), g = /* @__PURE__ */ I(!1), _ = /* @__PURE__ */ I("Excel"), v = /* @__PURE__ */ I("selected");
-		function y() {
-			v.value = k.value.size ? "selected" : "all", g.value = !0;
+		function m() {
+			for (let e of l.value) u[e.key] = "";
 		}
+		let h = Q(() => JSON.stringify(p()) === "{}" ? "" : JSON.stringify(p())), g = /* @__PURE__ */ I(!1), _ = /* @__PURE__ */ I(!1), v = /* @__PURE__ */ I("Excel"), y = /* @__PURE__ */ I("selected");
 		function b() {
-			return v.value === "selected" && k.value.size > 0;
+			y.value = A.value.size ? "selected" : "all", _.value = !0;
 		}
-		let x = /* @__PURE__ */ ut({
+		function x() {
+			return y.value === "selected" && A.value.size > 0;
+		}
+		let S = /* @__PURE__ */ ut({
 			open: !1,
 			email: "",
 			error: "",
 			busy: !1
 		});
-		function S() {
-			Object.assign(x, {
+		function C() {
+			Object.assign(S, {
 				open: !0,
 				email: "",
 				error: "",
 				busy: !1
 			});
 		}
-		async function C() {
-			let e = x.email.trim();
+		async function w() {
+			let e = S.email.trim();
 			if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) {
-				x.error = __("Enter a valid email address");
+				S.error = __("Enter a valid email address");
 				return;
 			}
-			x.busy = !0;
+			S.busy = !0;
 			try {
-				let n = await yP("msuite_campaigns.broadcast.api.v1.unsubscribes.add_unsubscribe", { email: e });
-				x.open = !1, lP.success(__("{0} is unsubscribed", [e])), n?.name ? t.push({
+				let t = await yP("msuite_campaigns.broadcast.api.v1.unsubscribes.add_unsubscribe", { email: e });
+				S.open = !1, lP.success(__("{0} is unsubscribed", [e])), t?.name ? n.push({
 					name: "Unsubscribe",
-					params: { docname: n.name }
+					params: { docname: t.name }
 				}) : de();
 			} catch (t) {
-				x.error = t.messages?.[0] || __("Could not unsubscribe {0}", [e]);
+				S.error = t.messages?.[0] || __("Could not unsubscribe {0}", [e]);
 			} finally {
-				x.busy = !1;
+				S.busy = !1;
 			}
 		}
-		function w(e, n) {
-			e.metaKey || e.ctrlKey || (e.preventDefault(), t.push({
+		function T(e, t) {
+			e.metaKey || e.ctrlKey || (e.preventDefault(), n.push({
 				name: "Lead",
-				params: { leadId: n }
+				params: { leadId: t }
 			}));
 		}
-		let T = Q(() => [
+		let ee = Q(() => [
 			{
 				label: __("Import"),
 				icon: () => Y(BR, { class: "size-4" }),
-				onClick: () => t.push({
+				onClick: () => n.push({
 					name: "NewDataImport",
 					params: { doctype: "Email Unsubscribe" }
 				})
@@ -42073,25 +42073,25 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 			{
 				label: __("Export"),
 				icon: () => Y(WR, { class: "size-4" }),
-				onClick: y
+				onClick: b
 			},
 			{
 				label: __("Customize Quick Filters"),
 				icon: () => Y(UR, { class: "size-4" }),
-				onClick: () => h.value = !0
+				onClick: () => g.value = !0
 			}
 		]);
-		function ee() {
-			let e = new URLSearchParams(b() ? {
-				file_format: _.value,
-				names: JSON.stringify([...k.value])
+		function E() {
+			let e = new URLSearchParams(x() ? {
+				file_format: v.value,
+				names: JSON.stringify([...A.value])
 			} : {
-				file_format: _.value,
-				filters: JSON.stringify(f())
+				file_format: v.value,
+				filters: JSON.stringify(p())
 			});
-			window.location.href = `/api/method/msuite_campaigns.broadcast.api.v1.unsubscribes.export_unsubscribes?${e}`, g.value = !1;
+			window.location.href = `/api/method/msuite_campaigns.broadcast.api.v1.unsubscribes.export_unsubscribes?${e}`, _.value = !1;
 		}
-		let E = /* @__PURE__ */ I(!1), D = /* @__PURE__ */ I(!1), { $dialog: O } = JR(), k = /* @__PURE__ */ I(/* @__PURE__ */ new Set()), A = /* @__PURE__ */ I(!1), j = [
+		let D = /* @__PURE__ */ I(!1), O = /* @__PURE__ */ I(!1), { $dialog: k } = JR(), A = /* @__PURE__ */ I(/* @__PURE__ */ new Set()), j = /* @__PURE__ */ I(!1), M = [
 			{
 				key: "email",
 				label: "Email",
@@ -42122,82 +42122,62 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 				label: "Reference Name",
 				width: "1.2fr"
 			}
-		], M = j.slice(0, 4), N = document.cookie.match(/(?:^|; )user_id=([^;]*)/), te = `msuite:columns:${N ? decodeURIComponent(N[1]) : "Guest"}:Email Unsubscribe`;
-		function ne() {
+		], N = M.slice(0, 4), te = document.cookie.match(/(?:^|; )user_id=([^;]*)/), ne = `msuite:columns:${te ? decodeURIComponent(te[1]) : "Guest"}:Email Unsubscribe`;
+		function P() {
 			try {
-				let e = JSON.parse(localStorage.getItem(te) || "null"), t = Array.isArray(e) ? e.map((e) => j.find((t) => t.key === e)).filter(Boolean) : [];
+				let e = JSON.parse(localStorage.getItem(ne) || "null"), t = Array.isArray(e) ? e.map((e) => M.find((t) => t.key === e)).filter(Boolean) : [];
 				return t.length ? t : null;
 			} catch {
 				return null;
 			}
 		}
-		let P = /* @__PURE__ */ I(ne() || M);
-		function re(e) {
-			P.value = e.map((e) => j.find((t) => t.key === e.key)).filter(Boolean);
-			let t = P.value.map((e) => e.key);
-			JSON.stringify(t) === JSON.stringify(M.map((e) => e.key)) ? localStorage.removeItem(te) : localStorage.setItem(te, JSON.stringify(t));
+		let re = /* @__PURE__ */ I(P() || N);
+		function ie(e) {
+			re.value = e.map((e) => M.find((t) => t.key === e.key)).filter(Boolean);
+			let t = re.value.map((e) => e.key);
+			JSON.stringify(t) === JSON.stringify(N.map((e) => e.key)) ? localStorage.removeItem(ne) : localStorage.setItem(ne, JSON.stringify(t));
 		}
-		let ie = Q(() => ({ gridTemplateColumns: [...D.value ? ["1rem"] : [], ...P.value.map((e) => `minmax(0,${e.width})`)].join(" ") })), ae = Q(() => n.value.length > 0 && n.value.every((e) => k.value.has(e.name))), oe = Q(() => n.value.some((e) => k.value.has(e.name)));
-		function se(e) {
-			let t = new Set(k.value);
-			t.has(e) ? t.delete(e) : t.add(e), k.value = t;
-		}
-		function ce() {
-			k.value = ae.value ? /* @__PURE__ */ new Set() : new Set(n.value.map((e) => e.name));
+		let ae = Q(() => ({ gridTemplateColumns: [...O.value ? ["1rem"] : [], ...re.value.map((e) => `minmax(0,${e.width})`)].join(" ") })), oe = Q(() => r.value.length > 0 && r.value.every((e) => A.value.has(e.name))), se = Q(() => r.value.some((e) => A.value.has(e.name)));
+		function ce(e) {
+			let t = new Set(A.value);
+			t.has(e) ? t.delete(e) : t.add(e), A.value = t;
 		}
 		function le() {
-			let e = k.value.size;
-			O({
-				title: __("Delete {0} unsubscribes?", [e]),
-				message: __("Broadcast emails will reach these addresses again: their email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone."),
-				size: "sm",
-				actions: [{
-					label: __("Keep them"),
-					onClick: ({ close: e }) => e()
-				}, {
-					label: __("Delete"),
-					variant: "solid",
-					theme: "red",
-					onClick: ({ close: e }) => {
-						e(), ue();
-					}
-				}]
+			A.value = oe.value ? /* @__PURE__ */ new Set() : new Set(r.value.map((e) => e.name));
+		}
+		function ue() {
+			let e = Object.fromEntries(r.value.map((e) => [e.name, e.email]));
+			YR({
+				section: t.section,
+				names: [...A.value],
+				titleOf: (t) => e[t],
+				dialog: k,
+				toast: lP,
+				onStart: () => j.value = !0,
+				onDone: (e) => {
+					A.value = new Set(e), j.value = !1, de();
+				}
 			});
 		}
-		async function ue() {
-			A.value = !0;
-			try {
-				let e = await yP(T$, { names: JSON.stringify([...k.value]) }), t = e?.failed || [];
-				if (e?.deleted?.length && lP.success(__("Deleted {0}", [e.deleted.length])), t.length) {
-					let e = Object.fromEntries(n.value.map((e) => [e.name, e.email]));
-					lP.error(__("Not deleted: {0}", [t.map((t) => `${e[t.name] || t.name}: ${t.reason}`).join("; ")]));
-				}
-				k.value = new Set(t.map((e) => e.name));
-			} catch (e) {
-				lP.error(e.messages?.[0] || __("Could not delete"));
-			} finally {
-				A.value = !1, de();
-			}
-		}
 		async function de(e = !1) {
-			E.value = !0;
-			let t = m.value;
+			D.value = !0;
+			let t = h.value;
 			try {
-				let i = await yP(C$, {
-					filters: JSON.stringify(f()),
-					start: e ? n.value.length : 0,
+				let n = await yP(C$, {
+					filters: JSON.stringify(p()),
+					start: e ? r.value.length : 0,
 					length: w$
 				});
-				if (t !== m.value) return;
-				n.value = e ? [...n.value, ...i?.rows || []] : i?.rows || [], r.value = i?.total || 0, D.value = !!i?.can_delete;
+				if (t !== h.value) return;
+				r.value = e ? [...r.value, ...n?.rows || []] : n?.rows || [], a.value = n?.total || 0, O.value = !!n?.can_delete;
 			} catch (e) {
 				lP.error(e.messages?.[0] || __("Could not load the list"));
 			} finally {
-				E.value = !1;
+				D.value = !1;
 			}
 		}
 		let fe = null;
-		z(m, () => {
+		z(h, () => {
 			clearTimeout(fe), fe = setTimeout(() => de(), 300);
 		}), de();
 		function pe(e) {
@@ -42210,36 +42190,36 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 			};
 		}
 		function he(e) {
-			return t.resolve(me(e)).href;
+			return n.resolve(me(e)).href;
 		}
-		function ge(e, n) {
+		function ge(e, t) {
 			let r = {
 				name: "Unsubscribe",
-				params: { docname: n }
+				params: { docname: t }
 			};
 			if (e.metaKey || e.ctrlKey) {
-				window.open(t.resolve(r).href, "_blank");
+				window.open(n.resolve(r).href, "_blank");
 				return;
 			}
-			t.push(r);
+			n.push(r);
 		}
-		function _e(e, n) {
-			e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || (e.preventDefault(), t.push(me(n)));
+		function _e(e, t) {
+			e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || (e.preventDefault(), n.push(me(t)));
 		}
-		return (t, a) => {
-			let s = Wr("Button"), d = Wr("FormControl"), f = Wr("Dialog");
+		return (t, n) => {
+			let s = Wr("Button"), c = Wr("FormControl"), f = Wr("Dialog");
 			return U(), W(X, null, [
 				Z(wu, null, {
 					"left-header": R(() => [Z(L(UF), { items: [{ label: t.__(e.section.label) }] }, null, 8, ["items"])]),
 					"right-header": R(() => [Z(s, {
 						variant: "solid",
 						label: t.__("Add"),
-						onClick: S
+						onClick: C
 					}, {
 						prefix: R(() => [Z(L(Ou), { class: "size-4" })]),
 						_: 1
 					}, 8, ["label"]), Z(L(OF), {
-						options: T.value,
+						options: ee.value,
 						placement: "right"
 					}, {
 						default: R(() => [Z(s, {
@@ -42254,13 +42234,13 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 					_: 1
 				}),
 				K("div", $Q, [K("div", e$, [
-					(U(!0), W(X, null, V(c.value, (e) => (U(), W(X, { key: e.key }, [e.type === "select" ? (U(), W("div", t$, [Z(L(XE), {
-						modelValue: l[e.key],
-						"onUpdate:modelValue": (t) => l[e.key] = t,
+					(U(!0), W(X, null, V(l.value, (e) => (U(), W(X, { key: e.key }, [e.type === "select" ? (U(), W("div", t$, [Z(L(XE), {
+						modelValue: u[e.key],
+						"onUpdate:modelValue": (t) => u[e.key] = t,
 						placeholder: t.__(e.label),
 						options: [{
 							label: t.__("Any {0}", [t.__(e.label).toLowerCase()]),
-							value: E$
+							value: T$
 						}, ...e.options.map((e) => ({
 							label: t.__(e.label),
 							value: e.value
@@ -42271,8 +42251,8 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 						"placeholder",
 						"options"
 					])])) : (U(), W("div", n$, [Z(L(Jw), {
-						modelValue: l[e.key],
-						"onUpdate:modelValue": (t) => l[e.key] = t,
+						modelValue: u[e.key],
+						"onUpdate:modelValue": (t) => u[e.key] = t,
 						type: L(QR)(e),
 						placeholder: t.__(e.label),
 						title: t.__(e.label)
@@ -42283,20 +42263,20 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 						"placeholder",
 						"title"
 					])]))], 64))), 128)),
-					m.value ? (U(), G(s, {
+					h.value ? (U(), G(s, {
 						key: 0,
 						variant: "ghost",
 						label: t.__("Clear"),
-						onClick: p
+						onClick: m
 					}, null, 8, ["label"])) : q("", !0),
-					K("span", r$, F(r.value === null ? "" : t.__("{0} unsubscribed", [r.value])), 1),
+					K("span", r$, F(a.value === null ? "" : t.__("{0} unsubscribed", [a.value])), 1),
 					Z(s, {
 						"aria-label": t.__("Reload"),
 						title: t.__("Reload"),
-						loading: E.value,
-						onClick: a[0] ||= (e) => de()
+						loading: D.value,
+						onClick: n[0] ||= (e) => de()
 					}, {
-						default: R(() => [E.value ? q("", !0) : (U(), G(L(zR), {
+						default: R(() => [D.value ? q("", !0) : (U(), G(L(zR), {
 							key: 0,
 							class: "size-4"
 						}))]),
@@ -42307,47 +42287,47 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 						"loading"
 					]),
 					Z(_I, {
-						columns: P.value,
-						available: j,
-						defaults: L(M),
-						"onUpdate:columns": re
+						columns: re.value,
+						available: M,
+						defaults: L(N),
+						"onUpdate:columns": ie
 					}, null, 8, ["columns", "defaults"])
-				]), K("div", i$, [E.value && !n.value.length ? (U(), W("div", a$, [Z(L(CS), { class: "size-5" })])) : n.value.length ? (U(), W("div", l$, [
+				]), K("div", i$, [D.value && !r.value.length ? (U(), W("div", a$, [Z(L(CS), { class: "size-5" })])) : r.value.length ? (U(), W("div", l$, [
 					K("div", {
 						class: "grid items-center gap-3 border-b border-outline-gray-2 bg-surface-gray-1 px-4 py-2 text-sm text-ink-gray-6",
-						style: i(ie.value)
-					}, [D.value ? (U(), G(L(dD), {
+						style: i(ae.value)
+					}, [O.value ? (U(), G(L(dD), {
 						key: 0,
-						"model-value": ae.value,
-						indeterminate: oe.value && !ae.value,
+						"model-value": oe.value,
+						indeterminate: se.value && !oe.value,
 						"aria-label": t.__("Select all"),
-						"onUpdate:modelValue": ce
+						"onUpdate:modelValue": le
 					}, null, 8, [
 						"model-value",
 						"indeterminate",
 						"aria-label"
-					])) : q("", !0), (U(!0), W(X, null, V(P.value, (e) => (U(), W("span", {
+					])) : q("", !0), (U(!0), W(X, null, V(re.value, (e) => (U(), W("span", {
 						key: e.key,
 						class: "truncate"
 					}, F(t.__(e.label)), 1))), 128))], 4),
-					(U(!0), W(X, null, V(n.value, (e) => (U(), W("div", {
+					(U(!0), W(X, null, V(r.value, (e) => (U(), W("div", {
 						key: e.name,
 						role: "link",
 						tabindex: "0",
 						class: "grid cursor-pointer items-center gap-3 border-b border-outline-gray-1 px-4 py-2.5 text-base text-ink-gray-8 last:border-b-0 hover:bg-surface-gray-1",
-						style: i(ie.value),
+						style: i(ae.value),
 						onClick: (t) => ge(t, e.name),
 						onKeydown: nu((t) => ge(t, e.name), ["enter"])
-					}, [D.value ? (U(), W("span", {
+					}, [O.value ? (U(), W("span", {
 						key: 0,
 						class: "flex items-center",
-						onClick: eu((t) => se(e.name), ["stop"])
+						onClick: eu((t) => ce(e.name), ["stop"])
 					}, [Z(L(dD), {
 						class: "pointer-events-none",
-						"model-value": k.value.has(e.name),
+						"model-value": A.value.has(e.name),
 						"aria-label": t.__("Select"),
 						tabindex: "-1"
-					}, null, 8, ["model-value", "aria-label"])], 8, d$)) : q("", !0), (U(!0), W(X, null, V(P.value, (t, n) => (U(), W("span", {
+					}, null, 8, ["model-value", "aria-label"])], 8, d$)) : q("", !0), (U(!0), W(X, null, V(re.value, (t, n) => (U(), W("span", {
 						key: t.key,
 						class: o(["truncate", n === 0 && "font-medium text-ink-gray-9"]),
 						title: t.key === "email" ? e.email : void 0
@@ -42360,44 +42340,44 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 						key: 2,
 						href: `/crm/leads/${encodeURIComponent(e.lead)}`,
 						class: "text-ink-blue-link hover:underline",
-						onClick: eu((t) => w(t, e.lead), ["stop"])
+						onClick: eu((t) => T(t, e.lead), ["stop"])
 					}, F(e.lead_title || e.lead), 9, m$)) : (U(), W(X, { key: 3 }, [ba(F(e[t.key] || "—"), 1)], 64))], 10, f$))), 128))], 44, u$))), 128)),
-					n.value.length < r.value ? (U(), W("button", {
+					r.value.length < a.value ? (U(), W("button", {
 						key: 0,
 						type: "button",
 						class: "w-full py-2 text-sm text-ink-gray-7 hover:bg-surface-gray-1",
-						onClick: a[1] ||= (e) => de(!0)
-					}, F(t.__("Show more ({0} left)", [r.value - n.value.length])), 1)) : q("", !0)
-				])) : (U(), W("div", o$, [K("span", s$, F(m.value ? t.__("Nothing matches these filters") : t.__("No one has unsubscribed yet")), 1), m.value ? q("", !0) : (U(), W("span", c$, F(t.__("People who click Unsubscribe in a broadcast email show here.")), 1))]))])]),
+						onClick: n[1] ||= (e) => de(!0)
+					}, F(t.__("Show more ({0} left)", [a.value - r.value.length])), 1)) : q("", !0)
+				])) : (U(), W("div", o$, [K("span", s$, F(h.value ? t.__("Nothing matches these filters") : t.__("No one has unsubscribed yet")), 1), h.value ? q("", !0) : (U(), W("span", c$, F(t.__("People who click Unsubscribe in a broadcast email show here.")), 1))]))])]),
 				Z(wI, {
-					modelValue: h.value,
-					"onUpdate:modelValue": a[2] ||= (e) => h.value = e,
+					modelValue: g.value,
+					"onUpdate:modelValue": n[2] ||= (e) => g.value = e,
 					doctype: "Email Unsubscribe",
 					label: e.section.label,
-					current: c.value.map((e) => ({
+					current: l.value.map((e) => ({
 						fieldname: e.key,
 						label: e.label
 					})),
-					onSaved: u
+					onSaved: d
 				}, null, 8, [
 					"modelValue",
 					"label",
 					"current"
 				]),
 				Z(f, {
-					open: x.open,
-					"onUpdate:open": a[6] ||= (e) => x.open = e,
+					open: S.open,
+					"onUpdate:open": n[6] ||= (e) => S.open = e,
 					title: t.__("Unsubscribe an address"),
 					size: "sm"
 				}, {
-					default: R(() => [K("div", h$, [Z(d, {
-						modelValue: x.email,
-						"onUpdate:modelValue": [a[3] ||= (e) => x.email = e, a[4] ||= (e) => x.error = ""],
+					default: R(() => [K("div", h$, [Z(c, {
+						modelValue: S.email,
+						"onUpdate:modelValue": [n[3] ||= (e) => S.email = e, n[4] ||= (e) => S.error = ""],
 						type: "email",
 						label: t.__("Email"),
 						placeholder: t.__("name@example.com"),
-						error: x.error || void 0,
-						onKeydown: nu(eu(C, ["prevent"]), ["enter"])
+						error: S.error || void 0,
+						onKeydown: nu(eu(w, ["prevent"]), ["enter"])
 					}, null, 8, [
 						"modelValue",
 						"label",
@@ -42407,24 +42387,24 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 					]), K("span", g$, F(t.__("No broadcast emails go to this address, and its leads and contacts are marked unsubscribed.")), 1)])]),
 					actions: R(() => [K("div", _$, [Z(s, {
 						label: t.__("Cancel"),
-						onClick: a[5] ||= (e) => x.open = !1
+						onClick: n[5] ||= (e) => S.open = !1
 					}, null, 8, ["label"]), Z(s, {
 						variant: "solid",
 						label: t.__("Unsubscribe"),
-						loading: x.busy,
-						onClick: C
+						loading: S.busy,
+						onClick: w
 					}, null, 8, ["label", "loading"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
 				Z(f, {
-					open: g.value,
-					"onUpdate:open": a[10] ||= (e) => g.value = e,
+					open: _.value,
+					"onUpdate:open": n[10] ||= (e) => _.value = e,
 					title: t.__("Export {0}", [t.__(e.section.label)]),
 					size: "sm"
 				}, {
-					default: R(() => [K("div", v$, [Z(d, {
-						modelValue: _.value,
-						"onUpdate:modelValue": a[7] ||= (e) => _.value = e,
+					default: R(() => [K("div", v$, [Z(c, {
+						modelValue: v.value,
+						"onUpdate:modelValue": n[7] ||= (e) => v.value = e,
 						type: "select",
 						label: t.__("Format"),
 						options: [{
@@ -42434,51 +42414,51 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 							label: "CSV",
 							value: "CSV"
 						}]
-					}, null, 8, ["modelValue", "label"]), k.value.size ? (U(), G(d, {
+					}, null, 8, ["modelValue", "label"]), A.value.size ? (U(), G(c, {
 						key: 0,
-						modelValue: v.value,
-						"onUpdate:modelValue": a[8] ||= (e) => v.value = e,
+						modelValue: y.value,
+						"onUpdate:modelValue": n[8] ||= (e) => y.value = e,
 						type: "select",
 						label: t.__("Records"),
 						options: [{
-							label: t.__("Selected ({0})", [k.value.size]),
+							label: t.__("Selected ({0})", [A.value.size]),
 							value: "selected"
 						}, {
-							label: m.value ? t.__("All matching the filters ({0})", [r.value]) : t.__("All ({0})", [r.value]),
+							label: h.value ? t.__("All matching the filters ({0})", [a.value]) : t.__("All ({0})", [a.value]),
 							value: "all"
 						}]
 					}, null, 8, [
 						"modelValue",
 						"label",
 						"options"
-					])) : (U(), W("p", y$, F(m.value ? t.__("Exports the {0} unsubscribes that match the filters.", [r.value]) : t.__("Exports all {0} unsubscribes.", [r.value])), 1))])]),
+					])) : (U(), W("p", y$, F(h.value ? t.__("Exports the {0} unsubscribes that match the filters.", [a.value]) : t.__("Exports all {0} unsubscribes.", [a.value])), 1))])]),
 					actions: R(() => [K("div", b$, [Z(s, {
 						label: t.__("Cancel"),
-						onClick: a[9] ||= (e) => g.value = !1
+						onClick: n[9] ||= (e) => _.value = !1
 					}, null, 8, ["label"]), Z(s, {
 						variant: "solid",
 						label: t.__("Download"),
-						disabled: !r.value,
-						onClick: ee
+						disabled: !a.value,
+						onClick: E
 					}, null, 8, ["label", "disabled"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
-				k.value.size ? (U(), W("div", x$, [
-					K("span", S$, F(t.__("{0} selected", [k.value.size])), 1),
+				A.value.size ? (U(), W("div", x$, [
+					K("span", S$, F(t.__("{0} selected", [A.value.size])), 1),
 					Z(s, {
 						label: t.__("Export"),
-						onClick: y
+						onClick: b
 					}, null, 8, ["label"]),
 					Z(s, {
 						theme: "red",
 						label: t.__("Delete"),
-						loading: A.value,
-						onClick: le
+						loading: j.value,
+						onClick: ue
 					}, null, 8, ["label", "loading"]),
 					Z(s, {
 						variant: "ghost",
 						"aria-label": t.__("Clear selection"),
-						onClick: a[11] ||= (e) => k.value = /* @__PURE__ */ new Set()
+						onClick: n[11] ||= (e) => A.value = /* @__PURE__ */ new Set()
 					}, {
 						default: R(() => [Z(L(Au), { class: "size-4" })]),
 						_: 1
@@ -42489,28 +42469,28 @@ var $Q = { class: "flex min-h-0 flex-1 flex-col" }, e$ = { class: "flex flex-wra
 	}
 };
 $(), wS(), IA(), gS();
-var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 overflow-y-auto p-5" }, A$ = {
+var D$ = { class: "flex items-center gap-2" }, O$ = { class: "min-h-0 flex-1 overflow-y-auto p-5" }, k$ = {
 	key: 0,
 	class: "flex justify-center py-16 text-ink-gray-5"
-}, j$ = {
+}, A$ = {
 	key: 2,
 	class: "flex max-w-2xl flex-col gap-4"
-}, M$ = { class: "rounded-xl border border-outline-gray-2" }, N$ = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, P$ = { class: "text-base font-semibold text-ink-gray-9" }, F$ = {
+}, j$ = { class: "rounded-xl border border-outline-gray-2" }, M$ = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, N$ = { class: "text-base font-semibold text-ink-gray-9" }, P$ = {
 	key: 0,
 	class: "flex flex-col gap-4 px-5 py-4"
-}, I$ = { class: "-mt-2 text-sm text-ink-gray-5" }, L$ = {
+}, F$ = { class: "-mt-2 text-sm text-ink-gray-5" }, I$ = {
 	key: 1,
 	class: "px-5 py-2"
-}, R$ = { class: "shrink-0 text-ink-gray-6" }, z$ = { class: "min-w-0 truncate text-right text-ink-gray-9" }, B$ = ["href", "onClick"], V$ = {
+}, L$ = { class: "shrink-0 text-ink-gray-6" }, R$ = { class: "min-w-0 truncate text-right text-ink-gray-9" }, z$ = ["href", "onClick"], B$ = {
 	key: 1,
 	class: "inline-flex items-center gap-2"
-}, H$ = { class: "text-ink-gray-6" }, U$ = ["checked"], W$ = { class: "rounded-xl border border-outline-gray-2" }, G$ = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, K$ = { class: "text-base font-semibold text-ink-gray-9" }, q$ = {
+}, V$ = { class: "text-ink-gray-6" }, H$ = ["checked"], U$ = { class: "rounded-xl border border-outline-gray-2" }, W$ = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, G$ = { class: "text-base font-semibold text-ink-gray-9" }, K$ = {
 	key: 0,
 	class: "px-5 py-3 text-base text-ink-gray-5"
-}, J$ = {
+}, q$ = {
 	key: 1,
 	class: "px-5 py-2"
-}, Y$ = { class: "shrink-0 text-ink-gray-6" }, X$ = { class: "min-w-0 truncate text-right" }, Z$ = { class: "rounded-xl border border-outline-gray-2" }, Q$ = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, $$ = { class: "text-base font-semibold text-ink-gray-9" }, e1 = { class: "px-5 py-2" }, t1 = { class: "shrink-0 text-ink-gray-6" }, n1 = { class: "min-w-0 truncate text-right text-ink-gray-9" }, r1 = ["href", "onClick"], i1 = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribe", a1 = "msuite_campaigns.broadcast.api.v1.unsubscribes.save_unsubscribe", o1 = [
+}, J$ = { class: "shrink-0 text-ink-gray-6" }, Y$ = { class: "min-w-0 truncate text-right" }, X$ = { class: "rounded-xl border border-outline-gray-2" }, Z$ = { class: "border-b border-outline-gray-2 px-5 py-3.5" }, Q$ = { class: "text-base font-semibold text-ink-gray-9" }, $$ = { class: "px-5 py-2" }, e1 = { class: "shrink-0 text-ink-gray-6" }, t1 = { class: "min-w-0 truncate text-right text-ink-gray-9" }, n1 = ["href", "onClick"], r1 = "msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribe", i1 = "msuite_campaigns.broadcast.api.v1.unsubscribes.save_unsubscribe", a1 = [
 	{
 		label: "Templates",
 		icon: "file-text",
@@ -42734,13 +42714,14 @@ var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 ove
 		unlinkNote: "Messages sent by these broadcasts still point at them. The messages are kept, but they will no longer show which broadcast sent them. This cannot be undone."
 	},
 	{
+		crmList: !0,
 		label: "Unsubscribes",
 		icon: "mail-x",
 		doctype: "Email Unsubscribe",
 		listRoute: "Unsubscribes",
 		recordRoute: "Unsubscribe",
 		path: "/unsubscribes",
-		page: D$,
+		page: E$,
 		form: {
 			__name: "UnsubscribeRecord",
 			props: { docname: {
@@ -42815,7 +42796,7 @@ var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 ove
 				});
 				async function h() {
 					try {
-						a.value = await yP(i1, { name: t.docname }), Object.assign(o, {
+						a.value = await yP(r1, { name: t.docname }), Object.assign(o, {
 							email: a.value.email || "",
 							reference_doctype: a.value.reference_doctype || "",
 							reference_name: a.value.reference_name || "",
@@ -42858,7 +42839,7 @@ var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 ove
 				async function _(e) {
 					c.value = !0;
 					try {
-						let n = await yP(a1, {
+						let n = await yP(i1, {
 							name: t.docname,
 							values: e
 						});
@@ -42952,7 +42933,7 @@ var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 ove
 				return (e, t) => {
 					let n = Wr("Button"), r = Wr("ErrorMessage"), i = Wr("FormControl"), d = Wr("router-link");
 					return U(), W(X, null, [Z(wu, null, Yr({
-						"left-header": R(() => [K("div", O$, [Z(L(UF), { items: u.value }, null, 8, ["items"]), f.value ? (U(), G(L(ZP), {
+						"left-header": R(() => [K("div", D$, [Z(L(UF), { items: u.value }, null, 8, ["items"]), f.value ? (U(), G(L(ZP), {
 							key: 0,
 							variant: "subtle",
 							theme: "orange",
@@ -42989,11 +42970,11 @@ var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 ove
 							])) : q("", !0)
 						]),
 						key: "0"
-					} : void 0]), 1024), K("div", k$, [s.value ? (U(), W("div", A$, [Z(L(CS), { class: "size-5" })])) : l.value && !a.value ? (U(), G(r, {
+					} : void 0]), 1024), K("div", O$, [s.value ? (U(), W("div", k$, [Z(L(CS), { class: "size-5" })])) : l.value && !a.value ? (U(), G(r, {
 						key: 1,
 						message: l.value
-					}, null, 8, ["message"])) : a.value ? (U(), W("div", j$, [
-						K("div", M$, [K("div", N$, [K("span", P$, F(a.value.email), 1)]), a.value.can_edit ? (U(), W("div", F$, [
+					}, null, 8, ["message"])) : a.value ? (U(), W("div", A$, [
+						K("div", j$, [K("div", M$, [K("span", N$, F(a.value.email), 1)]), a.value.can_edit ? (U(), W("div", P$, [
 							Z(i, {
 								modelValue: o.email,
 								"onUpdate:modelValue": t[0] ||= (e) => o.email = e,
@@ -43029,50 +43010,53 @@ var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 ove
 								type: "checkbox",
 								label: e.__("Global Unsubscribe")
 							}, null, 8, ["modelValue", "label"]),
-							K("p", I$, F(e.__("Ticked: no broadcast emails go to this address. Unticked: only the reference document is covered, and broadcast emails reach the address again.")), 1),
+							K("p", F$, F(e.__("Ticked: no broadcast emails go to this address. Unticked: only the reference document is covered, and broadcast emails reach the address again.")), 1),
 							l.value ? (U(), G(r, {
 								key: 1,
 								message: l.value
 							}, null, 8, ["message"])) : q("", !0)
-						])) : (U(), W("dl", L$, [(U(!0), W(X, null, V(p.value, (e) => (U(), W("div", {
+						])) : (U(), W("dl", I$, [(U(!0), W(X, null, V(p.value, (e) => (U(), W("div", {
 							key: e.label,
 							class: "flex items-baseline justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
-						}, [K("dt", R$, F(e.label), 1), K("dd", z$, [e.broadcast ? (U(), W("a", {
+						}, [K("dt", L$, F(e.label), 1), K("dd", R$, [e.broadcast ? (U(), W("a", {
 							key: 0,
 							href: S(e.broadcast),
 							class: "text-ink-blue-link hover:underline",
 							onClick: (t) => C(t, e.broadcast)
-						}, F(e.value), 9, B$)) : "checkbox" in e ? (U(), W("label", V$, [K("span", H$, F(e.value), 1), K("input", {
+						}, F(e.value), 9, z$)) : "checkbox" in e ? (U(), W("label", B$, [K("span", V$, F(e.value), 1), K("input", {
 							type: "checkbox",
 							class: "size-4 rounded",
 							checked: e.checkbox,
 							disabled: ""
-						}, null, 8, U$)])) : (U(), W(X, { key: 2 }, [ba(F(e.value), 1)], 64))])]))), 128))]))]),
-						K("div", W$, [K("div", G$, [K("span", K$, F(e.__("Linked records")), 1)]), a.value.linked_records?.length ? (U(), W("dl", J$, [(U(!0), W(X, null, V(a.value.linked_records, (t) => (U(), W("div", {
+						}, null, 8, H$)])) : (U(), W(X, { key: 2 }, [ba(F(e.value), 1)], 64))])]))), 128))]))]),
+						K("div", U$, [K("div", W$, [K("span", G$, F(e.__("Linked records")), 1)]), a.value.linked_records?.length ? (U(), W("dl", q$, [(U(!0), W(X, null, V(a.value.linked_records, (t) => (U(), W("div", {
 							key: `${t.doctype}:${t.name}`,
 							class: "flex items-baseline justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
-						}, [K("dt", Y$, F(e.__(t.doctype === "CRM Lead" ? "Lead" : "Deal")), 1), K("dd", X$, [Z(d, {
+						}, [K("dt", J$, F(e.__(t.doctype === "CRM Lead" ? "Lead" : "Deal")), 1), K("dd", Y$, [Z(d, {
 							to: v(t),
 							class: "text-ink-blue-link hover:underline"
 						}, {
 							default: R(() => [ba(F(t.title), 1)]),
 							_: 2
-						}, 1032, ["to"])])]))), 128))])) : (U(), W("p", q$, F(e.__("No lead or deal has this email address.")), 1))]),
-						K("div", Z$, [K("div", Q$, [K("span", $$, F(e.__("MSuite")), 1)]), K("dl", e1, [(U(!0), W(X, null, V(m.value, (e) => (U(), W("div", {
+						}, 1032, ["to"])])]))), 128))])) : (U(), W("p", K$, F(e.__("No lead or deal has this email address.")), 1))]),
+						K("div", X$, [K("div", Z$, [K("span", Q$, F(e.__("MSuite")), 1)]), K("dl", $$, [(U(!0), W(X, null, V(m.value, (e) => (U(), W("div", {
 							key: e.label,
 							class: "flex items-baseline justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
-						}, [K("dt", t1, F(e.label), 1), K("dd", n1, [e.broadcast ? (U(), W("a", {
+						}, [K("dt", e1, F(e.label), 1), K("dd", t1, [e.broadcast ? (U(), W("a", {
 							key: 0,
 							href: S(e.broadcast),
 							class: "text-ink-blue-link hover:underline",
 							onClick: (t) => C(t, e.broadcast)
-						}, F(e.value), 9, r1)) : (U(), W(X, { key: 1 }, [ba(F(e.value), 1)], 64))])]))), 128))])])
+						}, F(e.value), 9, n1)) : (U(), W(X, { key: 1 }, [ba(F(e.value), 1)], 64))])]))), 128))])])
 					])) : q("", !0)])], 64);
 				};
 			}
-		}
+		},
+		searchField: "email",
+		deleteMethod: "msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes",
+		deleteNote: "Broadcast emails will reach these addresses again: their email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone."
 	}
-], s1 = o1.flatMap((e) => [
+], o1 = a1.flatMap((e) => [
 	{
 		name: e.listRoute,
 		path: e.path,
@@ -43092,19 +43076,19 @@ var O$ = { class: "flex items-center gap-2" }, k$ = { class: "min-h-0 flex-1 ove
 		kind: "record"
 	}))
 ]);
-function c1(e) {
+function s1(e) {
 	return e.doctype ? `/${e.doctype.toLowerCase().replaceAll(" ", "-")}` : null;
 }
-function l1(e) {
-	return s1.filter((t) => t.section === e).map((e) => e.name);
+function c1(e) {
+	return o1.filter((t) => t.section === e).map((e) => e.name);
 }
-function u1(e) {
-	return s1.find((t) => t.name === e);
+function l1(e) {
+	return o1.find((t) => t.name === e);
 }
 //#endregion
 //#region src/App.vue
 $();
-var d1 = {
+var u1 = {
 	__name: "App",
 	props: { state: {
 		type: Object,
@@ -43113,7 +43097,7 @@ var d1 = {
 	setup(e) {
 		let t = e;
 		yz();
-		let n = Q(() => t.state.route && u1(t.state.route.name)), r = Q(() => t.state.route?.params?.docname);
+		let n = Q(() => t.state.route && l1(t.state.route.name)), r = Q(() => t.state.route?.params?.docname);
 		return (e, t) => (U(), G(L(mP), null, {
 			default: R(() => [n.value && !L(_z).loaded ? (U(), W(X, { key: 0 }, [], 64)) : n.value && !L(_z).allowed ? (U(), G(bu, {
 				key: 1,
@@ -43128,36 +43112,77 @@ var d1 = {
 			_: 1
 		}));
 	}
-}, f1 = "Generic List", p1 = (e) => _z.allowed && _z.crmLists.includes(e.doctype);
-function m1(e) {
-	if (e.name === f1) return o1.find((t) => t.crmList && c1(t) === `/${e.params.slug}`);
+};
+//#endregion
+//#region src/crmLists.js
+IA();
+var d1 = "Generic List", f1 = (e) => _z.allowed && _z.crmLists.includes(e.doctype);
+function p1(e) {
+	if (e.name === d1) return a1.find((t) => t.crmList && s1(t) === `/${e.params.slug}`);
 }
-function h1(e) {
-	let t = o1.find((t) => t.crmList && t.listRoute === e.name);
-	if (t && p1(t)) return {
-		path: c1(t),
+function m1(e) {
+	let t = a1.find((t) => t.crmList && t.listRoute === e.name);
+	if (t && f1(t)) return {
+		path: s1(t),
 		query: e.query,
 		hash: e.hash
 	};
-	let n = m1(e);
-	if (n && !p1(n)) return { name: n.listRoute };
+	let n = p1(e);
+	if (n && !f1(n)) return { name: n.listRoute };
 }
-function g1(e) {
-	if (!e.hasRoute(f1)) return;
-	let t = (e) => m1(e) || o1.some((t) => t.crmList && t.listRoute === e.name);
+function h1(e) {
+	if (!e.hasRoute(d1)) return;
+	let t = (e) => p1(e) || a1.some((t) => t.crmList && t.listRoute === e.name);
 	e.beforeEach(async (e) => {
-		if (t(e)) return await yz(), h1(e);
+		if (t(e)) return await yz(), m1(e);
 	}), Promise.all([yz(), e.isReady()]).then(() => {
-		let t = h1(e.currentRoute.value);
+		let t = m1(e.currentRoute.value);
 		t && e.replace(t).catch(() => {});
 	});
 }
+var g1 = { "Email Unsubscribe": (e) => {
+	e.create = () => _1(e), e.columns = [{
+		fieldname: "unsubscribed_at",
+		format: (e, t) => {
+			let n = e || t.msuite_unsubscribed_at;
+			return n ? FA(n).format("D MMM YYYY, h:mm a") : "";
+		}
+	}, {
+		fieldname: "source_broadcast",
+		format: (e, t) => t.msuite_broadcast_title || e || ""
+	}];
+} };
+function _1(e) {
+	return e.formDialog({
+		title: __("Unsubscribe an address"),
+		doctype: "Email Unsubscribe",
+		size: "sm",
+		fields: [{
+			fieldname: "email",
+			fieldtype: "Data",
+			label: __("Email"),
+			placeholder: __("name@example.com"),
+			description: __("No broadcast emails go to this address, and its leads and contacts are marked unsubscribed."),
+			reqd: 1
+		}],
+		submitLabel: __("Unsubscribe"),
+		async onSubmit({ email: t }) {
+			let n = await yP("msuite_campaigns.broadcast.api.v1.unsubscribes.add_unsubscribe", { email: (t || "").trim() }).catch((e) => {
+				throw Error(e.messages?.[0] || __("Could not unsubscribe {0}", [t]));
+			});
+			e.toast.success(__("{0} is unsubscribed", [t])), n?.name && e.router.push({
+				name: "Unsubscribe",
+				params: { docname: n.name }
+			});
+		}
+	});
+}
 window.msuiteCrmList = function(e, t) {
-	let n = o1.find((e) => e.doctype === t);
+	let n = a1.find((e) => e.doctype === t);
 	n && (e.create = () => e.router.push({
 		name: n.recordRoute,
 		params: { docname: "new" }
-	}), e.bulkActions = [...e.bulkActions, {
+	}), g1[t]?.(e), e.bulkActions = [...e.bulkActions, {
 		label: "Delete",
 		onClick: ({ list: e, selections: t, unselectAll: r, toast: i, $dialog: a }) => {
 			let o = e?.data?.records || [];
@@ -43174,11 +43199,11 @@ window.msuiteCrmList = function(e, t) {
 		}
 	}]);
 };
-var _1 = window.translated_messages;
+var v1 = window.translated_messages;
 //#endregion
 //#region virtual:frappe-ui-lucide/mail-x
-_1 && (_1["Partially Failed"] ??= _1["Partially Completed"] || "Partially Completed"), $();
-var v1 = {
+v1 && (v1["Partially Failed"] ??= v1["Partially Completed"] || "Partially Completed"), $();
+var y1 = {
 	inheritAttrs: !1,
 	render() {
 		return Y("svg", {
@@ -43199,7 +43224,7 @@ var v1 = {
 //#endregion
 //#region virtual:frappe-ui-lucide/send
 $();
-var y1 = {
+var b1 = {
 	inheritAttrs: !1,
 	render() {
 		return Y("svg", {
@@ -43220,7 +43245,7 @@ var y1 = {
 //#endregion
 //#region virtual:frappe-ui-lucide/workflow
 $();
-var b1 = {
+var x1 = {
 	inheritAttrs: !1,
 	render() {
 		return Y("svg", {
@@ -43241,25 +43266,25 @@ var b1 = {
 //#endregion
 //#region src/sidebar.js
 $();
-var x1 = {
+var S1 = {
 	"file-text": NX,
-	workflow: b1,
+	workflow: x1,
 	users: ZU,
-	send: y1,
-	"mail-x": v1
-}, S1 = "Call Logs", C1 = "data-msuite-item", w1 = [
+	send: b1,
+	"mail-x": y1
+}, C1 = "Call Logs", w1 = "data-msuite-item", T1 = [
 	"bg-surface-elevation-3",
 	"text-ink-gray-8",
 	"shadow-sm"
-], T1 = ["text-ink-gray-6", "hover:bg-surface-gray-2"], E1 = (e) => window.__ ? window.__(e) : e;
-function D1(e) {
+], E1 = ["text-ink-gray-6", "hover:bg-surface-gray-2"], D1 = (e) => window.__ ? window.__(e) : e;
+function O1(e) {
 	let t = !1, n = () => {
 		t || (t = !0, requestAnimationFrame(() => {
-			t = !1, M1(e);
+			t = !1, N1(e);
 		}));
 	};
 	new MutationObserver((e) => {
-		e.every((e) => k1(e.target)) || n();
+		e.every((e) => A1(e.target)) || n();
 	}).observe(document.body, {
 		childList: !0,
 		subtree: !0,
@@ -43267,44 +43292,44 @@ function D1(e) {
 		attributeFilter: ["class", "data-state"]
 	}), e.afterEach(n), yz().then(n), n();
 }
-var O1 = () => _z.loaded && _z.allowed;
-function k1(e) {
-	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${C1}]`);
+var k1 = () => _z.loaded && _z.allowed;
+function A1(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${w1}]`);
 }
-function A1() {
-	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute(C1));
+function j1() {
+	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute(w1));
 }
-function j1(e, t, n) {
-	let r = c1(t);
+function M1(e, t, n) {
+	let r = s1(t);
 	if (!r) return null;
 	let i = [r, `/app${r}`].map((e) => n.resolve(e).href);
 	return e.find((e) => i.includes((e.querySelector("a") || e).getAttribute("href")?.split(/[?#]/)[0]));
 }
-function M1(e) {
-	let t = A1(), n = e.currentRoute.value, r = (e) => l1(e).includes(n.name) || m1(n) === e, i = new Map(o1.map((n) => [n, j1(t, n, e)]));
-	for (let [e, t] of i) t && F1(t, r(e));
-	let a = t.find((e) => e.textContent.trim() === E1(S1)), o = [...document.querySelectorAll(`[${C1}]`)];
+function N1(e) {
+	let t = j1(), n = e.currentRoute.value, r = (e) => c1(e).includes(n.name) || p1(n) === e, i = new Map(a1.map((n) => [n, M1(t, n, e)]));
+	for (let [e, t] of i) t && I1(t, r(e));
+	let a = t.find((e) => e.textContent.trim() === D1(C1)), o = [...document.querySelectorAll(`[${w1}]`)];
 	if (!a) {
 		o.forEach((e) => e.remove());
 		return;
 	}
-	let s = t.map((e) => e.textContent.trim()), c = (e) => i.get(e) || _z.sidebarDoctypes.includes(e.doctype) || s.includes(E1(e.label)), l = O1() ? o1.filter((e) => (!e.needs || _z[e.needs]) && !c(e)) : [], u = N1(a);
-	if (!(o.length === l.length && o.every((e, t) => e.getAttribute(C1) === l[t].listRoute) && (o.length === 0 || a.nextElementSibling === o[0]) && o.every((e) => e.dataset.shape === u))) {
+	let s = t.map((e) => e.textContent.trim()), c = (e) => i.get(e) || _z.sidebarDoctypes.includes(e.doctype) || s.includes(D1(e.label)), l = k1() ? a1.filter((e) => (!e.needs || _z[e.needs]) && !c(e)) : [], u = P1(a);
+	if (!(o.length === l.length && o.every((e, t) => e.getAttribute(w1) === l[t].listRoute) && (o.length === 0 || a.nextElementSibling === o[0]) && o.every((e) => e.dataset.shape === u))) {
 		o.forEach((e) => e.remove());
 		let t = a;
 		for (let n of l) {
-			let r = P1(a, n, e, u);
+			let r = F1(a, n, e, u);
 			t.after(r), t = r;
 		}
 	}
-	for (let e of document.querySelectorAll(`[${C1}]`)) F1(e, r(o1.find((t) => t.listRoute === e.getAttribute(C1))));
+	for (let e of document.querySelectorAll(`[${w1}]`)) I1(e, r(a1.find((t) => t.listRoute === e.getAttribute(w1))));
 }
-function N1(e) {
+function P1(e) {
 	return e.querySelector("span.flex-1")?.className || "";
 }
-function P1(e, t, n, r) {
+function F1(e, t, n, r) {
 	let i = e.cloneNode(!0);
-	i.setAttribute(C1, t.listRoute), i.dataset.shape = r;
+	i.setAttribute(w1, t.listRoute), i.dataset.shape = r;
 	for (let e of [i, ...i.querySelectorAll("*")]) for (let t of [
 		"id",
 		"aria-describedby",
@@ -43314,42 +43339,42 @@ function P1(e, t, n, r) {
 	]) e.removeAttribute(t);
 	(i.querySelector("a") || i).setAttribute("href", n.resolve({ name: t.listRoute }).href);
 	let a = i.querySelector("span.truncate");
-	a && (a.textContent = E1(t.label));
+	a && (a.textContent = D1(t.label));
 	let o = i.querySelector("span.grid") || i.querySelector("svg")?.parentElement;
-	return o && (o.textContent = "", ou(Y(x1[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
+	return o && (o.textContent = "", ou(Y(S1[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
 		e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || (e.preventDefault(), n.push({ name: t.listRoute }));
 	}), i;
 }
-function F1(e, t) {
+function I1(e, t) {
 	let n = t ? "active" : "inactive";
 	if (e.dataset.state === n) return;
-	e.dataset.state = n, e.classList.remove(...t ? T1 : w1), e.classList.add(...t ? w1 : T1);
+	e.dataset.state = n, e.classList.remove(...t ? E1 : T1), e.classList.add(...t ? T1 : E1);
 	let r = e.querySelector("a");
 	t ? r?.setAttribute("aria-current", "page") : r?.removeAttribute("aria-current");
 }
 //#endregion
 //#region src/straightQuotes.js
-var I1 = /\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$)/g, L1 = {
+var L1 = /\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$)/g, R1 = {
 	"‘": "'",
 	"’": "'",
 	"“": "\"",
 	"”": "\""
 };
-function R1() {
+function z1() {
 	let e = /* @__PURE__ */ new WeakSet(), t = (t) => {
 		let n = t.editor;
-		!n || e.has(n) || (e.add(n), n.on("update", () => z1(n)));
+		!n || e.has(n) || (e.add(n), n.on("update", () => B1(n)));
 	}, n = () => document.querySelectorAll(".ProseMirror").forEach(t);
 	new MutationObserver(n).observe(document.body, {
 		childList: !0,
 		subtree: !0
 	}), n();
 }
-function z1(e) {
+function B1(e) {
 	let { state: t } = e.view, n = [];
 	if (t.doc.descendants((e, t) => {
-		if (e.isText) for (let r of e.text.matchAll(I1)) for (let e = 0; e < r[0].length; e++) {
-			let i = L1[r[0][e]];
+		if (e.isText) for (let r of e.text.matchAll(L1)) for (let e = 0; e < r[0].length; e++) {
+			let i = R1[r[0][e]];
 			i && n.push([t + r.index + e, i]);
 		}
 	}), !n.length) return;
@@ -43360,51 +43385,51 @@ function z1(e) {
 //#endregion
 //#region src/unsubscribedEmailBadge.js
 $();
-var B1 = "email_unsubscribed", V1 = "data-msuite-unsubscribed-email", H1 = {
+var V1 = "email_unsubscribed", H1 = "data-msuite-unsubscribed-email", U1 = {
 	Lead: ["CRM Lead", "leadId"],
 	Deal: ["CRM Deal", "dealId"]
-}, U1 = (e) => window.__ ? window.__(e) : e, W1 = null, G1 = !1;
-function K1(e) {
+}, W1 = (e) => window.__ ? window.__(e) : e, G1 = null, K1 = !1;
+function q1(e) {
 	let t = () => {
-		let t = e.currentRoute.value, n = H1[t.name];
-		W1 = n ? {
+		let t = e.currentRoute.value, n = U1[t.name];
+		G1 = n ? {
 			doctype: n[0],
 			name: t.params[n[1]],
 			email: null,
 			unsubscribed: !1
-		} : null, q1();
+		} : null, J1();
 	}, n = !1;
 	new MutationObserver((e) => {
-		n || !W1 || e.every((e) => J1(e.target)) || (n = !0, requestAnimationFrame(() => {
-			n = !1, X1();
+		n || !G1 || e.every((e) => Y1(e.target)) || (n = !0, requestAnimationFrame(() => {
+			n = !1, Z1();
 		}));
 	}).observe(document.body, {
 		childList: !0,
 		subtree: !0
 	}), e.afterEach(t), t();
 }
-function q1() {
-	if (X1(), !W1 || G1) return;
-	let e = W1;
-	G1 = !0, yP("frappe.client.get_value", {
+function J1() {
+	if (Z1(), !G1 || K1) return;
+	let e = G1;
+	K1 = !0, yP("frappe.client.get_value", {
 		doctype: e.doctype,
 		filters: e.name,
-		fieldname: ["email", B1]
+		fieldname: ["email", V1]
 	}).then((t) => {
-		W1 === e && (e.email = (t?.email || "").trim().toLowerCase(), e.unsubscribed = !!t?.[B1]);
+		G1 === e && (e.email = (t?.email || "").trim().toLowerCase(), e.unsubscribed = !!t?.[V1]);
 	}).catch(() => {}).finally(() => {
-		G1 = !1, X1();
+		K1 = !1, Z1();
 	});
 }
-function J1(e) {
-	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${V1}]`);
-}
-function Y1() {
-	for (let e of document.querySelectorAll("div.h-8.items-center")) if (e.firstChild?.textContent?.trim() === U1("Emails")) return e;
-	return null;
+function Y1(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${H1}]`);
 }
 function X1() {
-	let e = document.querySelector(`[${V1}]`), t = W1?.unsubscribed ? Y1() : null;
+	for (let e of document.querySelectorAll("div.h-8.items-center")) if (e.firstChild?.textContent?.trim() === W1("Emails")) return e;
+	return null;
+}
+function Z1() {
+	let e = document.querySelector(`[${H1}]`), t = G1?.unsubscribed ? X1() : null;
 	if (!t) {
 		e?.remove();
 		return;
@@ -43412,14 +43437,14 @@ function X1() {
 	if (e && e.parentElement === t) return;
 	e?.remove();
 	let n = document.createElement("span");
-	n.setAttribute(V1, ""), n.className = "ml-2 inline-flex shrink-0", n.title = U1("This email address is unsubscribed from broadcast emails."), ou(Y(ZP, {
+	n.setAttribute(H1, ""), n.className = "ml-2 inline-flex shrink-0", n.title = W1("This email address is unsubscribed from broadcast emails."), ou(Y(ZP, {
 		theme: "red",
 		variant: "subtle",
-		label: U1("Unsubscribed")
+		label: W1("Unsubscribed")
 	}), n), t.appendChild(n);
 }
 gS(), GS(), rN(), Yw(), qu(), $();
-var Z1 = {
+var Q1 = {
 	Alert: YP,
 	Badge: ZP,
 	Button: WS,
@@ -43427,16 +43452,16 @@ var Z1 = {
 	ErrorMessage: dw,
 	FormControl: nN,
 	TextInput: Jw
-}, Q1 = {
+}, $1 = {
 	name: "MsuiteCampaignsPage",
 	render: () => null
-}, $1 = /* @__PURE__ */ ut({ route: null }), e0 = null;
-t0(), n0(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(r0);
-function t0() {
+}, e0 = /* @__PURE__ */ ut({ route: null }), t0 = null;
+n0(), r0(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(i0);
+function n0() {
 	let e = document.querySelector("link[data-msuite-crm-ext]"), t = document.querySelector("head link[rel=\"stylesheet\"], head style");
 	e && t && t !== e && t.before(e);
 }
-function n0(e, t = 6e4) {
+function r0(e, t = 6e4) {
 	return new Promise((n) => {
 		let r = Date.now();
 		(function i() {
@@ -43446,12 +43471,12 @@ function n0(e, t = 6e4) {
 		})();
 	});
 }
-function r0(e) {
+function i0(e) {
 	lS(e);
-	for (let t of s1) e.hasRoute(t.name) || (e.addRoute({
+	for (let t of o1) e.hasRoute(t.name) || (e.addRoute({
 		path: t.path,
 		name: t.name,
-		component: Q1,
+		component: $1,
 		meta: { msuite: !0 }
 	}), t.kind === "list" && e.addRoute({
 		path: `${t.path}/view/:viewType?`,
@@ -43459,15 +43484,15 @@ function r0(e) {
 		redirect: { name: t.name },
 		meta: { msuite: !0 }
 	}));
-	for (let t of o1) i0(e, t);
-	g1(e), e.afterEach((e, t, n) => {
-		n || a0(e);
+	for (let t of a1) a0(e, t);
+	h1(e), e.afterEach((e, t, n) => {
+		n || o0(e);
 	});
 	let t = window.location.pathname.replace(/^\/crm/, "") || "/", n = e.resolve(t + window.location.search + window.location.hash), r = e.currentRoute.value.matched.at(-1)?.path === n.matched.at(-1)?.path;
-	n.meta?.msuite && !r ? e.replace(n.fullPath).catch(() => {}) : a0(e.currentRoute.value), D1(e), GJ(), K1(e), R1();
+	n.meta?.msuite && !r ? e.replace(n.fullPath).catch(() => {}) : o0(e.currentRoute.value), O1(e), GJ(), q1(e), z1();
 }
-function i0(e, t) {
-	let n = c1(t);
+function a0(e, t) {
+	let n = s1(t);
 	if (!n) return;
 	let r = (e) => (t) => {
 		let { view: n, ...r } = t.query;
@@ -43492,27 +43517,27 @@ function i0(e, t) {
 		meta: i
 	});
 }
-function a0(e) {
+function o0(e) {
 	if (document.documentElement.toggleAttribute("data-msuite-page", !!e.meta?.msuite), !e.meta?.msuite) {
-		$1.route = null, e0 && (e0.style.display = "none");
+		e0.route = null, t0 && (t0.style.display = "none");
 		return;
 	}
-	$1.route = {
+	e0.route = {
 		name: e.name,
 		params: { ...e.params },
 		fullPath: e.fullPath
-	}, n0(o0, 1e4).then(s0);
+	}, r0(s0, 1e4).then(c0);
 }
-function o0() {
+function s0() {
 	return document.getElementById("app-header")?.parentElement?.parentElement;
 }
-function s0(e) {
-	e0 || (e0 = document.createElement("div"), e0.className = "flex min-h-0 flex-1 flex-col", e0.setAttribute("data-msuite-pages", ""), c0().mount(e0)), e0.parentElement !== e && e.appendChild(e0), e0.style.display = $1.route ? "" : "none";
+function c0(e) {
+	t0 || (t0 = document.createElement("div"), t0.className = "flex min-h-0 flex-1 flex-col", t0.setAttribute("data-msuite-pages", ""), l0().mount(t0)), t0.parentElement !== e && e.appendChild(t0), t0.style.display = e0.route ? "" : "none";
 }
-function c0() {
+function l0() {
 	Wu("resourceFetcher", vP);
-	let e = cu(d1, { state: $1 });
-	for (let [t, n] of Object.entries(Z1)) e.component(t, n);
+	let e = cu(u1, { state: e0 });
+	for (let [t, n] of Object.entries(Q1)) e.component(t, n);
 	return e.component("RouterLink", hS), e.config.globalProperties.__ = (...e) => window.__ ? window.__(...e) : e[0], e;
 }
 //#endregion
