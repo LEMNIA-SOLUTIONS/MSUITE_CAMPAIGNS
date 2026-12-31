@@ -234,64 +234,7 @@
 
           <!-- From a file -->
           <template v-else-if="doc.source === CSV_UPLOAD">
-            <FileUploader :fileTypes="['.csv', '.xlsx', '.xls']" @success="onFileUploaded">
-              <template #default="{ openFileSelector, uploading, progress }">
-                <button
-                  type="button"
-                  class="flex w-full flex-col items-center gap-1 rounded-lg border border-dashed border-outline-gray-3 px-4 py-6 text-base text-ink-gray-7 hover:bg-surface-gray-1"
-                  @click="openFileSelector()"
-                >
-                  <LucideUpload class="size-5" />
-                  <span v-if="uploading">{{ __('Uploading {0}%', [progress]) }}</span>
-                  <span v-else-if="file">{{ file.file_name }}</span>
-                  <span v-else>{{ __('Choose a CSV or Excel file') }}</span>
-                  <span class="text-sm text-ink-gray-5">
-                    {{ __('First row must be column names, like name, mobile, email') }}
-                  </span>
-                </button>
-              </template>
-            </FileUploader>
-
-            <template v-if="filePreview">
-              <div class="text-base font-medium text-ink-gray-8">{{ __('Which column holds…') }}</div>
-              <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <FormControl
-                  v-model="fileColumns.name_column"
-                  type="select"
-                  :label="__('Name')"
-                  :options="columnOptions"
-                />
-                <FormControl
-                  v-model="fileColumns.email_column"
-                  type="select"
-                  :label="__('Email')"
-                  :options="columnOptions"
-                />
-                <FormControl
-                  v-model="fileColumns.phone_column"
-                  type="select"
-                  :label="__('Phone')"
-                  :options="columnOptions"
-                />
-              </div>
-              <div
-                class="flex items-center justify-between gap-3 rounded-lg border border-outline-gray-2 bg-surface-gray-1 px-4 py-3"
-              >
-                <span class="text-base text-ink-gray-7">
-                  {{ __('Rows in file') }}:
-                  <span class="font-semibold text-ink-gray-9">{{ filePreview.total_rows }}</span>
-                </span>
-                <Button
-                  variant="solid"
-                  :label="__('Add to list')"
-                  :loading="busy === 'import'"
-                  :disabled="Boolean(busy)"
-                  @click="importFromFile"
-                >
-                  <template #prefix><LucideDownload class="size-4" /></template>
-                </Button>
-              </div>
-            </template>
+            <FileContacts :loading="busy === 'import'" :disabled="Boolean(busy)" @add="importFromFile" />
           </template>
 
           <!-- By hand -->
@@ -449,14 +392,12 @@ import LucideFileSpreadsheet from '~icons/lucide/file-spreadsheet'
 import LucidePlus from '~icons/lucide/plus'
 import LucideSearch from '~icons/lucide/search'
 import LucideTrash2 from '~icons/lucide/trash-2'
-import LucideUpload from '~icons/lucide/upload'
 import LucideUserPlus from '~icons/lucide/user-plus'
 import LucideUsers from '~icons/lucide/users'
 import LucideX from '~icons/lucide/x'
 import {
   Badge,
   Breadcrumbs,
-  FileUploader,
   FormControl,
   LoadingIndicator,
   TextInput,
@@ -466,12 +407,15 @@ import {
 } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import FileContacts from '@/components/FileContacts.vue'
+import { tellAdded } from '@/utils/tellAdded'
 import { checkPhone } from '@/utils/phoneCheck'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
   docname: { type: String, required: true },
 })
+const emit = defineEmits(['changed'])
 
 const DOCTYPE = 'Recipient List'
 const API = 'msuite_campaigns.audience.api.v1.recipient_list'
@@ -551,9 +495,6 @@ const search = ref('')
 const visible = ref(PAGE)
 const fieldOptions = ref([])
 const importFields = ref([])
-const file = ref(null)
-const filePreview = ref(null)
-const fileColumns = reactive({ name_column: '', phone_column: '', email_column: '' })
 const manual = reactive({ full_name: '', raw_phone: '', raw_email: '' })
 const manualEmailError = ref('')
 const manualPhoneError = ref('')
@@ -594,11 +535,6 @@ watch(() => [manual.raw_phone, doc.default_region], () => (manualPhoneError.valu
 const breadcrumbs = computed(() => [
   { label: __('Recipients'), route: { name: 'Recipient Lists' } },
   { label: isNew.value ? __('New Recipient List') : doc.list_name || props.docname },
-])
-
-const columnOptions = computed(() => [
-  { label: __('None'), value: '' },
-  ...(filePreview.value?.columns || []).map((c) => ({ label: c, value: c })),
 ])
 
 const filteredContacts = computed(() => {
@@ -902,21 +838,7 @@ function formState() {
 function appendContacts({ contacts = [], skipped = 0 }) {
   doc.contacts.push(...contacts.map(withKey))
   if (contacts.length) dirty.value = true
-  const message = __('{0} contact(s) added', [contacts.length]) +
-    (skipped ? ` · ${__('{0} skipped (empty or already in the list)', [skipped])}` : '')
-  contacts.length ? toast.success(message) : toast.warning(message)
-  // a bad address is marked Invalid as it is added: say how many
-  const invalidEmails = contacts.filter((c) => c.email_status === 'invalid').length
-  const invalidPhones = contacts.filter((c) => c.raw_phone && ['Invalid', 'Unparseable'].includes(c.phone_status)).length
-  if (invalidEmails || invalidPhones)
-    toast.warning(
-      [
-        invalidEmails && __('{0} row(s) have an invalid email address', [invalidEmails]),
-        invalidPhones && __('{0} row(s) have an invalid phone number', [invalidPhones]),
-      ]
-        .filter(Boolean)
-        .join(' · ') + ` · ${__('they are not sent to')}`,
-    )
+  tellAdded(contacts, skipped)
 }
 
 async function importFromRecords() {
@@ -933,33 +855,13 @@ async function importFromRecords() {
   }
 }
 
-async function onFileUploaded(uploaded) {
-  file.value = uploaded
-  filePreview.value = null
-  try {
-    const preview = await call(`${API}.preview_file`, { file_url: uploaded.file_url })
-    filePreview.value = preview
-    fileColumns.name_column = preview.name_column
-    fileColumns.phone_column = preview.phone_column
-    fileColumns.email_column = preview.email_column
-  } catch (err) {
-    toast.error(err.messages?.[0] || __('Could not read the file'))
-  }
-}
-
-async function importFromFile() {
-  if (!fileColumns.phone_column && !fileColumns.email_column)
-    return toast.error(__('Pick a phone column or an email column.'))
+async function importFromFile(picked) {
   busy.value = 'import'
   try {
     appendContacts(
       await call(`${API}.preview_file_import`, {
         doc: JSON.stringify(formState()),
-        file_url: file.value.file_url,
-        ...fileColumns,
-        // Every column, the name, email and phone ones included, so a template
-        // can use any column header as a variable, such as {{ Name }}.
-        data_columns: JSON.stringify(filePreview.value.columns || []),
+        ...picked,
       }),
     )
   } catch (err) {
@@ -1001,8 +903,8 @@ async function addManual() {
     ? { phone_status: phone.status, phone_e164: phone.e164, phone_country: phone.country, phone_type: phone.number_type }
     : { phone_status: 'Pending' }
   doc.contacts.push(withKey({ ...contact, ...phoneVerdict, email_status: 'Pending' }))
-  Object.assign(manual, { full_name: '', raw_phone: '', raw_email: '' })
   dirty.value = true
+  Object.assign(manual, { full_name: '', raw_phone: '', raw_email: '' })
 }
 
 function removeContact(contact) {
@@ -1039,17 +941,24 @@ async function save() {
   busy.value = 'save'
   try {
     const method = isNew.value ? 'frappe.client.insert' : 'frappe.client.save'
+    const wanted = doc.list_name.trim()
     const saved = await call(method, { doc: buildDoc() })
     applyDoc(saved)
+    // a list is named by its List name, which a save puts back: a new one renames the list
+    const name = isNew.value || wanted === saved.name ? saved.name : await rename(saved.name, wanted)
     toast.success(isNew.value ? __('List created') : __('List saved'))
-    if (isNew.value) {
-      router.replace({ name: 'Recipient List', params: { docname: saved.name } })
-    }
+    if (name !== props.docname) router.replace({ name: 'Recipient List', params: { docname: name } })
+    else emit('changed')
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not save the list'))
   } finally {
     busy.value = ''
   }
+}
+
+// the broadcasts that use the list follow
+function rename(from, to) {
+  return call('frappe.client.rename_doc', { doctype: DOCTYPE, old_name: from, new_name: to })
 }
 
 async function validateContacts() {
@@ -1070,6 +979,7 @@ async function validateContacts() {
       } else {
         toast.success(__('Contacts checked'))
       }
+      emit('changed')
     }
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not check the contacts'))

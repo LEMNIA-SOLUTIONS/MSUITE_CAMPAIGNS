@@ -209,8 +209,9 @@
               </div>
             </div>
             <form v-if="record?.flow_id && perms.write" class="flex flex-col gap-2" @submit.prevent="sendTest">
-              <FormControl v-model="testPhone" type="tel" :label="__('Send Test')" :placeholder="__('Phone number with country code')" @update:modelValue="testError = ''" />
+              <FormControl v-model="testPhone" type="tel" :label="__('Send Test')" :placeholder="__('Phone number with country code')" @update:modelValue="clearTest" />
               <ErrorMessage :message="testError" />
+              <p v-if="testNote" role="status" class="text-sm text-ink-gray-6">{{ testNote }}</p>
               <Button type="submit" class="self-start" :label="__('Send')" :loading="busy === 'test'" :disabled="Boolean(busy) || !testPhone.trim()" />
             </form>
 
@@ -248,7 +249,7 @@ import {
   newField, newScreen, problems, toPayload,
 } from '@/utils/whatsappFlow.js'
 import { Badge, Breadcrumbs, Dropdown, LoadingIndicator, MultiSelect, call, toast } from 'frappe-ui'
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import LucideArrowLeft from '~icons/lucide/arrow-left'
 import LucideCheck from '~icons/lucide/check'
@@ -286,6 +287,8 @@ const saved = ref('')
 const testPhone = ref('')
 // Why the last test was not sent, shown under its field
 const testError = ref('')
+// How far the last test is
+const testNote = ref('')
 const showJson = ref(false)
 const showResponses = ref(false)
 
@@ -509,15 +512,49 @@ async function openPreview() {
   } else tab?.close()
 }
 
-async function sendTest() {
+// WhatsApp takes a test at once, and says a moment later when it does not deliver it
+const TEST_CHECKS = 10
+const TEST_CHECK_MS = 2000
+let testRun = 0
+
+function clearTest() {
+  testRun++
   testError.value = ''
+  testNote.value = ''
+}
+onBeforeUnmount(clearTest)
+
+async function followTest(phone, number) {
+  const run = testRun
+  testNote.value = __('WhatsApp took the test for {0}. Waiting for it to be delivered…', [number])
+  for (let i = 0; i < TEST_CHECKS; i++) {
+    await new Promise((resolve) => setTimeout(resolve, TEST_CHECK_MS))
+    if (run !== testRun) return
+    // No answer to one check: the next one asks again
+    const result = await post('get_flow_test_result', { phone_number: phone }).catch(() => null)
+    if (run !== testRun) return
+    if (result?.state === 'failed') {
+      testNote.value = ''
+      testError.value = __('Not delivered to {0}. {1}', [number, result.reason])
+      return
+    }
+    if (result?.state === 'delivered') {
+      testNote.value = __('Test delivered to {0}.', [number])
+      return
+    }
+  }
+  testNote.value = __('WhatsApp took the test for {0}, but has not said that it was delivered. View Responses shows it if it fails.', [number])
+}
+
+async function sendTest() {
+  clearTest()
   await run('test', async () => {
     const typed = testPhone.value.trim()
     try {
       const answer = await post('send_test_flow', { phone_number: typed })
       // The server adds the country code when it is missing
       const number = answer?.phone_number ? `+${answer.phone_number}` : typed
-      toast.success(__('Test sent to {0}', [number]))
+      followTest(answer?.phone_number || typed, number)
     } catch (err) {
       testError.value = reason(err, __('Could not send the test'))
     }

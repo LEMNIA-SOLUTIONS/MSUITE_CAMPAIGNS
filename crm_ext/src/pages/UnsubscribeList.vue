@@ -215,6 +215,7 @@ import CustomizeQuickFilters from '@/components/CustomizeQuickFilters.vue'
 import LucideRefreshCw from '~icons/lucide/refresh-cw'
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import { globalStore } from '@/stores/global'
+import { askToDelete } from '@/utils/deleteRecords.js'
 import { asFilter, inputType } from '@/utils/quickFilters.js'
 import LucideDownload from '~icons/lucide/download'
 import LucideEllipsis from '~icons/lucide/ellipsis'
@@ -226,11 +227,10 @@ import { Breadcrumbs, Checkbox, Dropdown, LoadingIndicator, Select, TextInput, c
 import { computed, h, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-defineProps({ section: { type: Object, required: true } })
+const props = defineProps({ section: { type: Object, required: true } })
 
 const API = 'msuite_campaigns.broadcast.api.v1.unsubscribes.get_unsubscribes'
 const PAGE = 50
-const DELETE_API = 'msuite_campaigns.broadcast.api.v1.unsubscribes.delete_unsubscribes'
 
 const router = useRouter()
 const rows = ref([])
@@ -404,45 +404,20 @@ function toggleAll() {
 }
 
 function confirmDelete() {
-  const count = selected.value.size
-  $dialog({
-    title: __('Delete {0} unsubscribes?', [count]),
-    message: __(
-      'Broadcast emails will reach these addresses again: their email opt-outs on CRM Contacts and recipient lists are cleared too. This cannot be undone.',
-    ),
-    size: 'sm',
-    actions: [
-      { label: __('Keep them'), onClick: ({ close }) => close() },
-      {
-        label: __('Delete'),
-        variant: 'solid',
-        theme: 'red',
-        onClick: ({ close }) => {
-          close()
-          deleteSelected()
-        },
-      },
-    ],
+  const emails = Object.fromEntries(rows.value.map((r) => [r.name, r.email]))
+  askToDelete({
+    section: props.section,
+    names: [...selected.value],
+    titleOf: (name) => emails[name],
+    dialog: $dialog,
+    toast,
+    onStart: () => (deleting.value = true),
+    onDone: (left) => {
+      selected.value = new Set(left)
+      deleting.value = false
+      load()
+    },
   })
-}
-
-async function deleteSelected() {
-  deleting.value = true
-  try {
-    const res = await call(DELETE_API, { names: JSON.stringify([...selected.value]) })
-    const failed = res?.failed || []
-    if (res?.deleted?.length) toast.success(__('Deleted {0}', [res.deleted.length]))
-    if (failed.length) {
-      const emails = Object.fromEntries(rows.value.map((r) => [r.name, r.email]))
-      toast.error(__('Not deleted: {0}', [failed.map((f) => `${emails[f.name] || f.name}: ${f.reason}`).join('; ')]))
-    }
-    selected.value = new Set(failed.map((f) => f.name))
-  } catch (err) {
-    toast.error(err.messages?.[0] || __('Could not delete'))
-  } finally {
-    deleting.value = false
-    load()
-  }
 }
 
 async function load(more = false) {

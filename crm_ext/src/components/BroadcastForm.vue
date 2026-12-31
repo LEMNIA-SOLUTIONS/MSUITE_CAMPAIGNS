@@ -83,7 +83,12 @@
           :title="__('Recipients')"
         >
           <template #aside>
-            <span class="shrink-0 text-base text-ink-gray-6">{{ recipientSummary }}</span>
+            <div class="flex shrink-0 items-center gap-3">
+              <span class="text-base text-ink-gray-6 max-sm:hidden">{{ recipientSummary }}</span>
+              <Button v-if="editable" :label="__('Upload CSV')" @click="uploading = true">
+                <template #prefix><LucideUpload class="size-4" /></template>
+              </Button>
+            </div>
           </template>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormControl
@@ -132,67 +137,12 @@
           </div>
 
           <!-- people added by hand, sent with the launch -->
-          <div v-if="doc.recipient_source === 'Individual'" class="flex flex-col gap-3">
-            <div
-              v-if="editable"
-              class="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto]"
-            >
-              <FormControl
-                v-model="newPerson.name"
-                :placeholder="__('Name (optional)')"
-                @keydown.enter.prevent="addPerson"
-              />
-              <FormControl
-                v-model="newPerson.email"
-                type="email"
-                :placeholder="__('Email address')"
-                :aria-label="__('Email address')"
-                :error="newPersonErrors.email || undefined"
-                @update:modelValue="newPersonErrors.email = ''"
-                @keydown.enter.prevent="addPerson"
-              />
-              <FormControl
-                v-model="newPerson.phone"
-                type="tel"
-                :placeholder="__('Phone number')"
-                :aria-label="__('Phone number')"
-                :error="newPersonErrors.phone || undefined"
-                @update:modelValue="newPersonErrors.phone = ''"
-                @keydown.enter.prevent="addPerson"
-              />
-              <Button :label="__('Add')" :loading="addingPerson" @click="addPerson" />
-            </div>
-            <div
-              v-if="individualRows.length"
-              class="divide-y divide-outline-gray-1 rounded-lg border border-outline-gray-2"
-            >
-              <div
-                v-for="person in individualPeople"
-                :key="person.addresses[0]"
-                class="flex items-center gap-3 px-3 py-2 text-base"
-              >
-                <span class="min-w-0 flex-1 break-words text-ink-gray-8">
-                  {{ person.name || person.addresses.join(' · ') }}
-                  <span v-if="person.name" class="text-ink-gray-5">
-                    · {{ person.addresses.join(' · ') }}
-                  </span>
-                </span>
-                <Button
-                  v-if="editable"
-                  variant="ghost"
-                  :aria-label="__('Remove {0}', [person.name || person.addresses.join(', ')])"
-                  :title="__('Remove')"
-                  @click="removePerson(person)"
-                >
-                  <LucideX class="size-4" />
-                </Button>
-              </div>
-            </div>
-            <p v-if="unusedAddresses" class="text-sm text-ink-amber-7" role="status">{{ unusedAddresses }}</p>
-            <p class="text-sm text-ink-gray-6">
-              {{ __('They are saved with the draft and sent with the launch.') }}
-            </p>
-          </div>
+          <IndividualPeople
+            v-if="doc.recipient_source === 'Individual'"
+            v-model:rows="individualRows"
+            :channels="enabledOptions().map((option) => option.channel)"
+            :disabled="!editable"
+          />
         </Panel>
 
         <!-- Channels -->
@@ -461,6 +411,13 @@
     </div>
   </div>
 
+  <UploadContactsDialog
+    v-if="uploading"
+    v-model:open="uploading"
+    :people="doc.recipient_source === 'Individual' ? peopleAsContacts(individualRows) : []"
+    :save="useUploaded"
+  />
+
   <!-- a new marketing campaign, made without leaving the broadcast -->
   <Dialog v-model:open="newCampaign.open" :title="__('New campaign')" size="2xl">
     <template #default>
@@ -576,6 +533,10 @@
 // msuite_campaigns' launch_broadcast.
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import { confirmDeleteRecord } from '@/utils/deleteRecord'
+import IndividualPeople from '@/components/IndividualPeople.vue'
+import UploadContactsDialog from '@/components/UploadContactsDialog.vue'
+import { listFromContacts, peopleAsContacts } from '@/utils/uploadedContacts'
+import LucideUpload from '~icons/lucide/upload'
 import BroadcastReport from '@/components/BroadcastReport.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import WhatsAppPreviewDialog from '@/components/WhatsAppPreviewDialog.vue'
@@ -608,12 +569,12 @@ import {
 import { globalStore } from '@/stores/global'
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { checkPhone } from '@/utils/phoneCheck'
 import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
   docname: { type: String, required: true },
 })
+const emit = defineEmits(['changed'])
 
 const DOCTYPE = 'Broadcast'
 const LAUNCH_METHOD =
@@ -713,13 +674,14 @@ const RECIPIENTS_METHOD =
 const AVAILABLE_CHANNELS_METHOD =
   'msuite_campaigns.broadcast.api.v1.broadcast.get_available_channels'
 
+// The accounts offered are those that can send, as in broadcast/accounts.py
 const CHANNEL_OPTIONS = [
   {
     channel: 'WhatsApp',
     hint: 'Approved template message',
     icon: LucideMessageCircle,
     fields: [
-      { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', required: true },
+      { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', filters: { status: 'Active', needs_reauth: 0 }, required: true },
       { fieldname: 'whatsapp_template', label: 'Template', type: 'link', doctype: 'WhatsApp Templates', filters: { msuite_disabled: 0, status: 'APPROVED', category: ['not in', ['AUTHENTICATION', 'OTP']] }, required: true },
       { fieldname: 'variable_type', label: 'Variables', type: 'select', options: ['', 'Common', 'Unique'] },
       { fieldname: 'from_number', label: 'From number · optional', type: 'data' },
@@ -764,7 +726,7 @@ const CHANNEL_OPTIONS = [
     hint: 'Text message',
     icon: LucideSmartphone,
     fields: [
-      { fieldname: 'sms_account', label: 'Send from', type: 'link', doctype: 'SMS Account', required: true },
+      { fieldname: 'sms_account', label: 'Send from', type: 'link', doctype: 'SMS Account', filters: { status: 'Active' }, required: true },
       { fieldname: 'sms_template', label: 'Template', type: 'link', doctype: 'SMS Template', required: true },
     ],
     stats: [
@@ -961,74 +923,27 @@ watch(
   () => {
     if (!onlyOneChannel.value || loading.value) return
     const row = rows[visibleChannelOptions.value[0].channel]
-    if (!row.enabled && editable.value) row.enabled = true
+    if (row.enabled || !editable.value) return
+    // the form's own choice, not a change to save
+    tracking = false
+    nextTick(() => (tracking = true))
+    row.enabled = true
   },
 )
 
 // People added by hand for an Individual broadcast. The server takes them
 // only at launch, so they live here until then.
 const individualRows = ref([])
-const newPerson = reactive({ name: '', email: '', phone: '' })
+const uploading = ref(false)
 
-const newPersonErrors = reactive({ email: '', phone: '' })
-const addingPerson = ref(false)
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
+// A file's contacts become a recipient list, so that they can be checked, used again and fill the
+// template's variables from the file's columns.
+async function useUploaded(contacts) {
+  const list = await listFromContacts(doc.title, contacts)
+  individualRows.value = []
+  Object.assign(doc, { recipient_source: 'Recipient List', recipient_list: list })
+}
 const isEmailAddress = (address) => address.includes('@')
-
-function isAdded(address) {
-  return individualRows.value.some((p) => p.address.toLowerCase() === address.toLowerCase())
-}
-
-// The rows as people, for the list: an email address and a phone number of one person share a line.
-// They belong together when they were added together (`person`). Rows without that number, such as
-// those of an older draft or a copied broadcast, are joined when only these two have the name.
-const individualPeople = computed(() => {
-  const all = individualRows.value
-  const partner = (row) => {
-    const others = all.filter((other) => other !== row && (row.person ? other.person === row.person : !other.person && row.recipient_name && other.recipient_name === row.recipient_name))
-    return others.length === 1 && isEmailAddress(others[0].address) !== isEmailAddress(row.address) ? others[0] : null
-  }
-  const people = []
-  const seen = new Set()
-  for (const row of all) {
-    if (seen.has(row)) continue
-    const rows = [row, partner(row)].filter(Boolean).sort((a, b) => isEmailAddress(b.address) - isEmailAddress(a.address))
-    rows.forEach((r) => seen.add(r))
-    people.push({ name: row.recipient_name || '', addresses: rows.map((r) => r.address), rows })
-  }
-  return people
-})
-
-function removePerson(person) {
-  individualRows.value = individualRows.value.filter((row) => !person.rows.includes(row))
-}
-
-// Each address is a row of its own, because each gets its own message.
-async function addPerson() {
-  if (addingPerson.value) return
-  const email = newPerson.email.trim()
-  const phone = newPerson.phone.trim()
-  newPersonErrors.email = ''
-  newPersonErrors.phone = ''
-  if (!email && !phone) {
-    newPersonErrors.email = __('Enter an email address or a phone number')
-    return
-  }
-  if (email && !EMAIL_PATTERN.test(email)) newPersonErrors.email = __('Enter a valid email address')
-  else if (email && isAdded(email)) newPersonErrors.email = __('{0} is already added.', [email])
-  if (phone) {
-    addingPerson.value = true
-    newPersonErrors.phone = (await checkPhone(phone)).error
-    addingPerson.value = false
-  }
-  if (phone && !newPersonErrors.phone && isAdded(phone)) newPersonErrors.phone = __('{0} is already added.', [phone])
-  if (newPersonErrors.email || newPersonErrors.phone) return
-  const person = Math.max(0, ...individualRows.value.map((row) => row.person || 0)) + 1
-  for (const address of [email, phone].filter(Boolean))
-    individualRows.value.push({ recipient_name: newPerson.name.trim(), address, person })
-  Object.assign(newPerson, { name: '', email: '', phone: '' })
-}
 
 // "1 email address, 2 phone numbers"
 const individualSummary = computed(() => {
@@ -1040,19 +955,6 @@ const individualSummary = computed(() => {
   ]
     .filter(Boolean)
     .join(', ')
-})
-
-// Added addresses that no picked channel sends to
-const unusedAddresses = computed(() => {
-  const channels = enabledOptions().map((o) => o.channel)
-  if (!editable.value || !channels.length) return ''
-  const hasEmail = individualRows.value.some((p) => isEmailAddress(p.address))
-  const hasPhone = individualRows.value.some((p) => !isEmailAddress(p.address))
-  if (hasPhone && channels.every((c) => c === 'Email'))
-    return __('Phone numbers get no message: only Email is picked under Channels.')
-  if (hasEmail && !channels.includes('Email'))
-    return __('Email addresses get no message: Email is not picked under Channels.')
-  return ''
 })
 
 // The people shown under Recipients: once launched, the rows it was sent to;
@@ -1507,6 +1409,10 @@ function syncVariableRows() {
   }
 }
 
+const columnOptions = computed(() =>
+  [...PERSON_COLUMNS, ...listColumns.value].map((column) => ({ label: column.label, value: COLUMN_CHOICE + column.value })),
+)
+
 watch(
   // the map itself too: loading a draft replaces it
   () => [usedVariables.value, whatsappVariables.value, doc.reference_doctype, fieldOptions.value, columnOptions.value, editable.value, doc.template_variable_map],
@@ -1520,10 +1426,6 @@ function setReferenceDoctype(doctype) {
   // Field rows belonged to the old record type; list columns and fixed text still apply.
   doc.template_variable_map = doc.template_variable_map.filter((row) => row.fill_type !== FILL_FIELD)
 }
-
-const columnOptions = computed(() =>
-  [...PERSON_COLUMNS, ...listColumns.value].map((column) => ({ label: column.label, value: COLUMN_CHOICE + column.value })),
-)
 
 // "Fill with" offers Fixed text, the person's name, the list's columns, then the
 // record type's fields when one is picked.
@@ -1933,6 +1835,7 @@ async function save() {
     if (!name) return
     toast.success(__('Draft saved'))
     openSaved(name)
+    emit('changed')
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not save the broadcast'))
   } finally {
@@ -1979,6 +1882,7 @@ async function launch(allowBlankVariables = false) {
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not save the broadcast'))
   } finally {
+    emit('changed')
     busy.value = ''
   }
 }
