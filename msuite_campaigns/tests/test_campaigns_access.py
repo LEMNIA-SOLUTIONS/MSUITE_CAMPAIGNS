@@ -1,4 +1,6 @@
-from unittest.mock import patch
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -34,3 +36,11 @@ class TestCampaignsAccess(IntegrationTestCase):
 				patch.object(frappe, "has_permission", return_value=may_read),
 			):
 				self.assertIs(get_campaigns_access()["has_whatsapp_flows"], expected)
+
+	def test_tells_which_doctypes_the_crm_sidebar_has(self):
+		"""CRM before 16.11 has no such module; an error in it must not lock the pages."""
+		found = Mock(return_value=["CRM Lead", "Broadcast"])
+		cases = ((SimpleNamespace(get_site_doctypes=found), ["CRM Lead", "Broadcast"]), (None, []), (SimpleNamespace(get_site_doctypes=Mock(side_effect=TypeError)), []))
+		for module, expected in cases:
+			with patch(ENFORCER, return_value=True), patch.dict(sys.modules, {"crm.fcrm.sidebar": module}):
+				self.assertEqual(get_campaigns_access()["sidebar_doctypes"], expected)

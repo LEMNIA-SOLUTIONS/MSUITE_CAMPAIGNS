@@ -148,7 +148,8 @@ def get_campaigns_access() -> dict:
 	Returns:
 		dict: {"allowed": the subscription includes Campaigns,
 			"has_msuite_frontend": the MSuite editor for WhatsApp templates is there,
-			"has_whatsapp_flows": the site has WhatsApp flows and the user may read them}
+			"has_whatsapp_flows": the site has WhatsApp flows and the user may read them,
+			"sidebar_doctypes": DocTypes with a row in CRM's own sidebar, hidden rows included}
 	"""
 	# perm: no data, only whether the site's plan includes Campaigns, which apps it has and what the user may open
 	from msuite_core.services.plans.plan_enforcer import is_product_enabled
@@ -158,4 +159,19 @@ def get_campaigns_access() -> dict:
 		"allowed": bool(is_product_enabled(CAMPAIGNS_PRODUCT)),
 		"has_msuite_frontend": is_app_installed("msuite_frontend"),
 		"has_whatsapp_flows": is_app_installed("msuite_whatsapp") and bool(frappe.has_permission("WhatsApp Flow", "read")),
+		"sidebar_doctypes": _crm_sidebar_doctypes(),
 	}
+
+
+def _crm_sidebar_doctypes() -> list[str]:
+	"""The DocTypes the site's CRM sidebar has a row for. CRM before 16.11 has a fixed sidebar: none."""
+	try:
+		from crm.fcrm.sidebar import get_site_doctypes
+	except ImportError:
+		return []
+	try:
+		return get_site_doctypes()
+	except Exception:
+		# The pages must open also when CRM changes this function
+		frappe.log_error(title="Could not read the rows of the CRM sidebar")
+		return []

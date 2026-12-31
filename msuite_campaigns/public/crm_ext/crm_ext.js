@@ -27762,11 +27762,12 @@ var lj = { class: "flex min-h-0 flex-1 flex-col" }, uj = { class: "flex flex-wra
 	loaded: !1,
 	allowed: !0,
 	hasMsuiteFrontend: !0,
-	hasWhatsAppFlows: !1
+	hasWhatsAppFlows: !1,
+	sidebarDoctypes: []
 }), Dj = null;
 function Oj() {
 	return Dj ||= RE("msuite_campaigns.crm_ext.get_campaigns_access").then((e) => {
-		Ej.allowed = !!e?.allowed, Ej.hasMsuiteFrontend = !!e?.has_msuite_frontend, Ej.hasWhatsAppFlows = !!e?.has_whatsapp_flows;
+		Ej.allowed = !!e?.allowed, Ej.hasMsuiteFrontend = !!e?.has_msuite_frontend, Ej.hasWhatsAppFlows = !!e?.has_whatsapp_flows, Ej.sidebarDoctypes = e?.sidebar_doctypes || [];
 	}).catch(() => {
 		Ej.allowed = !0;
 	}).finally(() => {
@@ -41127,14 +41128,17 @@ var bW = { class: "flex flex-col gap-3 rounded-lg border border-outline-gray-2 p
 	}))
 ]);
 function _K(e) {
-	return gK.filter((t) => t.section === e).map((e) => e.name);
+	return e.doctype ? `/${e.doctype.toLowerCase().replaceAll(" ", "-")}` : null;
 }
 function vK(e) {
+	return gK.filter((t) => t.section === e).map((e) => e.name);
+}
+function yK(e) {
 	return gK.find((t) => t.name === e);
 }
 //#endregion
 //#region src/App.vue
-var yK = {
+var bK = {
 	__name: "App",
 	props: { state: {
 		type: Object,
@@ -41143,7 +41147,7 @@ var yK = {
 	setup(e) {
 		let t = e;
 		Oj();
-		let n = Q(() => t.state.route && vK(t.state.route.name)), r = Q(() => t.state.route?.params?.docname);
+		let n = Q(() => t.state.route && yK(t.state.route.name)), r = Q(() => t.state.route?.params?.docname);
 		return (e, t) => (G(), q(z(NE), null, {
 			default: B(() => [n.value && !z(Ej).loaded ? (G(), K(W, { key: 0 }, [], 64)) : n.value && !z(Ej).allowed ? (G(), q(fu, {
 				key: 1,
@@ -41158,7 +41162,7 @@ var yK = {
 			_: 1
 		}));
 	}
-}, bK = {
+}, xK = {
 	"file-text": HH,
 	workflow: {
 		inheritAttrs: !1,
@@ -41215,19 +41219,19 @@ var yK = {
 			});
 		}
 	}
-}, xK = "Call Logs", SK = "data-msuite-item", CK = [
+}, SK = "Call Logs", CK = "data-msuite-item", wK = [
 	"bg-surface-elevation-3",
 	"text-ink-gray-8",
 	"shadow-sm"
-], wK = ["text-ink-gray-6", "hover:bg-surface-gray-2"], TK = (e) => window.__ ? window.__(e) : e;
-function EK(e) {
+], TK = ["text-ink-gray-6", "hover:bg-surface-gray-2"], EK = (e) => window.__ ? window.__(e) : e;
+function DK(e) {
 	let t = !1, n = () => {
 		t || (t = !0, requestAnimationFrame(() => {
-			t = !1, AK(e);
+			t = !1, MK(e);
 		}));
 	};
 	new MutationObserver((e) => {
-		e.every((e) => OK(e.target)) || n();
+		e.every((e) => kK(e.target)) || n();
 	}).observe(document.body, {
 		childList: !0,
 		subtree: !0,
@@ -41235,37 +41239,44 @@ function EK(e) {
 		attributeFilter: ["class", "data-state"]
 	}), e.afterEach(n), Oj().then(n), n();
 }
-var DK = () => Ej.loaded && Ej.allowed;
-function OK(e) {
-	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${SK}]`);
+var OK = () => Ej.loaded && Ej.allowed;
+function kK(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${CK}]`);
 }
-function kK() {
-	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute(SK));
+function AK() {
+	return [...document.querySelectorAll("[data-slot=\"sidebar-item\"]")].filter((e) => !e.hasAttribute(CK));
 }
-function AK(e) {
-	let t = kK(), n = t.find((e) => e.textContent.trim() === TK(xK)), r = [...document.querySelectorAll(`[${SK}]`)];
-	if (!n) {
-		r.forEach((e) => e.remove());
+function jK(e, t, n) {
+	let r = _K(t);
+	if (!r) return null;
+	let i = [r, `/app${r}`].map((e) => n.resolve(e).href);
+	return e.find((e) => i.includes((e.querySelector("a") || e).getAttribute("href")?.split(/[?#]/)[0]));
+}
+function MK(e) {
+	let t = AK(), n = e.currentRoute.value.name, r = new Map(hK.map((n) => [n, jK(t, n, e)]));
+	for (let [e, t] of r) t && FK(t, vK(e).includes(n));
+	let i = t.find((e) => e.textContent.trim() === EK(SK)), a = [...document.querySelectorAll(`[${CK}]`)];
+	if (!i) {
+		a.forEach((e) => e.remove());
 		return;
 	}
-	let i = t.map((e) => e.textContent.trim()), a = DK() ? hK.filter((e) => (!e.needs || Ej[e.needs]) && !i.includes(TK(e.label))) : [], o = jK(n);
-	if (!(r.length === a.length && r.every((e, t) => e.getAttribute(SK) === a[t].listRoute) && (r.length === 0 || n.nextElementSibling === r[0]) && r.every((e) => e.dataset.shape === o))) {
-		r.forEach((e) => e.remove());
-		let t = n;
-		for (let r of a) {
-			let i = MK(n, r, e, o);
-			t.after(i), t = i;
+	let o = t.map((e) => e.textContent.trim()), s = (e) => r.get(e) || Ej.sidebarDoctypes.includes(e.doctype) || o.includes(EK(e.label)), c = OK() ? hK.filter((e) => (!e.needs || Ej[e.needs]) && !s(e)) : [], l = NK(i);
+	if (!(a.length === c.length && a.every((e, t) => e.getAttribute(CK) === c[t].listRoute) && (a.length === 0 || i.nextElementSibling === a[0]) && a.every((e) => e.dataset.shape === l))) {
+		a.forEach((e) => e.remove());
+		let t = i;
+		for (let n of c) {
+			let r = PK(i, n, e, l);
+			t.after(r), t = r;
 		}
 	}
-	let s = e.currentRoute.value.name;
-	for (let e of document.querySelectorAll(`[${SK}]`)) NK(e, _K(hK.find((t) => t.listRoute === e.getAttribute(SK))).includes(s));
+	for (let e of document.querySelectorAll(`[${CK}]`)) FK(e, vK(hK.find((t) => t.listRoute === e.getAttribute(CK))).includes(n));
 }
-function jK(e) {
+function NK(e) {
 	return e.querySelector("span.flex-1")?.className || "";
 }
-function MK(e, t, n, r) {
+function PK(e, t, n, r) {
 	let i = e.cloneNode(!0);
-	i.setAttribute(SK, t.listRoute), i.dataset.shape = r;
+	i.setAttribute(CK, t.listRoute), i.dataset.shape = r;
 	for (let e of [i, ...i.querySelectorAll("*")]) for (let t of [
 		"id",
 		"aria-describedby",
@@ -41275,42 +41286,42 @@ function MK(e, t, n, r) {
 	]) e.removeAttribute(t);
 	(i.querySelector("a") || i).setAttribute("href", n.resolve({ name: t.listRoute }).href);
 	let a = i.querySelector("span.truncate");
-	a && (a.textContent = TK(t.label));
+	a && (a.textContent = EK(t.label));
 	let o = i.querySelector("span.grid") || i.querySelector("svg")?.parentElement;
-	return o && (o.textContent = "", Zl($(bK[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
+	return o && (o.textContent = "", Zl($(xK[t.icon], { class: "size-4 text-ink-gray-7" }), o)), i.addEventListener("click", (e) => {
 		e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || (e.preventDefault(), n.push({ name: t.listRoute }));
 	}), i;
 }
-function NK(e, t) {
+function FK(e, t) {
 	let n = t ? "active" : "inactive";
 	if (e.dataset.state === n) return;
-	e.dataset.state = n, e.classList.remove(...t ? wK : CK), e.classList.add(...t ? CK : wK);
+	e.dataset.state = n, e.classList.remove(...t ? TK : wK), e.classList.add(...t ? wK : TK);
 	let r = e.querySelector("a");
 	t ? r?.setAttribute("aria-current", "page") : r?.removeAttribute("aria-current");
 }
 //#endregion
 //#region src/straightQuotes.js
-var PK = /\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$)/g, FK = {
+var IK = /\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$)/g, LK = {
 	"‘": "'",
 	"’": "'",
 	"“": "\"",
 	"”": "\""
 };
-function IK() {
+function RK() {
 	let e = /* @__PURE__ */ new WeakSet(), t = (t) => {
 		let n = t.editor;
-		!n || e.has(n) || (e.add(n), n.on("update", () => LK(n)));
+		!n || e.has(n) || (e.add(n), n.on("update", () => zK(n)));
 	}, n = () => document.querySelectorAll(".ProseMirror").forEach(t);
 	new MutationObserver(n).observe(document.body, {
 		childList: !0,
 		subtree: !0
 	}), n();
 }
-function LK(e) {
+function zK(e) {
 	let { state: t } = e.view, n = [];
 	if (t.doc.descendants((e, t) => {
-		if (e.isText) for (let r of e.text.matchAll(PK)) for (let e = 0; e < r[0].length; e++) {
-			let i = FK[r[0][e]];
+		if (e.isText) for (let r of e.text.matchAll(IK)) for (let e = 0; e < r[0].length; e++) {
+			let i = LK[r[0][e]];
 			i && n.push([t + r.index + e, i]);
 		}
 	}), !n.length) return;
@@ -41320,51 +41331,51 @@ function LK(e) {
 }
 //#endregion
 //#region src/unsubscribedEmailBadge.js
-var RK = "email_unsubscribed", zK = "data-msuite-unsubscribed-email", BK = {
+var BK = "email_unsubscribed", VK = "data-msuite-unsubscribed-email", HK = {
 	Lead: ["CRM Lead", "leadId"],
 	Deal: ["CRM Deal", "dealId"]
-}, VK = (e) => window.__ ? window.__(e) : e, HK = null, UK = !1;
-function WK(e) {
+}, UK = (e) => window.__ ? window.__(e) : e, WK = null, GK = !1;
+function KK(e) {
 	let t = () => {
-		let t = e.currentRoute.value, n = BK[t.name];
-		HK = n ? {
+		let t = e.currentRoute.value, n = HK[t.name];
+		WK = n ? {
 			doctype: n[0],
 			name: t.params[n[1]],
 			email: null,
 			unsubscribed: !1
-		} : null, GK();
+		} : null, qK();
 	}, n = !1;
 	new MutationObserver((e) => {
-		n || !HK || e.every((e) => KK(e.target)) || (n = !0, requestAnimationFrame(() => {
-			n = !1, JK();
+		n || !WK || e.every((e) => JK(e.target)) || (n = !0, requestAnimationFrame(() => {
+			n = !1, XK();
 		}));
 	}).observe(document.body, {
 		childList: !0,
 		subtree: !0
 	}), e.afterEach(t), t();
 }
-function GK() {
-	if (JK(), !HK || UK) return;
-	let e = HK;
-	UK = !0, RE("frappe.client.get_value", {
+function qK() {
+	if (XK(), !WK || GK) return;
+	let e = WK;
+	GK = !0, RE("frappe.client.get_value", {
 		doctype: e.doctype,
 		filters: e.name,
-		fieldname: ["email", RK]
+		fieldname: ["email", BK]
 	}).then((t) => {
-		HK === e && (e.email = (t?.email || "").trim().toLowerCase(), e.unsubscribed = !!t?.[RK]);
+		WK === e && (e.email = (t?.email || "").trim().toLowerCase(), e.unsubscribed = !!t?.[BK]);
 	}).catch(() => {}).finally(() => {
-		UK = !1, JK();
+		GK = !1, XK();
 	});
 }
-function KK(e) {
-	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${zK}]`);
+function JK(e) {
+	return !!(e.nodeType === Node.ELEMENT_NODE ? e : e.parentElement)?.closest(`[${VK}]`);
 }
-function qK() {
-	for (let e of document.querySelectorAll("div.h-8.items-center")) if (e.firstChild?.textContent?.trim() === VK("Emails")) return e;
+function YK() {
+	for (let e of document.querySelectorAll("div.h-8.items-center")) if (e.firstChild?.textContent?.trim() === UK("Emails")) return e;
 	return null;
 }
-function JK() {
-	let e = document.querySelector(`[${zK}]`), t = HK?.unsubscribed ? qK() : null;
+function XK() {
+	let e = document.querySelector(`[${VK}]`), t = WK?.unsubscribed ? YK() : null;
 	if (!t) {
 		e?.remove();
 		return;
@@ -41372,15 +41383,15 @@ function JK() {
 	if (e && e.parentElement === t) return;
 	e?.remove();
 	let n = document.createElement("span");
-	n.setAttribute(zK, ""), n.className = "ml-2 inline-flex shrink-0", n.title = VK("This email address is unsubscribed from broadcast emails."), Zl($(mD, {
+	n.setAttribute(VK, ""), n.className = "ml-2 inline-flex shrink-0", n.title = UK("This email address is unsubscribed from broadcast emails."), Zl($(mD, {
 		theme: "red",
 		variant: "subtle",
-		label: VK("Unsubscribed")
+		label: UK("Unsubscribed")
 	}), n), t.appendChild(n);
 }
 //#endregion
 //#region src/main.js
-var YK = {
+var ZK = {
 	Alert: pD,
 	Badge: mD,
 	Button: vy,
@@ -41388,16 +41399,16 @@ var YK = {
 	ErrorMessage: jT,
 	FormControl: Tw,
 	TextInput: Wy
-}, XK = {
+}, QK = {
 	name: "MsuiteCampaignsPage",
 	render: () => null
-}, ZK = /* @__PURE__ */ Wt({ route: null }), QK = null;
-$K(), eq(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(tq);
-function $K() {
+}, $K = /* @__PURE__ */ Wt({ route: null }), eq = null;
+tq(), nq(() => document.getElementById("app")?.__vue_app__?.config.globalProperties.$router).then(rq);
+function tq() {
 	let e = document.querySelector("link[data-msuite-crm-ext]"), t = document.querySelector("head link[rel=\"stylesheet\"], head style");
 	e && t && t !== e && t.before(e);
 }
-function eq(e, t = 6e4) {
+function nq(e, t = 6e4) {
 	return new Promise((n) => {
 		let r = Date.now();
 		(function i() {
@@ -41407,12 +41418,12 @@ function eq(e, t = 6e4) {
 		})();
 	});
 }
-function tq(e) {
+function rq(e) {
 	ey(e);
 	for (let t of gK) e.hasRoute(t.name) || (e.addRoute({
 		path: t.path,
 		name: t.name,
-		component: XK,
+		component: QK,
 		meta: { msuite: !0 }
 	}), t.kind === "list" && e.addRoute({
 		path: `${t.path}/view/:viewType?`,
@@ -41420,33 +41431,60 @@ function tq(e) {
 		redirect: { name: t.name },
 		meta: { msuite: !0 }
 	}));
+	for (let t of hK) iq(e, t);
 	e.afterEach((e, t, n) => {
-		n || nq(e);
+		n || aq(e);
 	});
-	let t = window.location.pathname.replace(/^\/crm/, "") || "/", n = e.resolve(t + window.location.search + window.location.hash);
-	n.meta?.msuite && e.currentRoute.value.name !== n.name ? e.replace(n.fullPath).catch(() => {}) : nq(e.currentRoute.value), EK(e), eV(), WK(e), IK();
+	let t = window.location.pathname.replace(/^\/crm/, "") || "/", n = e.resolve(t + window.location.search + window.location.hash), r = e.currentRoute.value.matched.at(-1)?.path === n.matched.at(-1)?.path;
+	n.meta?.msuite && !r ? e.replace(n.fullPath).catch(() => {}) : aq(e.currentRoute.value), DK(e), eV(), KK(e), RK();
 }
-function nq(e) {
+function iq(e, t) {
+	let n = _K(t);
+	if (!n) return;
+	let r = (e) => (t) => {
+		let { view: n, ...r } = t.query;
+		return {
+			name: e,
+			params: t.params.docname ? { docname: t.params.docname } : {},
+			query: r,
+			hash: t.hash
+		};
+	}, i = { msuite: !0 };
+	for (let a of [n, `/app${n}`]) e.addRoute({
+		path: a,
+		redirect: r(t.listRoute),
+		meta: i
+	}), e.addRoute({
+		path: `${a}/view/:viewType?`,
+		redirect: r(t.listRoute),
+		meta: i
+	}), e.addRoute({
+		path: `${a}/:docname`,
+		redirect: r(t.recordRoute),
+		meta: i
+	});
+}
+function aq(e) {
 	if (document.documentElement.toggleAttribute("data-msuite-page", !!e.meta?.msuite), !e.meta?.msuite) {
-		ZK.route = null, QK && (QK.style.display = "none");
+		$K.route = null, eq && (eq.style.display = "none");
 		return;
 	}
-	ZK.route = {
+	$K.route = {
 		name: e.name,
 		params: { ...e.params },
 		fullPath: e.fullPath
-	}, eq(rq, 1e4).then(iq);
+	}, nq(oq, 1e4).then(sq);
 }
-function rq() {
+function oq() {
 	return document.getElementById("app-header")?.parentElement?.parentElement;
 }
-function iq(e) {
-	QK || (QK = document.createElement("div"), QK.className = "flex min-h-0 flex-1 flex-col", QK.setAttribute("data-msuite-pages", ""), aq().mount(QK)), QK.parentElement !== e && e.appendChild(QK), QK.style.display = ZK.route ? "" : "none";
+function sq(e) {
+	eq || (eq = document.createElement("div"), eq.className = "flex min-h-0 flex-1 flex-col", eq.setAttribute("data-msuite-pages", ""), cq().mount(eq)), eq.parentElement !== e && e.appendChild(eq), eq.style.display = $K.route ? "" : "none";
 }
-function aq() {
+function cq() {
 	Fu("resourceFetcher", LE);
-	let e = $l(yK, { state: ZK });
-	for (let [t, n] of Object.entries(YK)) e.component(t, n);
+	let e = $l(bK, { state: $K });
+	for (let [t, n] of Object.entries(ZK)) e.component(t, n);
 	return e.component("RouterLink", iy), e.config.globalProperties.__ = (...e) => window.__ ? window.__(...e) : e[0], e;
 }
 //#endregion

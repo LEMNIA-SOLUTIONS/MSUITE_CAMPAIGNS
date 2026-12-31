@@ -5,7 +5,7 @@
 // in CRM's own view), and adds the sidebar items. On those routes it shows the
 // page, a separate small Vue app, in CRM's main column, under CRM's header.
 import App from './App.vue'
-import { ROUTES } from './pages.js'
+import { ROUTES, SECTIONS, crmPath } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
 import { startStraightQuotes } from './straightQuotes.js'
@@ -75,6 +75,7 @@ function start(router) {
       })
     }
   }
+  for (const section of SECTIONS) openOurPages(router, section)
   // A navigation a guard stopped (such as leaving unsaved changes) stays put.
   router.afterEach((to, from, failure) => {
     if (!failure) show(to)
@@ -83,7 +84,9 @@ function start(router) {
   // existed, so its first navigation goes nowhere. Navigate to the URL again.
   const path = window.location.pathname.replace(/^\/crm/, '') || '/'
   const opened = router.resolve(path + window.location.search + window.location.hash)
-  if (opened.meta?.msuite && router.currentRoute.value.name !== opened.name) {
+  // compared by address: a route that only leads on to a page has no name
+  const isOpen = router.currentRoute.value.matched.at(-1)?.path === opened.matched.at(-1)?.path
+  if (opened.meta?.msuite && !isOpen) {
     router.replace(opened.fullPath).catch(() => {})
   } else {
     show(router.currentRoute.value)
@@ -92,6 +95,24 @@ function start(router) {
   startTemplateTools()
   startUnsubscribedEmailBadge(router)
   startStraightQuotes()
+}
+
+// CRM's general list and record pages of these DocTypes lead to the pages here. An exact
+// address goes before CRM's own `/:slug`, so CRM itself never opens them.
+function openOurPages(router, section) {
+  const path = crmPath(section)
+  if (!path) return
+  // `?view=` names a saved view of CRM's list, which the pages here do not have
+  const go = (name) => (to) => {
+    const { view, ...query } = to.query
+    return { name, params: to.params.docname ? { docname: to.params.docname } : {}, query, hash: to.hash }
+  }
+  const meta = { msuite: true }
+  for (const base of [path, `/app${path}`]) {
+    router.addRoute({ path: base, redirect: go(section.listRoute), meta })
+    router.addRoute({ path: `${base}/view/:viewType?`, redirect: go(section.listRoute), meta })
+    router.addRoute({ path: `${base}/:docname`, redirect: go(section.recordRoute), meta })
+  }
 }
 
 function show(to) {

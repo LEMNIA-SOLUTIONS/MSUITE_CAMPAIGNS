@@ -133,6 +133,14 @@ export const ROUTES = SECTIONS.flatMap((section) => [
   ...(section.records || []).map((record) => ({ ...record, section, kind: 'record' })),
 ])
 
+/**
+ * The address CRM (from 16.11) gives a DocType without a page of its own, or null for a section of
+ * more than one DocType. Rows of its "Customize sidebar", linked records and search open it.
+ */
+export function crmPath(section) {
+  return section.doctype ? `/${section.doctype.toLowerCase().replaceAll(' ', '-')}` : null
+}
+
 /** The names of a section's routes: its list and its record pages. */
 export function sectionRouteNames(section) {
   return ROUTES.filter((route) => route.section === section).map((route) => route.name)
