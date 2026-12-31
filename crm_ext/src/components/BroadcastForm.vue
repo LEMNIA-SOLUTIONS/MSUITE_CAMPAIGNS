@@ -713,13 +713,14 @@ const RECIPIENTS_METHOD =
 const AVAILABLE_CHANNELS_METHOD =
   'msuite_campaigns.broadcast.api.v1.broadcast.get_available_channels'
 
+// The accounts offered are those that can send, as in broadcast/accounts.py
 const CHANNEL_OPTIONS = [
   {
     channel: 'WhatsApp',
     hint: 'Approved template message',
     icon: LucideMessageCircle,
     fields: [
-      { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', required: true },
+      { fieldname: 'whatsapp_account', label: 'Send from', type: 'link', doctype: 'WhatsApp Account', filters: { status: 'Active', needs_reauth: 0 }, required: true },
       { fieldname: 'whatsapp_template', label: 'Template', type: 'link', doctype: 'WhatsApp Templates', filters: { msuite_disabled: 0, status: 'APPROVED', category: ['not in', ['AUTHENTICATION', 'OTP']] }, required: true },
       { fieldname: 'variable_type', label: 'Variables', type: 'select', options: ['', 'Common', 'Unique'] },
       { fieldname: 'from_number', label: 'From number · optional', type: 'data' },
@@ -764,7 +765,7 @@ const CHANNEL_OPTIONS = [
     hint: 'Text message',
     icon: LucideSmartphone,
     fields: [
-      { fieldname: 'sms_account', label: 'Send from', type: 'link', doctype: 'SMS Account', required: true },
+      { fieldname: 'sms_account', label: 'Send from', type: 'link', doctype: 'SMS Account', filters: { status: 'Active' }, required: true },
       { fieldname: 'sms_template', label: 'Template', type: 'link', doctype: 'SMS Template', required: true },
     ],
     stats: [

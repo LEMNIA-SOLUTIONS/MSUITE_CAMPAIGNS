@@ -29977,6 +29977,10 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 						label: "Send from",
 						type: "link",
 						doctype: "WhatsApp Account",
+						filters: {
+							status: "Active",
+							needs_reauth: 0
+						},
 						required: !0
 					},
 					{
@@ -30144,6 +30148,7 @@ var CP = { class: "flex items-center gap-2" }, wP = { class: "flex-1 overflow-y-
 					label: "Send from",
 					type: "link",
 					doctype: "SMS Account",
+					filters: { status: "Active" },
 					required: !0
 				}, {
 					fieldname: "sms_template",
