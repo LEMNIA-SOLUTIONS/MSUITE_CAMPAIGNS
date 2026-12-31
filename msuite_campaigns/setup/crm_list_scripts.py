@@ -1,7 +1,7 @@
 """Scripts that fit Frappe CRM's own list and record pages (CRM 16.11) to our DocTypes.
 
 CRM reads them from CRM Form Script records. Each only calls crm_ext: `src/crmLists.js` for the
-Create button and our Delete, `src/crmRecords.js` for the buttons, tabs and choices of a record.
+Create button and our Delete, `src/crmRecords.js` for our form in a record's page.
 """
 
 from __future__ import annotations
@@ -13,36 +13,6 @@ LIST_DOCTYPES = ("Broadcast", "Recipient List", "Email Unsubscribe")
 LIST_VIEW = "List"
 RECORD_VIEW = "Form"
 
-# The hooks of each DocType's record script: class name -> {hook: event of crmRecords.js}. The first
-# class is the DocType's own, the others are those of its tables' rows. CRM calls a hook named as a
-# field when that field changes.
-RECORD_HOOKS = {
-	"Broadcast": {
-		"Broadcast": {
-			"recipient_source": "recipient_source",
-			"recipient_list": "recipient_list",
-			"reference_doctype": "reference_doctype",
-		},
-		"BroadcastChannel": {
-			"channel": "channel",
-			"whatsapp_template": "template",
-			"email_template": "template",
-			"sms_template": "template",
-			"is_mpm": "is_mpm",
-			"channels_add": "channels_add",
-			"channels_remove": "channels_remove",
-		},
-		"BroadcastTemplateVariable": {"field": "variable_field"},
-	},
-	"Recipient List": {"RecipientList": {"list_name": "list_name"}, "RecipientContact": {"contacts_add": "contacts_add"}},
-	"Email Unsubscribe": {"EmailUnsubscribe": {}},
-}
-TABLES = {
-	"BroadcastChannel": "channels",
-	"BroadcastTemplateVariable": "template_variable_map",
-	"RecipientContact": "contacts",
-}
-
 
 def script_name(doctype: str, view: str = LIST_VIEW) -> str:
 	"""The name of the CRM Form Script record of a DocType's list or record page."""
@@ -50,31 +20,10 @@ def script_name(doctype: str, view: str = LIST_VIEW) -> str:
 
 
 def script_source(doctype: str, view: str = LIST_VIEW) -> str:
-	"""The classes CRM runs when the page opens. CRM wants each named as its DocType, without spaces."""
-	if view == RECORD_VIEW:
-		return "\n".join(_record_class(doctype, name, hooks) for name, hooks in RECORD_HOOKS[doctype].items())
-	return f"""class {doctype.replace(" ", "")} {{
-	onLoad() {{
-		window.msuiteCrmList?.(this, "{doctype}")
-	}}
-}}
-"""
-
-
-def _record_class(doctype: str, class_name: str, hooks: dict[str, str]) -> str:
-	table = TABLES.get(class_name)
-	methods = []
-	if not table:
-		methods += [(hook, f'window.msuiteCrmRecord?.(this, "{doctype}")') for hook in ("onRender", "onSave")]
-	for hook, event in hooks.items():
-		row = ""
-		if hook.endswith("_add"):
-			row = ", this.value"
-		elif table:
-			row = f", (this.doc.{table} || []).find((row) => row.idx === this.currentRowIdx)"
-		methods.append((hook, f'window.msuiteCrmRecord?.(this, "{doctype}", "{event}"{row})'))
-	body = "".join(f"\t{hook}() {{\n\t\treturn {call}\n\t}}\n" for hook, call in methods)
-	return f"class {class_name} {{\n{body}}}\n"
+	"""The class CRM runs when the page opens. CRM wants it named as its DocType, without spaces."""
+	hooks, function = (("onLoad",), "msuiteCrmList") if view == LIST_VIEW else (("onRender", "onSave"), "msuiteCrmRecord")
+	body = "".join(f'\t{hook}() {{\n\t\treturn window.{function}?.(this, "{doctype}")\n\t}}\n' for hook in hooks)
+	return f"class {doctype.replace(' ', '')} {{\n{body}}}\n"
 
 
 def sync_crm_list_scripts() -> None:

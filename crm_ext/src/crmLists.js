@@ -1,25 +1,25 @@
 // From CRM 16.11, Broadcasts, Recipients and Unsubscribes show in CRM's own list page: its filters, sort, saved
-// views and columns. A list script of ours (setup/crm_list_scripts.py) makes its Create button open
-// open a new record's page instead of a small empty dialog, and adds our Delete. A record
-// opens in CRM's own record page too (see crmRecords.js).
+// views and columns. A list script of ours (setup/crm_list_scripts.py) makes its Create button
+// open our own form instead of a small empty dialog, and adds our Delete. A saved record opens in
+// CRM's own record page (see crmRecords.js).
 //
 // Our own pages still show on an older CRM, when an admin turned the script off, and, as the
 // "Locked" page, when the plan does not include Campaigns. Unsubscribes also keeps ours for users
 // who may not read its records themselves.
 import { call, dayjs } from 'frappe-ui'
-import { createRecord } from './crmRecords.js'
 import { SECTIONS, crmPath } from './pages.js'
 import { campaignsAccess, loadCampaignsAccess } from './stores/access.js'
 import { askToDelete } from './utils/deleteRecords.js'
 
 const CRM_LIST = 'Generic List'
 const CRM_RECORD = 'Generic Record'
+const UNSUBSCRIBE = 'Email Unsubscribe'
 
 const usesCrmList = (section) => campaignsAccess.allowed && campaignsAccess.crmLists.includes(section.doctype)
 const usesCrmRecord = (section) => campaignsAccess.allowed && campaignsAccess.crmRecords.includes(section.doctype)
 
-// the DocType whose Create is to open once its list is there: from our "new" address
-let pendingCreate = ''
+// our "new" address of an unsubscribe opens the list's Create dialog, once the list is there
+let openCreate = false
 
 /** The section whose CRM list or record `route` is, if any. */
 export function crmSection(route) {
@@ -27,13 +27,19 @@ export function crmSection(route) {
   return SECTIONS.find((section) => section.crmList && crmPath(section) === `/${route.params.slug}`)
 }
 
+/** Whether `route` is a record that shows our form in CRM's page. */
+export function showsForm(route) {
+  const section = route.name === CRM_RECORD && crmSection(route)
+  return Boolean(section) && section.doctype !== UNSUBSCRIBE
+}
+
 /** Where an address leads instead, or undefined when it is the right one. */
 function otherPage(to) {
   const record = SECTIONS.find((section) => section.crmList && section.recordRoute === to.name)
   if (record && usesCrmRecord(record)) {
     if (to.params.docname !== 'new') return { name: CRM_RECORD, params: { slug: crmPath(record).slice(1), name: to.params.docname }, query: to.query, hash: to.hash }
-    if (!usesCrmList(record)) return undefined
-    pendingCreate = record.doctype
+    if (record.doctype !== UNSUBSCRIBE || !usesCrmList(record)) return undefined
+    openCreate = true
     return { path: crmPath(record) }
   }
   const ours = SECTIONS.find((section) => section.crmList && section.listRoute === to.name)
@@ -111,7 +117,7 @@ function askForAddress(controller) {
 window.msuiteCrmList = function setUpList(controller, doctype) {
   const section = SECTIONS.find((one) => one.doctype === doctype)
   if (!section) return
-  controller.create = (values) => createRecord(controller, section, values)
+  controller.create = () => controller.router.push({ name: section.recordRoute, params: { docname: 'new' } })
   EXTRAS[doctype]?.(controller)
   controller.bulkActions = [
     ...controller.bulkActions,
@@ -133,8 +139,8 @@ window.msuiteCrmList = function setUpList(controller, doctype) {
       },
     },
   ]
-  if (pendingCreate === doctype) {
-    pendingCreate = ''
+  if (openCreate && doctype === UNSUBSCRIBE) {
+    openCreate = false
     controller.create()
   }
 }

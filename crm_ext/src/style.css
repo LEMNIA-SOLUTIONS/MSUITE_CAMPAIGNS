@@ -3,7 +3,7 @@
 
 /* On one of these pages CRM's own sidebar keeps the item of the page before
    marked active; draw it as inactive (main.js sets the attribute). */
-html[data-msuite-page] [data-slot='sidebar-item'][data-state='active']:not([data-msuite-item]) {
+html[data-msuite-page='own'] [data-slot='sidebar-item'][data-state='active']:not([data-msuite-item]) {
   background-color: transparent;
   box-shadow: none;
   color: var(--ink-gray-6, oklch(43.9% 0 0));
@@ -16,7 +16,7 @@ html[data-theme='dark'] .msuite-options {
 }
 
 /* So do the pages and their dialogs. */
-html[data-theme='dark'][data-msuite-page] {
+html[data-theme='dark'][data-msuite-page='own'] {
   color-scheme: dark;
 }
 
@@ -30,21 +30,21 @@ html[data-theme='dark'][data-msuite-page] {
 /* On a narrow screen the title is on the first line and buttons that do not fit beside
    it go below it, so that none is off the screen. */
 @media (max-width: 1023px) {
-  html[data-msuite-page] #app-header {
+  html[data-msuite-page='own'] #app-header {
     min-width: 0;
   }
-  html[data-msuite-page] .msuite-header {
+  html[data-msuite-page='own'] .msuite-header {
     height: auto;
     min-height: 2.625rem;
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-  html[data-msuite-page] .msuite-header-title {
+  html[data-msuite-page='own'] .msuite-header-title {
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
   }
-  html[data-msuite-page] .msuite-header-actions {
+  html[data-msuite-page='own'] .msuite-header-actions {
     flex-wrap: wrap;
     margin-left: auto;
     justify-content: flex-end;
@@ -59,4 +59,12 @@ html[data-theme='dark'][data-msuite-page] {
   :is([data-msuite-pages], [data-msuite-part]) .msuite-table > * {
     min-width: 46rem;
   }
+}
+
+/* Our form in CRM's record page (see crmRecords.js) has its own Save and takes the width of CRM's
+   side panel; on a phone it stands in for CRM's Details sheet. */
+html[data-msuite-page='form'] #app-header button:has(.lucide-save),
+html[data-msuite-page='form'] .relative.min-w-0.flex-1.flex-col + .h-full.border-l,
+html[data-msuite-page='form'] [data-quick-actions-phone] button:has(.lucide-file-text) {
+  display: none;
 }

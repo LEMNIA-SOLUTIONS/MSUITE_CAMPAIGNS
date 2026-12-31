@@ -6,8 +6,6 @@
     @reload="load({ silent: true })"
   />
   <template v-else>
-  <!-- opened from CRM's record page, only the dialogs below show (see crmRecords.js) -->
-  <template v-if="!mode">
   <LayoutHeader>
     <template #left-header>
       <div class="flex items-center gap-2">
@@ -85,7 +83,12 @@
           :title="__('Recipients')"
         >
           <template #aside>
-            <span class="shrink-0 text-base text-ink-gray-6">{{ recipientSummary }}</span>
+            <div class="flex shrink-0 items-center gap-3">
+              <span class="text-base text-ink-gray-6 max-sm:hidden">{{ recipientSummary }}</span>
+              <Button v-if="editable" :label="__('Upload CSV')" @click="uploading = true">
+                <template #prefix><LucideUpload class="size-4" /></template>
+              </Button>
+            </div>
           </template>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormControl
@@ -407,7 +410,13 @@
 
     </div>
   </div>
-  </template>
+
+  <UploadContactsDialog
+    v-if="uploading"
+    v-model:open="uploading"
+    :people="doc.recipient_source === 'Individual' ? peopleAsContacts(individualRows) : []"
+    :save="useUploaded"
+  />
 
   <!-- a new marketing campaign, made without leaving the broadcast -->
   <Dialog v-model:open="newCampaign.open" :title="__('New campaign')" size="2xl">
@@ -525,6 +534,9 @@
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import { confirmDeleteRecord } from '@/utils/deleteRecord'
 import IndividualPeople from '@/components/IndividualPeople.vue'
+import UploadContactsDialog from '@/components/UploadContactsDialog.vue'
+import { listFromContacts, peopleAsContacts } from '@/utils/uploadedContacts'
+import LucideUpload from '~icons/lucide/upload'
 import BroadcastReport from '@/components/BroadcastReport.vue'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import WhatsAppPreviewDialog from '@/components/WhatsAppPreviewDialog.vue'
@@ -561,9 +573,6 @@ import { useLeaveGuard } from '@/composables/useLeaveGuard'
 
 const props = defineProps({
   docname: { type: String, required: true },
-  // from CRM's record page of a saved draft: 'preview' (of `channel`) or 'launch', without the form
-  mode: { type: String, default: '' },
-  channel: { type: String, default: '' },
 })
 const emit = defineEmits(['changed'])
 
@@ -925,6 +934,15 @@ watch(
 // People added by hand for an Individual broadcast. The server takes them
 // only at launch, so they live here until then.
 const individualRows = ref([])
+const uploading = ref(false)
+
+// A file's contacts become a recipient list, so that they can be checked, used again and fill the
+// template's variables from the file's columns.
+async function useUploaded(contacts) {
+  const list = await listFromContacts(doc.title, contacts)
+  individualRows.value = []
+  Object.assign(doc, { recipient_source: 'Recipient List', recipient_list: list })
+}
 const isEmailAddress = (address) => address.includes('@')
 
 // "1 email address, 2 phone numbers"
@@ -1124,7 +1142,7 @@ const openItems = computed(() => checklist.value.filter((i) => !i.ok).length)
 // "Not saved" once anything changes after load or save.
 const dirty = ref(false)
 let opening = false // on the way to the page of the broadcast just saved
-useLeaveGuard(() => !props.mode && dirty.value && editable.value && !opening)
+useLeaveGuard(() => dirty.value && editable.value && !opening)
 let tracking = false
 watch(
   [doc, rows, individualRows, sendLater],
@@ -1151,7 +1169,7 @@ async function loadAvailableChannels() {
 loadAvailableChannels()
 
 const showReport = computed(
-  () => !props.mode && !isNew.value && !loading.value && reportDoc.value && !editable.value,
+  () => !isNew.value && !loading.value && reportDoc.value && !editable.value,
 )
 
 const editable = computed(
@@ -1506,12 +1524,7 @@ async function load({ silent = false } = {}) {
   }
 }
 
-load().then(() => {
-  if (isNew.value) resetDirty()
-  if (!savedDoc) return
-  if (props.mode === 'preview') openPreview(props.channel)
-  if (props.mode === 'launch') confirmLaunch()
-})
+load().then(() => isNew.value && resetDirty())
 
 watch(
   () => [doc.recipient_source, doc.recipient_list],
@@ -1822,6 +1835,7 @@ async function save() {
     if (!name) return
     toast.success(__('Draft saved'))
     openSaved(name)
+    emit('changed')
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not save the broadcast'))
   } finally {

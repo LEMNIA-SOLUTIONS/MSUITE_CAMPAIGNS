@@ -5,9 +5,9 @@
 // in CRM's own view), and adds the sidebar items. On those routes it shows the
 // page, a separate small Vue app, in CRM's main column, under CRM's header.
 import App from './App.vue'
-import { startCrmLists } from './crmLists.js'
-import { discardUntouched } from './crmRecords.js'
-import { closePart } from './parts.js'
+import { crmSection, showsForm, startCrmLists } from './crmLists.js'
+import './crmRecords.js'
+import { dropKept } from './parts.js'
 import { ROUTES, SECTIONS, crmPath } from './pages.js'
 import { RouterLink, setHostRouter } from './shims/vue-router.js'
 import { startSidebar } from './sidebar.js'
@@ -83,8 +83,7 @@ function start(router) {
   // A navigation a guard stopped (such as leaving unsaved changes) stays put.
   router.afterEach((to, from, failure) => {
     if (failure) return
-    if (to.path !== from.path) closePart()
-    discardUntouched(to.path)
+    if (to.path !== from.path) dropKept()
     show(to)
   })
   // Opened straight on one of these pages: CRM matched the URL before these routes
@@ -126,7 +125,10 @@ function openOurPages(router, section) {
 }
 
 function show(to) {
-  document.documentElement.toggleAttribute('data-msuite-page', Boolean(to.meta?.msuite))
+  // also on CRM's own pages of our records: msuite_core renames "WhatsApp" to "Conversation" where this is missing
+  const page = to.meta?.msuite ? 'own' : showsForm(to) ? 'form' : crmSection(to) ? 'crm' : ''
+  if (page) document.documentElement.setAttribute('data-msuite-page', page)
+  else document.documentElement.removeAttribute('data-msuite-page')
   if (!to.meta?.msuite) {
     state.route = null
     // still there without a page: it draws the dialogs and tabs of ours in CRM's record pages

@@ -17,12 +17,9 @@
       />
     </template>
     <!-- inside CRM's own record pages (see parts.js) -->
-    <template v-for="part in parts" :key="part.id">
-      <Teleport v-if="part.el" :to="part.el">
-        <InlinePart><component :is="part.component" v-bind="part.props" /></InlinePart>
-      </Teleport>
-      <component :is="part.component" v-else v-bind="part.props" />
-    </template>
+    <Teleport v-for="part in parts" :key="part.id" :to="part.el">
+      <InlinePart><component :is="part.component" v-bind="part.props" /></InlinePart>
+    </Teleport>
     <MsuiteDialogs />
   </FrappeUIProvider>
 </template>
