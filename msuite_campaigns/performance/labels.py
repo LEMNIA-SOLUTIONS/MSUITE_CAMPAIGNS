@@ -47,15 +47,6 @@ def resolve_label(key: str, default: str) -> str:
 	return overlay.get(key) or default
 
 
-def all_labels() -> dict[str, str]:
-	"""All catalog keys → their resolved label. Useful for the SPA
-	bootstrap when it wants the full map up-front.
-	"""
-	from msuite_campaigns.performance.metric_catalog import METRICS
-
-	return {k: resolve_label(k, m.label) for k, m in METRICS.items()}
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Internal — request-scoped cache + DB read
 # ─────────────────────────────────────────────────────────────────────

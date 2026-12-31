@@ -322,13 +322,3 @@ def _data(raw: Any) -> dict:
 	except (TypeError, ValueError):
 		return {}
 	return value if isinstance(value, dict) else {}
-
-
-def mapped_variables(channel_row: Any) -> set[str]:
-	"""Return the variable names a channel row's compiled `template_variables` fills."""
-	raw = channel_row.get("template_variables") if channel_row else None
-	try:
-		mapping = json.loads(raw) if raw else {}
-	except (TypeError, ValueError):
-		return set()
-	return {str(k).strip() for k in mapping} if isinstance(mapping, dict) else set()

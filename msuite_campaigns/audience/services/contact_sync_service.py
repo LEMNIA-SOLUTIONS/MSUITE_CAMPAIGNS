@@ -238,23 +238,6 @@ def _sync_doc_to_contacts(doc, rows: list) -> dict:
 	}
 
 
-def sync_audience_to_contacts(audience_doc) -> dict:
-	"""Synchronize all members of an Audience with `tabContact`.
-
-	1. Parses and normalizes phone (E.164) and email if not already present.
-	2. Performs batch lookups against `tabContact` by `phone_e164` or `email_normalized`.
-	3. Propagates existing opt-out flags from `tabContact` to `Audience Member`.
-	4. Upserts new contacts into `tabContact` so master contact book is updated.
-
-	Args:
-		audience_doc: The Audience document.
-
-	Returns:
-		dict: Summary: {"total": int, "matched": int, "created": int, "opt_outs_inherited": int}
-	"""
-	return _sync_doc_to_contacts(audience_doc, getattr(audience_doc, "members", None) or [])
-
-
 def sync_recipient_list_to_contacts(recipient_list_doc) -> dict:
 	"""Synchronize all contacts of a Recipient List with `tabContact`.
 

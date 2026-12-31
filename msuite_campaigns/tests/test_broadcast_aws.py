@@ -360,6 +360,26 @@ class TestBroadcastAws(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				export_and_enqueue_channel(b.name, "WhatsApp")
 
+	def test_a_template_that_the_aws_senders_cannot_read_is_refused_before_the_upload(self):
+		"""The senders read 256 KB of the file for the header. A larger one stops here, with its size."""
+		from msuite_campaigns.aws_pipeline.manifest import MANIFEST_HEADER_MAX_BYTES
+		from msuite_campaigns.broadcast.aws import export_and_enqueue_channel
+
+		b = self._make_broadcast(channel="WhatsApp", delivery_engine="AWS")
+		adapter = {
+			"manifest_header": lambda doc, row: {"body": "x" * MANIFEST_HEADER_MAX_BYTES},
+			"manifest_row": lambda doc, row, r: {},
+		}
+		with (
+			patch("msuite_campaigns.aws_pipeline.client.request_upload_url") as presign,
+			patch("msuite_campaigns.broadcast.aws._require_feature"),
+			patch("msuite_campaigns.broadcast.aws._get_channel_adapter", return_value=adapter),
+		):
+			self.assertRaisesRegex(
+				frappe.ValidationError, "too large", export_and_enqueue_channel, b.name, "WhatsApp"
+			)
+		presign.assert_not_called()
+
 	def test_second_call_after_successful_trigger_does_not_trigger_again(self):
 		"""Second call after successful trigger does not re-trigger trigger_campaign."""
 		from msuite_campaigns.broadcast.aws import export_and_enqueue_channel

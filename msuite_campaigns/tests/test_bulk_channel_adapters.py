@@ -122,6 +122,17 @@ class TestManifest(IntegrationTestCase):
 		):
 			manifest.build(doc, [])
 
+	def test_a_header_that_aws_cannot_read_is_refused(self):
+		"""Non-ASCII text counts with its size in the file: six bytes for each Hindi letter."""
+		limit = manifest.MANIFEST_HEADER_MAX_BYTES
+		for body, accepted in (("x" * (limit - 11), True), ("x" * (limit - 10), False), ("ह" * (limit // 6), False)):
+			adapter = {"manifest_header": lambda doc, body=body: {"body": body}, "manifest_row": None}
+			with self.subTest(length=len(body)), patch.object(manifest, "_channel", return_value=adapter):
+				if accepted:
+					self.assertEqual(len(next(manifest.build(bulk(SMS, "B-1"), [])[1])), limit)
+				else:
+					self.assertRaisesRegex(frappe.ValidationError, "too large", manifest.build, bulk(SMS, "B-1"), [])
+
 	def test_email(self):
 		doc = bulk(EMAIL, "B-1", template="T", email_account="ACC", subject_override="", from_name="F", campaign="")
 		template = frappe._dict(subject="Sub", name="T", response_html="<b>x</b>", response="x")
