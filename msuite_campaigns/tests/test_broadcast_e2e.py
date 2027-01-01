@@ -940,8 +940,12 @@ class TestBroadcastE2E(IntegrationTestCase):
 
 		with patch("msuite_campaigns.broadcast.aws.is_ready", return_value=True):
 			with patch("msuite_campaigns.broadcast.aws.get_min_recipient_threshold", return_value=1):
-				with patch("msuite_campaigns.broadcast.aws.client", mock_client):
-					hub.start_channel(b.name, CHANNEL_WHATSAPP)
+				with patch(
+					"msuite_core.services.plans.plan_enforcer.get_plan_data",
+					return_value={"aws_enabled": True, "features": {"bulk_messaging": {"enabled": True}}},
+				):
+					with patch("msuite_campaigns.broadcast.aws.client", mock_client):
+						hub.start_channel(b.name, CHANNEL_WHATSAPP)
 
 		# export_and_enqueue_channel was called once
 		mock_client.request_upload_url.assert_called_once()

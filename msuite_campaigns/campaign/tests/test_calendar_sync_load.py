@@ -117,7 +117,7 @@ class TestCalendarSyncLoad(IntegrationTestCase):
 		# Reload campaign and assign string dates matching the stored values.
 		campaign.reload()
 		campaign.start_date = "2026-07-01"
-		campaign.end_date = "2026-07-31"
+		campaign.end_date = "2026-07-31 23:59:59"
 
 		cce_saves = []
 		orig_save = Document.save
