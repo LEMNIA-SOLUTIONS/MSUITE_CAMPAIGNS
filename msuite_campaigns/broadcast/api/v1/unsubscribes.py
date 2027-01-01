@@ -267,9 +267,9 @@ def get_unsubscribe(name: str) -> dict:
 _EDITABLE = ("email", "reference_doctype", "reference_name", "global_unsubscribe")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_unsubscribe(name: str, values: str | dict) -> dict:
-	"""Save the CRM record page's edits to an Email Unsubscribe record.
+	"""Save the CRM record page's edits to an Email Unsubscribe record (POST only).
 
 	Frappe does not let a global unsubscribe be unticked ("Delete this record
 	to allow sending to this email address"). Unticking here does what that
@@ -277,8 +277,20 @@ def save_unsubscribe(name: str, values: str | dict) -> dict:
 	and the address's email opt-outs on Contacts and recipient lists are
 	cleared, so broadcast emails reach it again.
 
+	Params:
+		name: Email Unsubscribe record name.
+		values: Field edits as a dict or JSON string (only editable fields apply).
+
 	Returns:
 		dict: {"name": the record's name, new when it was replaced}
+
+	Raises:
+		frappe.PermissionError: If the user lacks required permissions on Email Unsubscribe.
+		frappe.ValidationError: If unticking global_unsubscribe without a reference document.
+
+	Side effects:
+		Updates or replaces the Email Unsubscribe record and clears email opt-outs on Contacts
+		and recipient lists when unticking global_unsubscribe.
 	"""
 	frappe.has_permission("Email Unsubscribe", "write", doc=name, throw=True)
 	values = frappe.parse_json(values) if isinstance(values, str) else values
