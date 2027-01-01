@@ -87,10 +87,10 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Contacts whose email passes the default risk policy (ok / catch_all / error).",
+   "description": "Addresses that the email check confirmed, without who unsubscribed. An email broadcast also goes to addresses that are not checked yet or could not be confirmed.",
    "fieldname": "valid_email_count",
    "fieldtype": "Int",
-   "label": "Deliverable Emails",
+   "label": "Verified Emails",
    "read_only": 1
   },
   {
@@ -202,7 +202,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 21:20:00.000000",
+ "modified": "2027-01-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Audience",
  "name": "Recipient List",

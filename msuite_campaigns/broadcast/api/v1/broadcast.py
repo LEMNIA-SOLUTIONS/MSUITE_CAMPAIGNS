@@ -1406,7 +1406,8 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 
 	Returns:
 		dict: subject, html, to, recipient_name, from_email, from_name,
-			sample (index shown) and total (number of samples).
+			sample (index shown), total (number of samples), unfilled (the variables that are
+			empty for this recipient) and as_written (those of them that show as `{{ name }}`).
 
 	Raises:
 		frappe.PermissionError: If the user cannot read Broadcasts or the Recipient List.
@@ -1455,13 +1456,15 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 	# the same rule as the launch warning: a variable used without a default and empty here
 	required = template_check.required_variables(row.email_template, row.subject_override)
 	required.discard("email_address")
-	unfilled = template_check.empty_variables(required, template_check.variable_mapping(row), [recipient])
+	unfilled = list(template_check.empty_variables(required, template_check.variable_mapping(row), [recipient]))
+	email = _email_adapter_call("preview", b_doc, row, recipient)
 	return {
-		**_email_adapter_call("preview", b_doc, row, recipient),
+		**email,
 		"sample": index,
 		"total": total,
 		"skipped": skipped,
-		"unfilled": list(unfilled),
+		"unfilled": unfilled,
+		"as_written": template_check.shown_as_written(unfilled, email.get("subject"), email.get("html")),
 	}
 
 

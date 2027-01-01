@@ -262,8 +262,8 @@
                     <LucideRotateCw class="size-4" :class="busy === `retry:${message.name}` && 'animate-spin'" />
                   </button>
                 </span>
-                <!-- the reason itself, so nobody has to hover for it; the error code is in the hover -->
-                <span v-if="shownReason(message)" class="break-words text-sm leading-5 text-ink-gray-6">{{ shownReason(message) }}</span>
+                <!-- the reason itself on a phone, which has no hover -->
+                <span v-if="shownReason(message)" class="break-words text-sm leading-5 text-ink-gray-6 sm:hidden">{{ shownReason(message) }}</span>
               </template>
             </span>
           </div>
@@ -453,6 +453,7 @@ const API = 'msuite_campaigns.broadcast.api.v1.broadcast'
 const PAGE = 50
 const ACTIVE_STATUSES = ['Queued', 'In Progress']
 const REFRESH_MS = 5000
+const SCHEDULED_REFRESH_MS = 30000
 const STATUS_THEMES = {
   Draft: 'gray',
   Scheduled: 'blue',
@@ -781,7 +782,7 @@ function failureText(message) {
   return [...new Set([message.failure_label, message.failure_reason])].filter(Boolean).join(' — ')
 }
 
-// Shown under the status of a message that did not arrive
+// Shown under the status of a message that did not arrive, on a phone only: it has no hover
 const shownReason = (message) =>
   ['Failed', 'Bounced', 'Retrying'].includes(message.status) ? message.failure_label || message.failure_reason || '' : ''
 
@@ -863,18 +864,22 @@ watch(search, () => {
 
 loadRecipients()
 
-// Keep the numbers fresh while it is still sending.
-const sending = computed(() => channels.value.some((ch) => ACTIVE_STATUSES.includes(ch.status)))
+// Keep the numbers fresh while it is still sending, and see when a scheduled one starts.
+const hasStatus = (statuses) => channels.value.some((ch) => statuses.includes(ch.status))
+const refreshEvery = computed(() => {
+  if (hasStatus(ACTIVE_STATUSES)) return REFRESH_MS
+  return hasStatus(['Scheduled']) ? SCHEDULED_REFRESH_MS : 0
+})
 let refreshTimer = null
 watch(
-  sending,
-  (on) => {
+  refreshEvery,
+  (every) => {
     clearInterval(refreshTimer)
-    if (on)
+    if (every)
       refreshTimer = setInterval(() => {
         emit('reload')
         if (!search.value) loadRecipients()
-      }, REFRESH_MS)
+      }, every)
   },
   { immediate: true },
 )

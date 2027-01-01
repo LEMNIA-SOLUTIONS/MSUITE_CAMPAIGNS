@@ -419,48 +419,36 @@ class Broadcast(Document):
 
 	def _whatsapp_recipients(self, individual_rows: list[dict] | None) -> list[dict]:
 		"""The people the WhatsApp message goes to, with their name and data, before launch."""
-		from msuite_campaigns.broadcast.materializer import clean_address
-		from msuite_core.services.validation import phone as phone_validator
-
-		if self.recipient_source == "Recipient List" and self.recipient_list:
-			rec_list = frappe.get_doc("Recipient List", self.recipient_list)
-			return [
-				{
-					"address": c["phone_e164"],
-					"recipient_name": c.get("full_name") or "",
-					"recipient_data": c["recipient_data"],
-				}
-				for c in rec_list.contacts_for(CHANNEL_WHATSAPP)
-			]
-		region = phone_validator.get_system_default_region()
-		people: dict[str, dict] = {}
-		for r in individual_rows or []:
-			address = clean_address(CHANNEL_WHATSAPP, r.get("address"), region)
-			if address and address not in people:
-				people[address] = {
-					"address": address,
-					"recipient_name": r.get("recipient_name") or "",
-					"recipient_data": r.get("recipient_data") or "{}",
-				}
-		return list(people.values())
+		return self._channel_recipients(CHANNEL_WHATSAPP, "phone_e164", individual_rows)
 
 	def _email_recipients(self, individual_rows: list[dict] | None) -> list[dict]:
 		"""The people the email goes to, with their name and data, before launch."""
+		return self._channel_recipients("Email", "email", individual_rows)
+
+	def _channel_recipients(self, channel: str, address_field: str, individual_rows: list[dict] | None) -> list[dict]:
+		"""The people a launch would send to on a channel: each address once, without who unsubscribed."""
+		from msuite_campaigns.broadcast.materializer import _get_opted_out_addresses, clean_address
+		from msuite_core.services.validation import phone as phone_validator
+
+		people: dict[str, dict] = {}
 		if self.recipient_source == "Recipient List" and self.recipient_list:
-			rec_list = frappe.get_doc("Recipient List", self.recipient_list)
-			return [
-				{"address": c["email"], "recipient_name": c.get("full_name") or "", "recipient_data": c["recipient_data"]}
-				for c in rec_list.contacts_for("Email")
-			]
+			for c in frappe.get_doc("Recipient List", self.recipient_list).contacts_for(channel):
+				people[c[address_field]] = {"recipient_name": c.get("full_name"), "recipient_data": c["recipient_data"]}
+		else:
+			region = phone_validator.get_system_default_region()
+			for r in individual_rows or []:
+				address = clean_address(channel, r.get("address") or r.get("email"), region)
+				if address:
+					people.setdefault(address, r)
+		opted_out = _get_opted_out_addresses(channel, list(people))
 		return [
 			{
-				"address": (r.get("address") or r.get("email") or "").strip(),
-				"recipient_name": r.get("recipient_name") or "",
-				"recipient_data": r.get("recipient_data") or "{}",
+				"address": address,
+				"recipient_name": person.get("recipient_name") or "",
+				"recipient_data": person.get("recipient_data") or "{}",
 			}
-			for r in individual_rows or []
-			# a phone number is for the other channels
-			if "@" in (r.get("address") or r.get("email") or "")
+			for address, person in people.items()
+			if address.lower() not in opted_out
 		]
 
 	def _validate_locked_rows(self) -> None:

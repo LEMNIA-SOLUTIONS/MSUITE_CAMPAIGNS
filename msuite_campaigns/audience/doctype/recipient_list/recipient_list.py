@@ -80,7 +80,7 @@ class RecipientList(Document):
 			{"label": "Source", "type": "Select", "key": "source", "width": "10rem"},
 			{"label": "Contacts", "type": "Int", "key": "total_contacts", "width": "8rem"},
 			{"label": "Valid Phones", "type": "Int", "key": "valid_phone_count", "width": "8rem"},
-			{"label": "Valid Emails", "type": "Int", "key": "valid_email_count", "width": "8rem"},
+			{"label": "Verified Emails", "type": "Int", "key": "valid_email_count", "width": "8rem"},
 			{"label": "Last Modified", "type": "Datetime", "key": "modified", "width": "8rem"},
 		]
 		rows = [
@@ -232,7 +232,7 @@ class RecipientList(Document):
 				and not c.unsubscribed_whatsapp
 			):
 				seen_phones.add(c.phone_e164)
-			# verified only (BRD-040): a catch-all or unknown address is still sent to, but not counted as valid
+			# verified only (BRD-040): a catch-all or unknown address is still sent to, but not counted as verified
 			if (
 				c.email_normalized
 				and validate_email_address(c.email_normalized, throw=False)

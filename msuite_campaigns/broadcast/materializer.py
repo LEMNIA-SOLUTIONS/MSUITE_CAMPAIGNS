@@ -223,7 +223,7 @@ def clean_address(channel: str, raw: Any, region: str) -> str | None:
 
 
 def _get_opted_out_addresses(channel: str, addresses: list[str]) -> set[str]:
-	"""Look up unsubscribed addresses against tabContact (SMS also asks the SMS app).
+	"""Look up unsubscribed addresses: Contacts, and for Email also Email Unsubscribe (SMS also asks the SMS app).
 
 	Args:
 		channel: Channel name ("WhatsApp", "Email", or "SMS").
@@ -233,7 +233,7 @@ def _get_opted_out_addresses(channel: str, addresses: list[str]) -> set[str]:
 		set[str]: Set of matching addresses that have opted out on that channel.
 
 	Side effects:
-		Executes SELECT queries on tabContact (no writes).
+		Executes SELECT queries (no writes).
 	"""
 	opted_out: set[str] = set()
 	if not addresses:
@@ -282,5 +282,10 @@ def _get_opted_out_addresses(channel: str, addresses: list[str]) -> set[str]:
 					opted_out.add(c["email_normalized"].lower())
 				if c.get("email_id"):
 					opted_out.add(c["email_id"].strip().lower())
+			# someone without a Contact is only here
+			unsubscribed = frappe.get_all(
+				"Email Unsubscribe", filters={"email": ["in", chunk], "global_unsubscribe": 1}, pluck="email"
+			)
+			opted_out.update(email.strip().lower() for email in unsubscribed)
 
 	return opted_out

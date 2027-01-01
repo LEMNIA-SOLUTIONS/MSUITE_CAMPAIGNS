@@ -241,6 +241,12 @@ def empty_recipients(required: set[str], mapping: dict[str, dict], recipients: l
 	return missing
 
 
+def shown_as_written(names: list[str], *rendered: str) -> list[str]:
+	"""The variables that a rendered email still shows as `{{ name }}`; the other empty ones show as blank."""
+	text = "\n".join(part or "" for part in rendered)
+	return [name for name in names if re.search(r"\{\{\s*" + re.escape(name) + r"\s*\}\}", text, re.IGNORECASE)]
+
+
 def whatsapp_variables(template: str) -> list[str]:
 	"""The variables of a WhatsApp Template's message; none without the msuite_whatsapp app."""
 	if not template or "msuite_whatsapp" not in frappe.get_installed_apps():
