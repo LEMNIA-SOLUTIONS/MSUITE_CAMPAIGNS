@@ -1,5 +1,9 @@
 <template>
-  <div class="flex flex-col gap-3 rounded-lg border border-outline-gray-2 p-3">
+  <div class="relative flex flex-col gap-3 rounded-lg border border-outline-gray-2 p-3">
+    <!-- in the corner, as it removes the whole button -->
+    <Button v-if="removable" class="!absolute right-2 top-2" variant="ghost" :title="__('Remove button')" :aria-label="__('Remove button')" @click="emit('remove')">
+      <LucideX class="size-4" />
+    </Button>
     <div class="fields">
       <FormControl
         :model-value="button.button_type"
@@ -9,21 +13,14 @@
         :disabled="disabled || types.length === 1"
         @update:model-value="(type) => emit('change-type', type)"
       />
-      <div class="flex items-end gap-2">
-        <div class="min-w-0 flex-1">
-          <FormControl
-            v-model="button.button_label"
-            type="text"
-            :label="__('Button Label')"
-            :placeholder="__(BUTTONS[button.button_type].example)"
-            :maxlength="BUTTONS[button.button_type].max"
-            :disabled="disabled"
-          />
-        </div>
-        <Button v-if="removable" variant="ghost" :aria-label="__('Remove button')" @click="emit('remove')">
-          <LucideX class="size-4" />
-        </Button>
-      </div>
+      <FormControl
+        v-model="button.button_label"
+        type="text"
+        :label="__('Button Label')"
+        :placeholder="__(BUTTONS[button.button_type].example)"
+        :maxlength="BUTTONS[button.button_type].max"
+        :disabled="disabled"
+      />
 
       <template v-if="button.button_type === 'Visit Website'">
         <FormControl v-model="button.website_url" type="text" :label="__('Website URL')" placeholder="https://example.com" :disabled="disabled" />
@@ -168,6 +165,8 @@ const DYNAMIC_HINT = 'End the Website URL with {{1}}, and give one full address 
 <style scoped>
 .fields {
   display: grid;
+  /* a hint below one field does not move the others down */
+  align-items: start;
   gap: 0.75rem;
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
 }

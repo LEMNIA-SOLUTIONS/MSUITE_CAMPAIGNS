@@ -53,7 +53,8 @@ export function makeButton(type, saved = {}) {
     key: ++lastKey,
     button_type: type,
     url_type: button.url_type || 'Static',
-    flow_action: button.flow_action || 'navigate',
+    // a template read from Meta has it in capitals
+    flow_action: button.flow_action.toLowerCase() || 'navigate',
     otp_type: button.otp_type || 'COPY_CODE',
     zero_tap_terms_accepted: Boolean(saved.zero_tap_terms_accepted),
   }
