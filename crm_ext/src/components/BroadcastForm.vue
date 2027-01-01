@@ -468,7 +468,7 @@
         v-if="preview.email?.unfilled?.length"
         class="rounded-lg border border-outline-amber-1 bg-surface-amber-1 px-4 py-3 text-base text-ink-gray-8"
       >
-        {{ unfilledNote(preview.email.unfilled) }}
+        <p v-for="note in unfilledNotes(preview.email)" :key="note">{{ note }}</p>
       </div>
     </template>
     <template #header-extra>
@@ -1526,6 +1526,12 @@ async function load({ silent = false } = {}) {
 
 load().then(() => isNew.value && resetDirty())
 
+// CRM's page shows the status too: it reads the record again when the status changes
+watch(
+  () => reportDoc.value?.status,
+  (status, before) => before && status !== before && emit('changed'),
+)
+
 watch(
   () => [doc.recipient_source, doc.recipient_list],
   async ([source, list]) => {
@@ -1696,12 +1702,21 @@ const skippedNote = computed(() => {
     : __('{0} not shown, as the email does not go to them ({1}).', [count, why])
 })
 
-function unfilledNote(names) {
-  const list = names.map((name) => `${OPEN} ${name} ${CLOSE}`).join(', ')
-  return __(
-    'Not filled for this recipient, so it shows as written: {0}. Fill it under Template variables, or add a column with this name to the recipient list.',
-    [list],
-  )
+// An empty variable shows as {{ name }} when nothing fills it, and as blank when its field or column is empty
+function unfilledNotes({ unfilled, as_written: written = [] }) {
+  const list = (names) => names.map((name) => `${OPEN} ${name} ${CLOSE}`).join(', ')
+  const blank = unfilled.filter((name) => !written.includes(name))
+  return [
+    written.length &&
+      __(
+        'Not filled for this recipient, so it shows as written: {0}. Fill it under Template variables, or add a column with this name to the recipient list.',
+        [list(written)],
+      ),
+    blank.length &&
+      __('Empty for this recipient, so it shows as blank: {0}. Fill in the value, or give it a default in the template.', [
+        list(blank),
+      ]),
+  ].filter(Boolean)
 }
 
 // WhatsApp variables are numbered or named, such as {{1}} or {{first_name}}

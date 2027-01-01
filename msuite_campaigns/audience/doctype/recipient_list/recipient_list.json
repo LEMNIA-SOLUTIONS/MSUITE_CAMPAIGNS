@@ -87,7 +87,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Contacts whose email passes the default risk policy (ok / catch_all / error).",
+   "description": "Contacts whose email passes the default risk policy and who did not unsubscribe: an email broadcast goes to them.",
    "fieldname": "valid_email_count",
    "fieldtype": "Int",
    "label": "Deliverable Emails",
@@ -202,7 +202,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-25 21:20:00.000000",
+ "modified": "2027-01-01 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Audience",
  "name": "Recipient List",

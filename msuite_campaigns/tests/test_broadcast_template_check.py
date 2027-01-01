@@ -162,6 +162,22 @@ class TestLaunchRefusesUnfilledVariables(IntegrationTestCase):
 			doc.check_variables_filled(rows)
 		self.assertIn("{{ company }}: empty for 2 of 2 recipients (a@example.com, b@example.com)", str(ctx.exception))
 
+	def test_people_who_do_not_get_the_email_are_not_counted(self):
+		"""Unsubscribed (with a Contact or without), a bad address and a repeated one."""
+		gone, left = (f"zz-{frappe.generate_hash(length=8)}@example.com" for _ in range(2))
+		frappe.get_doc({"doctype": "Email Unsubscribe", "email": gone, "global_unsubscribe": 1}).insert(ignore_permissions=True)
+		frappe.db.delete("Contact", {"email_id": gone})
+		contact = frappe.get_doc({"doctype": "Contact", "first_name": "ZZ", "email_ids": [{"email_id": left, "is_primary": 1}]})
+		contact.insert(ignore_permissions=True)
+		frappe.db.set_value("Contact", contact.name, "unsubscribed", 1)
+		doc = _broadcast(_template(), _recipient_list([{"email": "x@example.com"}]))
+		doc.recipient_source = "Individual"
+		doc.recipient_list = None
+		rows = [{"address": a} for a in (gone.upper(), left, "a@example.com", "A@example.com", "b@", "+919845011111")]
+		with self.assertRaises(template_check.BlankTemplateVariables) as ctx:
+			doc.check_variables_filled(rows)
+		self.assertIn("{{ company }}: empty for 1 of 1 recipients (a@example.com)", str(ctx.exception))
+
 	def test_launch_anyway_skips_the_warning(self):
 		doc = _broadcast(_template(), _recipient_list([{"email": "a@example.com"}]))
 		doc.check_variables_filled(allow_blank=True)
@@ -253,7 +269,23 @@ class TestPreviewReportsUnfilled(IntegrationTestCase):
 		doc = _broadcast(_template(), rec_list)
 		res = bc_api.preview_email(json.dumps(doc.as_dict(), default=str))
 		self.assertEqual(res["unfilled"], ["company"])
+		self.assertEqual(res["as_written"], ["company"])
 		self.assertIn("Dear Aditya", res["html"])
+
+	def test_preview_tells_a_blank_from_one_left_as_written(self):
+		from msuite_campaigns.broadcast.api.v1 import broadcast as bc_api
+
+		frappe.set_user("Administrator")
+		body = "<p>{{ empty_cell }}|{{ empty_field }}|{{ nothing }}</p>"
+		rec_list = _recipient_list([{"email": "a@example.com", "data": {"empty_cell": ""}}])
+		mapped = [{"variable": "empty_field", "fill_type": "Field", "field": "job_title"}]
+		doc = _broadcast(_template(body, subject="Hello"), rec_list)
+		doc.update({"reference_doctype": "CRM Lead", "template_variable_map": mapped})
+		doc._compile_template_variables()
+		res = bc_api.preview_email(json.dumps(doc.as_dict(), default=str))
+		self.assertEqual(sorted(res["unfilled"]), ["empty_cell", "empty_field", "nothing"])
+		self.assertEqual(res["as_written"], ["nothing"])
+		self.assertIn("<p>||{{ nothing }}</p>", res["html"])
 
 
 class TestWarningNamesRecipients(IntegrationTestCase):

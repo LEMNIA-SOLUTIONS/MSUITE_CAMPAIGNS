@@ -1349,6 +1349,22 @@ def _email_adapter_call(key: str, *args) -> Any:
 	return fn(*args)
 
 
+def _whatsapp_message_problem(b_doc: Any) -> str:
+	"""What is wrong with the WhatsApp message's own options, such as an empty coupon code, or ""."""
+	from msuite_campaigns.broadcast.adapters import get_channel_adapter
+
+	check = (get_channel_adapter(CHANNEL_WHATSAPP) or {}).get("check_message")
+	row = b_doc._draft_row(CHANNEL_WHATSAPP, "whatsapp_template")
+	if not (row and callable(check)):
+		return ""
+	try:
+		check(b_doc, row)
+	except frappe.ValidationError as exc:
+		frappe.clear_messages()
+		return str(exc)
+	return ""
+
+
 @frappe.whitelist()
 def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 	"""What the launch check would warn about, for the confirm box, before anything is saved.
@@ -1359,7 +1375,7 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 
 	Returns:
 		dict: {"template_problem": why the launch would be refused because of its WhatsApp
-			template or a variable without a value, or "", "blank_variables": the warning text, or "", "recent_marketing": who
+			template, its settings or a variable without a value, or "", "blank_variables": the warning text, or "", "recent_marketing": who
 			got a WhatsApp marketing template in the last day, as text, or ""}
 	"""
 	from msuite_campaigns.broadcast import template_check
@@ -1382,7 +1398,11 @@ def launch_warnings(doc: str, individual_rows: str = "[]") -> dict:
 	recent_marketing = ""
 	if CHANNEL_WHATSAPP in permitted_channels(frappe.session.user):
 		recent_marketing = b_doc.recent_marketing_warning(people)
-	problem = next(filter(None, map(template_problem, b_doc.channels)), "") or b_doc.unfilled_whatsapp_problem(people)
+	problem = (
+		next(filter(None, map(template_problem, b_doc.channels)), "")
+		or _whatsapp_message_problem(b_doc)
+		or b_doc.unfilled_whatsapp_problem(people)
+	)
 	return {
 		"template_problem": problem,
 		"blank_variables": blank_variables,
@@ -1406,7 +1426,8 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 
 	Returns:
 		dict: subject, html, to, recipient_name, from_email, from_name,
-			sample (index shown) and total (number of samples).
+			sample (index shown), total (number of samples), unfilled (the variables that are
+			empty for this recipient) and as_written (those of them that show as `{{ name }}`).
 
 	Raises:
 		frappe.PermissionError: If the user cannot read Broadcasts or the Recipient List.
@@ -1455,13 +1476,15 @@ def preview_email(doc: str, individual_rows: str = "[]", sample: int = 0) -> dic
 	# the same rule as the launch warning: a variable used without a default and empty here
 	required = template_check.required_variables(row.email_template, row.subject_override)
 	required.discard("email_address")
-	unfilled = template_check.empty_variables(required, template_check.variable_mapping(row), [recipient])
+	unfilled = list(template_check.empty_variables(required, template_check.variable_mapping(row), [recipient]))
+	email = _email_adapter_call("preview", b_doc, row, recipient)
 	return {
-		**_email_adapter_call("preview", b_doc, row, recipient),
+		**email,
 		"sample": index,
 		"total": total,
 		"skipped": skipped,
-		"unfilled": list(unfilled),
+		"unfilled": unfilled,
+		"as_written": template_check.shown_as_written(unfilled, email.get("subject"), email.get("html")),
 	}
 
 

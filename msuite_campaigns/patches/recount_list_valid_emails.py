@@ -1,11 +1,11 @@
 # Copyright (c) 2026, MSuite and contributors
 # For license information, please see license.txt
 
-"""Mark list contacts that unsubscribed everywhere, and count each valid phone and verified email once.
+"""Mark list contacts that unsubscribed everywhere, and count each valid phone and email once.
 
-A recipient list's Valid emails counted catch-all and unchecked addresses, contacts whose address
-is on the global unsubscribe list, and an address in two rows twice. The rules are those of
-`RecipientList.recompute_rollups`.
+Valid Emails is the number of people an email broadcast goes to: an address that is not checked, or
+that the check could not confirm, is emailed too, and was left out. An address in two rows counts
+once. The rules are those of `RecipientList.recompute_rollups`.
 """
 
 import frappe
@@ -35,7 +35,7 @@ def execute():
 						AND IFNULL(c.unsubscribed_whatsapp, 0) = 0
 					THEN NULLIF(c.phone_e164, '') END) AS phones,
 				COUNT(DISTINCT CASE
-					WHEN c.email_status = %(ok)s AND IFNULL(c.unsubscribed_email, 0) = 0
+					WHEN IFNULL(c.email_status, '') NOT IN %(refused)s AND IFNULL(c.unsubscribed_email, 0) = 0
 					THEN NULLIF(LOWER(c.email_normalized), '') END) AS emails
 			FROM `tabRecipient Contact` c
 			WHERE c.parenttype = 'Recipient List'
@@ -43,5 +43,5 @@ def execute():
 		) counted ON counted.parent = l.name
 		SET l.valid_phone_count = IFNULL(counted.phones, 0), l.valid_email_count = IFNULL(counted.emails, 0)
 		""",
-		{"valid": phone.VALID, "types": tuple(phone.WHATSAPP_REACHABLE_TYPES), "ok": email.OK},
+		{"valid": phone.VALID, "types": tuple(phone.WHATSAPP_REACHABLE_TYPES), "refused": (email.INVALID, email.DISPOSABLE)},
 	)
