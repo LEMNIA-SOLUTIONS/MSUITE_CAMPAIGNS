@@ -165,14 +165,14 @@ class TestBroadcastPlannedRecipients(IntegrationTestCase):
 		self.assertEqual(row_channels[CHANNEL_SMS].get("planned_recipient_count"), 3)
 
 	def test_email_row_counts_people_who_are_not_verified(self):
-		"""A launch also sends to addresses that nobody verified. Valid Emails still leaves them out."""
+		"""A launch also sends to addresses that nobody verified, and Valid Emails counts them."""
 		rl = self._make_recipient_list(
 			contacts=[
 				_person(number, email_status=status)
 				for number, status in enumerate(("ok", "Pending", "catch_all", "invalid", "disposable"))
 			]
 		)
-		self.assertEqual(rl.valid_email_count, 1)
+		self.assertEqual(rl.valid_email_count, 3)
 		bc = self._make_broadcast(
 			recipient_source="Recipient List",
 			recipient_list=rl.name,

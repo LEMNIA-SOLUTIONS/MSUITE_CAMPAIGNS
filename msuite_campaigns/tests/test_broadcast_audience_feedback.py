@@ -116,7 +116,7 @@ class TestAudienceFeedback(IntegrationTestCase):
 		fill_names("Email", rows)
 		self.assertEqual([r["recipient_name"] for r in rows], ["Soumya Rao", "Kept"])
 
-	def test_valid_emails_count_only_verified_subscribed_addresses(self):
+	def test_valid_emails_count_who_gets_the_email(self):
 		unsub = f"gone-{RUN}@example.com"
 		frappe.get_doc({"doctype": "Email Unsubscribe", "email": unsub, "global_unsubscribe": 1}).insert(
 			ignore_permissions=True
@@ -128,5 +128,5 @@ class TestAudienceFeedback(IntegrationTestCase):
 				{"raw_email": unsub, "email_normalized": unsub, "email_status": "ok"},
 			]
 		)
-		self.assertEqual(rec.valid_email_count, 1)
+		self.assertEqual(rec.valid_email_count, 2)
 		self.assertEqual([c.unsubscribed_email for c in rec.contacts], [0, 0, 1])

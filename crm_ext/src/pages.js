@@ -69,7 +69,7 @@ export const SECTIONS = [
       { key: 'source', label: 'Source', width: '1fr' },
       { key: 'total_contacts', label: 'Contacts', width: '1fr', type: 'number' },
       { key: 'valid_phone_count', label: 'Valid phones', width: '1fr', type: 'number' },
-      { key: 'valid_email_count', label: 'Verified emails', width: '1fr', type: 'number' },
+      { key: 'valid_email_count', label: 'Valid emails', width: '1fr', type: 'number' },
       { key: 'modified', label: 'Last modified', width: '1.4fr', type: 'datetime' },
     ],
     searchField: 'list_name',

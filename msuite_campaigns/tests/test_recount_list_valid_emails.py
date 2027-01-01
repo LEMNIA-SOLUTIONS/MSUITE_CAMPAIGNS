@@ -31,7 +31,7 @@ class TestRecount(IntegrationTestCase):
 		doc.contacts[3].unsubscribed_whatsapp = doc.contacts[3].unsubscribed_email = 1
 		doc.insert()
 		expected = (doc.valid_phone_count, doc.valid_email_count)
-		self.assertEqual(expected, (2, 2))
+		self.assertEqual(expected, (2, 3))
 
 		# everybody unsubscribed who has this address, in any letter case. A blank address is nobody
 		contact = doc.contacts[2]
@@ -39,7 +39,7 @@ class TestRecount(IntegrationTestCase):
 			unsubscribed = frappe.get_doc({"doctype": "Email Unsubscribe", "email": email, "global_unsubscribe": 1})
 			unsubscribed.name = frappe.generate_hash()
 			unsubscribed.db_insert()
-		expected = (2, 1)
+		expected = (2, 2)
 
 		empty = frappe.get_doc({"doctype": "Recipient List", "list_name": f"{doc.list_name} empty"}).insert()
 		for name in (doc.name, empty.name):

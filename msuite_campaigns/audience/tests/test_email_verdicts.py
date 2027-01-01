@@ -60,7 +60,7 @@ class TestEmailVerdicts(IntegrationTestCase):
 
 		second = self.new_list("ann", "bob", "cat")
 		self.assertEqual(self.statuses(second), {"ann": "ok", "bob": "invalid", "cat": "Pending"})
-		self.assertEqual(second.valid_email_count, 1)
+		self.assertEqual(second.valid_email_count, len(second.contacts_for("Email")))
 		self.assertIn("Not a valid email address", second.contacts[1].validation_error)
 		self.assertEqual(self.validate(second, cat="ok"), [self.address("cat")])
 		self.assertEqual(self.statuses(second), {"ann": "ok", "bob": "invalid", "cat": "ok"})

@@ -42881,7 +42881,7 @@ var X$ = { class: "flex items-center gap-2" }, Z$ = { class: "min-h-0 flex-1 ove
 			},
 			{
 				key: "valid_email_count",
-				label: "Verified emails",
+				label: "Valid emails",
 				width: "1fr",
 				type: "number"
 			},
