@@ -29,8 +29,29 @@
 
   <div class="flex-1 overflow-y-auto">
     <div class="flex flex-col gap-4 px-6 py-5">
+      <!-- CRM's own record page has the title and status in its heading, and the time goes beside them -->
+      <template v-if="inline">
+        <Teleport v-if="headingLine" :to="headingLine">
+          <!-- two elements: CRM's own "flex" would win over "max-lg:hidden" on one -->
+          <div v-if="sentAt" class="shrink-0 max-lg:hidden">
+            <div class="flex items-center gap-1.5 whitespace-nowrap text-sm text-ink-gray-6">
+              <LucideClock class="size-3.5" />
+              {{ sentAt }}
+            </div>
+          </div>
+        </Teleport>
+        <!-- a narrow window or a phone has no room in the heading -->
+        <div
+          v-if="sentAt"
+          class="flex items-center gap-1.5 text-base text-ink-gray-6"
+          :class="headingLine && 'lg:hidden'"
+        >
+          <LucideClock class="size-4" />
+          {{ sentAt }}
+        </div>
+      </template>
       <!-- title and facts -->
-      <div class="flex flex-col gap-2">
+      <div v-else class="flex flex-col gap-2">
         <div class="flex flex-wrap items-center gap-3">
           <h1 class="text-2xl font-semibold text-ink-gray-9">{{ broadcast.title }}</h1>
           <Badge
@@ -415,6 +436,7 @@
 // got it and how it was set up. Shown in place of the editor once a broadcast
 // can no longer be changed.
 import LayoutHeader from '@/components/LayoutHeader.vue'
+import { headerBox } from '@/parts.js'
 import EmailPreviewDialog from '@/components/EmailPreviewDialog.vue'
 import ExportReportDialog from '@/components/ExportReportDialog.vue'
 import { siteTimeNow, statusLabel } from '@/utils'
@@ -441,7 +463,7 @@ import {
   toast,
 } from 'frappe-ui'
 import { globalStore } from '@/stores/global'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 const props = defineProps({
@@ -559,6 +581,10 @@ function pct(part, whole) {
 
 // When it went out, or, while still scheduled, when it will: the broadcast's
 // time, or the earliest channel time when each channel has its own.
+const inline = inject('msuite-inline', false)
+// the part of CRM's heading with the title and status; on a phone our buttons are not in the heading
+const headingLine = computed(() => headerBox.value?.closest('header')?.firstElementChild)
+
 const sentAt = computed(() => {
   const b = props.broadcast
   if (b.status !== 'Scheduled') return formatTime(b.launched_at || b.scheduled_time)
