@@ -9,13 +9,14 @@ from msuite_campaigns.crm_ext import _crm_sidebar_doctypes, get_campaigns_access
 
 ROWS = "msuite_campaigns.crm_ext._crm_sidebar_doctypes"
 LISTS = "msuite_campaigns.setup.crm_list_scripts.doctypes_with_crm_list"
+RECORDS = "msuite_campaigns.setup.crm_list_scripts.doctypes_with_crm_record"
 ENFORCER = "msuite_core.services.plans.plan_enforcer.is_product_enabled"
 
 
 class TestCampaignsAccess(IntegrationTestCase):
 	def access(self):
 		"""The answer without CRM's own part, which needs the site's real list of apps."""
-		with patch(ROWS, return_value=[]), patch(LISTS, return_value=[]):
+		with patch(ROWS, return_value=[]), patch(LISTS, return_value=[]), patch(RECORDS, return_value=[]):
 			return get_campaigns_access()
 
 	def test_locked_without_the_campaigns_product(self):
