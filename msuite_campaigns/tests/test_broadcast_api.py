@@ -662,6 +662,10 @@ class TestBroadcastApi(IntegrationTestCase):
 		# Retry Failed
 		frappe.db.set_value("Broadcast Channel", {"parent": b.name}, "status", "Failed")
 		frappe.db.set_value("Broadcast", b.name, "status", "Failed")
+		# a marketing message is never sent again
+		category = frappe.db.get_value("WhatsApp Templates", self.wa_template, "category")
+		self.addCleanup(frappe.db.set_value, "WhatsApp Templates", self.wa_template, "category", category)
+		frappe.db.set_value("WhatsApp Templates", self.wa_template, "category", "UTILITY")
 		res_retry = broadcast_api.retry_failed_broadcast(b.name)
 		self.assertEqual(res_retry.get("WhatsApp"), "Queued")
 

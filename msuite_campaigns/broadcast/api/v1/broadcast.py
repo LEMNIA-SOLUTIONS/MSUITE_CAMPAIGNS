@@ -1183,7 +1183,8 @@ def get_broadcast_recipients(
 
 	Returns:
 		dict: {"rows": list[dict], "total": int, ["truncated": bool]}. By person, each row is
-			{"name", "recipient_name", "messages"}: their messages, at most one per channel and address.
+			{"name", "recipient_name", "messages"}: their messages, at most one per channel and address,
+			and "no_retry" holds the channels whose failed messages cannot be sent again.
 
 	Exceptions:
 		frappe.PermissionError: If user lacks read permissions.
@@ -1287,6 +1288,7 @@ def _recipients_by_person(
 	The Recipient List tells which messages went to the same person, so a user who cannot read it
 	gets one row per message.
 	"""
+	from msuite_campaigns.broadcast.marketing_limit import can_retry
 	from msuite_campaigns.broadcast.people import get_people
 
 	recipient_list = b_doc.recipient_list if b_doc.recipient_source == "Recipient List" else None
@@ -1307,7 +1309,8 @@ def _recipients_by_person(
 		if found:
 			recipient_name = next((row["recipient_name"] for row in found if row.get("recipient_name")), "")
 			result.append({"name": found[0]["name"], "recipient_name": recipient_name, "messages": found})
-	return {"rows": result, "total": total}
+	no_retry = [row.channel for row in b_doc.channels if not can_retry(row)]
+	return {"rows": result, "total": total, "no_retry": no_retry}
 
 
 def _visible_name_matches(b_doc: Any, filters: list) -> list[str]:

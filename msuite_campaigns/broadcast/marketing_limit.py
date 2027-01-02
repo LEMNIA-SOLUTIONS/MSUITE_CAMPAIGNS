@@ -11,6 +11,7 @@ this finds the people at risk, and is no promise for the others.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import frappe
 from frappe.utils import add_to_date, create_batch
@@ -35,6 +36,14 @@ def is_marketing(template: str | None) -> bool:
 	if not template or not frappe.db.exists("DocType", TEMPLATE_DOCTYPE):
 		return False
 	return frappe.db.get_value(TEMPLATE_DOCTYPE, template, "category") == MARKETING
+
+
+def can_retry(channel_row: Any) -> bool:
+	"""Say whether failed messages of this Broadcast channel may be sent again.
+
+	Not a WhatsApp marketing template: Meta limits those per person, and another try counts against the sender.
+	"""
+	return channel_row.channel != CHANNEL_WHATSAPP or not is_marketing(channel_row.whatsapp_template)
 
 
 def recently_messaged(addresses: list[str], launch_at: datetime) -> list[str]:
