@@ -2,8 +2,10 @@
 # For license information, please see license.txt
 
 import json
+from types import SimpleNamespace
 
 import frappe
+from frappe.handler import is_valid_http_method
 from frappe.tests import IntegrationTestCase
 
 from msuite_campaigns.broadcast.api.v1.unsubscribes import (
@@ -160,3 +162,40 @@ class TestUnsubscribesApi(IntegrationTestCase):
 		content = frappe.response["result"]
 		self.assertIn("export-picked@example.com", content)
 		self.assertNotIn("export-not-picked@example.com", content)
+
+	def test_save_unsubscribe_requires_post(self):
+		"""Verify save_unsubscribe is whitelisted for POST only and rejects GET via Frappe's check.
+
+		Params:
+			None.
+
+		Returns:
+			None.
+
+		Raises:
+			AssertionError: If GET is accepted, POST is rejected, or allowed methods differ from ('POST',).
+
+		Side effects:
+			Temporarily replaces frappe.local.request and restores it in a finally block.
+		"""
+		self.assertIn(save_unsubscribe, frappe.whitelisted)
+		self.assertEqual(
+			frappe.allowed_http_methods_for_whitelisted_func.get(save_unsubscribe),
+			("POST",),
+		)
+
+		missing = object()
+		prev_request = getattr(frappe.local, "request", missing)
+		try:
+			frappe.local.request = SimpleNamespace(method="GET")
+			with self.assertRaises(frappe.PermissionError):
+				is_valid_http_method(save_unsubscribe)
+
+			frappe.local.request = SimpleNamespace(method="POST")
+			is_valid_http_method(save_unsubscribe)
+		finally:
+			if prev_request is missing:
+				if hasattr(frappe.local, "request"):
+					del frappe.local.request
+			else:
+				frappe.local.request = prev_request

@@ -43,6 +43,8 @@ class TestRetryBroadcastAwsGate(IntegrationTestCase):
 
 	def _run_retry(self):
 		def fake_exists(doctype, name=None):
+			if doctype == "DocType":
+				return name == "Bulk WhatsApp Message"
 			if doctype == "Marketing Campaign":
 				return False
 			return doctype == "Bulk WhatsApp Message"
@@ -56,7 +58,7 @@ class TestRetryBroadcastAwsGate(IntegrationTestCase):
 		from msuite_campaigns.aws_pipeline import dispatch as aws_dispatch
 
 		with patch.object(aws_dispatch, "export_and_enqueue") as export_call:
-			with self.assertRaises(frappe.ValidationError):
+			with self.assertRaisesRegex(frappe.ValidationError, "not in a retryable state"):
 				self._run_retry()
 
 		export_call.assert_not_called()

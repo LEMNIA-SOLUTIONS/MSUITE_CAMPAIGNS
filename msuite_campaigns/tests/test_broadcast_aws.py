@@ -180,12 +180,14 @@ class TestBroadcastAws(IntegrationTestCase):
 
 		def mock_upload(url, body):
 			call_order.append("upload")
+			self.assertEqual(url, "https://s3.example.com/put")
 
 		def mock_sync_secret(broadcast_doc, channel_row):
 			call_order.append("sync")
 
 		def mock_trigger(key, channel, bulk_doctype, bulk_doc_name, campaign_id, recipient_count):
 			call_order.append("trigger")
+			self.assertEqual(key, "manifests/bc.ndjson")
 			return {"message_id": "msg-aws-123"}
 
 		def mock_enqueue(method, **kwargs):

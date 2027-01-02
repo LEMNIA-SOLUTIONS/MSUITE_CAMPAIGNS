@@ -13,7 +13,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.file_manager import save_file
 
 from msuite_campaigns.audience.api.v1 import recipient_list
-from msuite_core.services.permissions.roles import CAMPAIGN_USER
+from msuite_core.services.permissions.roles import CAMPAIGN_MANAGER
 
 
 def _make_user(role: str, prefix: str) -> str:
@@ -37,8 +37,8 @@ class TestImportFileAuthorization(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		frappe.set_user("Administrator")
-		cls.user_a = _make_user(CAMPAIGN_USER, "imp-a")
-		cls.user_b = _make_user(CAMPAIGN_USER, "imp-b")
+		cls.user_a = _make_user(CAMPAIGN_MANAGER, "imp-a")
+		cls.user_b = _make_user(CAMPAIGN_MANAGER, "imp-b")
 
 	@classmethod
 	def tearDownClass(cls):

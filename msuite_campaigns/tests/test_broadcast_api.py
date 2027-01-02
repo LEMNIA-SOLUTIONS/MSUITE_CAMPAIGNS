@@ -518,7 +518,7 @@ class TestBroadcastApi(IntegrationTestCase):
 
 		frappe.set_user(self.user_cm)
 		metrics_cm = broadcast_api.get_broadcast_metrics()
-		expected_keys = {"total", "draft", "scheduled", "inProgress", "completed", "failed", "cancelled"}
+		expected_keys = {"total", "draft", "scheduled", "inProgress", "completed", "failed", "cancelled", "paused"}
 		self.assertEqual(set(metrics_cm.keys()), expected_keys)
 		self.assertGreaterEqual(metrics_cm["total"], 9)
 		self.assertGreaterEqual(metrics_cm["inProgress"], 2)  # Queued + In Progress
@@ -602,7 +602,7 @@ class TestBroadcastApi(IntegrationTestCase):
 		}
 		mock_hub = MagicMock()
 		mock_hub.launch.return_value = {"WhatsApp": {"status": "Queued"}}
-		with patch.dict("sys.modules", {"msuite_campaigns.broadcast.hub": mock_hub}):
+		with patch("msuite_campaigns.broadcast.hub.launch", mock_hub.launch):
 			res = broadcast_api.save_broadcast(
 				json.dumps(doc_data),
 				launch=1,
@@ -620,14 +620,14 @@ class TestBroadcastApi(IntegrationTestCase):
 		frappe.db.set_value("Broadcast", b.name, "scheduled_time", add_days(now_datetime(), -2))
 
 		mock_hub = MagicMock()
-		with patch.dict("sys.modules", {"msuite_campaigns.broadcast.hub": mock_hub}):
+		with patch("msuite_campaigns.broadcast.hub.launch", mock_hub.launch):
 			with self.assertRaises(frappe.ValidationError) as ctx:
 				broadcast_api.launch_broadcast(b.name)
 		self.assertIn("already passed", str(ctx.exception))
 		mock_hub.launch.assert_not_called()
 
 		frappe.db.set_value("Broadcast", b.name, "scheduled_time", add_days(now_datetime(), 2))
-		with patch.dict("sys.modules", {"msuite_campaigns.broadcast.hub": mock_hub}):
+		with patch("msuite_campaigns.broadcast.hub.launch", mock_hub.launch):
 			broadcast_api.launch_broadcast(b.name)
 		mock_hub.launch.assert_called_once()
 
@@ -639,7 +639,7 @@ class TestBroadcastApi(IntegrationTestCase):
 		# Mock hub.launch
 		mock_hub = MagicMock()
 		mock_hub.launch.return_value = {"WhatsApp": "Queued"}
-		with patch.dict("sys.modules", {"msuite_campaigns.broadcast.hub": mock_hub}):
+		with patch("msuite_campaigns.broadcast.hub.launch", mock_hub.launch):
 			res_launch = broadcast_api.launch_broadcast(b.name)
 			self.assertEqual(res_launch, {"WhatsApp": "Queued"})
 
@@ -775,7 +775,18 @@ class TestBroadcastApi(IntegrationTestCase):
 
 		self.assertEqual(cloned["title"], "Original Broadcast (copy)")
 		self.assertEqual(cloned["status"], "Draft")
-		self.assertIsNone(cloned.get("scheduled_time"))
+		self.assertEqual(
+			frappe.utils.get_datetime(cloned.get("scheduled_time")).replace(microsecond=0),
+			frappe.utils.get_datetime(future_time).replace(microsecond=0),
+		)
+
+		past_b = self._create_broadcast(
+			"Past Scheduled Broadcast",
+			scheduled_time=str(add_days(now_datetime(), -1)),
+		)
+		cloned_past = broadcast_api.clone_broadcast(past_b.name)
+		self.cleanup_broadcasts.append(cloned_past["name"])
+		self.assertIsNone(cloned_past.get("scheduled_time"))
 
 		ch = cloned["channels"][0]
 		self.assertEqual(ch["status"], "Draft")
@@ -851,11 +862,8 @@ class TestBroadcastApi(IntegrationTestCase):
 			res_rec_channel = broadcast_api.get_broadcast_recipients(b.name, channel=CHANNEL_WHATSAPP)
 			self.assertEqual(res_rec_channel["total"], 5)
 
-	def test_campaign_user_full_access_except_delete(self):
-		"""Campaign User can list, get, save, launch mixed-channel broadcasts and read recipients, but NOT delete."""
-		frappe.set_user(self.user_cu)
-
-		# 1. Save mixed broadcast (WhatsApp + Email)
+	def test_campaign_user_is_read_only(self):
+		"""Campaign User is read-only (list/get/read recipients) and denied save, launch, and delete under D4."""
 		payload = {
 			"title": "CU Mixed Broadcast",
 			"recipient_source": "Individual",
@@ -872,32 +880,42 @@ class TestBroadcastApi(IntegrationTestCase):
 				},
 			],
 		}
+
+		# 1. Campaign User cannot save a broadcast
+		frappe.set_user(self.user_cu)
+		with self.assertRaises(frappe.PermissionError):
+			broadcast_api.save_broadcast(json.dumps(payload))
+
+		# 2. Campaign Manager creates and launches the mixed broadcast
+		frappe.set_user(self.user_cm)
 		res_save = broadcast_api.save_broadcast(json.dumps(payload))
 		self.assertIn("name", res_save)
 		b_name = res_save["name"]
 		self.cleanup_broadcasts.append(b_name)
-
-		# 2. List broadcasts includes it
-		res_list = broadcast_api.list_broadcasts(search="CU Mixed")
-		self.assertIn(b_name, [r["name"] for r in res_list["rows"]])
-
-		# 3. Get broadcast returns both channels
-		doc = broadcast_api.get_broadcast(b_name)
-		self.assertEqual(len(doc["channels"]), 2)
-
-		# 4. Create a recipient and read recipients
 		self._create_recipient(b_name, "WhatsApp", "+1234567890")
-		rec_res = broadcast_api.get_broadcast_recipients(b_name)
-		self.assertEqual(rec_res["total"], 1)
 
-		# 5. Launch broadcast (mock hub.launch)
 		mock_hub = MagicMock()
 		mock_hub.launch.return_value = {"WhatsApp": "Queued", "Email": "Queued"}
-		with patch.dict("sys.modules", {"msuite_campaigns.broadcast.hub": mock_hub}):
+		with patch("msuite_campaigns.broadcast.hub.launch", mock_hub.launch):
 			launch_res = broadcast_api.launch_broadcast(b_name)
 			self.assertIn("WhatsApp", launch_res)
 
-		# 6. Delete broadcast is forbidden for Campaign User
+		# 3. Campaign User can list, get, and read recipients
+		frappe.set_user(self.user_cu)
+		res_list = broadcast_api.list_broadcasts(search="CU Mixed")
+		self.assertIn(b_name, [r["name"] for r in res_list["rows"]])
+
+		doc = broadcast_api.get_broadcast(b_name)
+		self.assertEqual(len(doc["channels"]), 2)
+
+		rec_res = broadcast_api.get_broadcast_recipients(b_name)
+		self.assertEqual(rec_res["total"], 1)
+
+		# 4. Campaign User cannot launch or delete broadcasts
+		with patch("msuite_campaigns.broadcast.hub.launch", mock_hub.launch):
+			with self.assertRaises(frappe.PermissionError):
+				broadcast_api.launch_broadcast(b_name)
+
 		del_res = broadcast_api.delete_broadcasts(json.dumps([b_name]))
 		self.assertNotIn(b_name, del_res.get("deleted", []))
 		failed_names = [item["name"] for item in del_res.get("failed", [])]
