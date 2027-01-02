@@ -42,7 +42,7 @@ _CODE_LABELS: dict[str, str] = {
 	AWS_OPTED_OUT_ERROR_CODE: "Opted out of marketing messages",
 	AWS_INVALID_NUMBER_ERROR_CODE: "Number cannot get WhatsApp messages",
 	AWS_HOLD_EXPIRED_ERROR_CODE: "Not sent: the WhatsApp account was blocked for too long",
-	STALLED_ERROR_CODE: "Not sent: sending stopped before it reached this person. Retry to send it.",
+	STALLED_ERROR_CODE: "Not sent: sending stopped before it reached this person.",
 	STALLED_AWS_ERROR_CODE: "No delivery report came back, so it may have been sent. Check before you retry.",
 }
 

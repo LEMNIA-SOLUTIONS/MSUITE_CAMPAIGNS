@@ -845,6 +845,7 @@ async function loadRecipients(more = false) {
     if (term !== search.value || status !== statusFilter.value || channel !== perfChannel.value) return
     recipients.value = more ? [...recipients.value, ...(res?.rows || [])] : res?.rows || []
     recipientTotal.value = res?.total || 0
+    noRetry.value = res?.no_retry || []
   } catch (err) {
     toast.error(err.messages?.[0] || __('Could not load the recipients'))
   } finally {
@@ -932,9 +933,18 @@ async function duplicate() {
 // The server refuses these too: NEVER_RETRY_ERROR_CODES in broadcast/constants.py
 const NEVER_RETRY = ['INVALID_ADDRESS', 'SUPPRESSED_OPT_OUT', 'SUPPRESSED_INVALID']
 
+// Channels whose failed messages are never sent again: WhatsApp with a marketing template. It comes
+// with the recipients, and until then no Retry shows.
+const noRetry = ref(null)
+
+function channelCanRetry(channel) {
+  return Boolean(noRetry.value) && !noRetry.value.includes(channel)
+}
+
 // One failed recipient sent again. Some can never be, and a channel
 // still sending picks up nothing new, so those get no Retry.
 function canRetry(person) {
+  if (!channelCanRetry(person.channel)) return false
   if (person.status !== 'Failed' || NEVER_RETRY.includes(person.error_code)) return false
   const ch = channels.value.find((c) => c.channel === person.channel)
   return !ch || ['Failed', 'Partially Failed'].includes(ch.status)
@@ -1076,7 +1086,7 @@ const menuOptions = computed(() => {
     options.push({ label: __('Pause'), icon: 'pause', onClick: () => runAction('pause_broadcast', __('Broadcast paused')) })
   if (statuses.includes('Paused'))
     options.push({ label: __('Resume'), icon: 'play', onClick: () => runAction('resume_broadcast', __('Broadcast resumed')) })
-  if (sum('failed_count') > 0)
+  if (channels.value.some((ch) => ch.failed_count > 0 && channelCanRetry(ch.channel)))
     options.push({ label: __('Retry failed'), icon: 'rotate-cw', onClick: () => runAction('retry_failed_broadcast', __('Retrying the failed messages')) })
   // a scheduled one has its own Cancel schedule button in the header
   if (!isScheduled.value && statuses.some((s) => ['Scheduled', 'Queued', 'In Progress', 'Paused'].includes(s)))

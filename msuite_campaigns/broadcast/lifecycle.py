@@ -17,6 +17,7 @@ from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 
 from msuite_campaigns.broadcast.constants import ALLOWED_TRANSITIONS, AWS_META_LIMIT_RETRY_HOURS
+from msuite_campaigns.broadcast.marketing_limit import can_retry
 from msuite_campaigns.broadcast.recipients import (
 	get_recipient,
 	has_people_to_retry,
@@ -26,6 +27,9 @@ from msuite_campaigns.broadcast.recipients import (
 )
 from msuite_campaigns.broadcast.schedule_time import to_site_datetime
 from msuite_core.services.plans.plan_enforcer import check_broadcast_launch
+
+
+NO_MARKETING_RETRY = "A WhatsApp marketing message that failed cannot be sent again from here."
 
 
 def rollup_status(doc: Any) -> str:
@@ -428,6 +432,7 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	Moves Failed and Partially Failed rows to Queued and calls
 	recipients.requeue_failed_recipients for that channel. Other statuses are skipped.
 	On AWS, so is a channel with nobody to send to: AWS would never report a result for it.
+	So is WhatsApp with a marketing template (`can_retry`).
 
 	Lifecycle functions are INTERNAL (not whitelisted, no permission check):
 	the Task 12 API checks permission before calling them.
@@ -452,6 +457,9 @@ def retry_failed(broadcast: str, channel: str | None = None) -> dict[str, str]:
 	target_rows = _get_target_rows(doc, channel)
 
 	failed_rows = [row for row in target_rows if row.status in ("Failed", "Partially Failed")]
+	if failed_rows and not any(map(can_retry, failed_rows)):
+		frappe.throw(_(NO_MARKETING_RETRY), frappe.ValidationError)
+	failed_rows = [row for row in failed_rows if can_retry(row)]
 	transitions = [
 		(row, "Queued")
 		for row in failed_rows
@@ -485,7 +493,8 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 
 	Raises:
 		frappe.ValidationError: When the recipient is not a failed one that can be
-			sent again, its channel is still sending, or AWS sends the message again itself.
+			sent again, its channel is still sending, AWS sends the message again itself, or it is
+			a WhatsApp marketing message.
 
 	Side effects:
 		Row-locks tabBroadcast, updates the recipient, its channel row and the
@@ -497,6 +506,8 @@ def retry_recipient(broadcast: str, recipient: str) -> dict[str, str]:
 	row = doc.channel_row(channel) if channel else None
 	if not row:
 		frappe.throw(_("Recipient {0} is not on this broadcast.").format(recipient), frappe.ValidationError)
+	if not can_retry(row):
+		frappe.throw(_(NO_MARKETING_RETRY), frappe.ValidationError)
 	if row.status not in ("Failed", "Partially Failed"):
 		frappe.throw(
 			_("{0} is still sending. Try again once it has finished.").format(_(channel)),

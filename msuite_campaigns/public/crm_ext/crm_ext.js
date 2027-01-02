@@ -30524,60 +30524,57 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 		function x(e) {
 			return e ? KA(e).format("D MMM YYYY, h:mm a") : "";
 		}
-		function S(e) {
-			return f.value.reduce((t, n) => t + (n[e] || 0), 0);
-		}
-		function C(e, t) {
+		function S(e, t) {
 			return !t || !e ? 0 : e >= t ? 100 : Math.min(99, Math.max(1, Math.round(e / t * 100)));
 		}
-		let w = rr("msuite-inline", !1), T = Z(() => Tu.value?.closest("header")?.firstElementChild), E = Z(() => {
+		let C = rr("msuite-inline", !1), w = Z(() => Tu.value?.closest("header")?.firstElementChild), T = Z(() => {
 			let e = n.broadcast;
 			if (e.status !== "Scheduled") return x(e.launched_at || e.scheduled_time);
 			let t = x(f.value.filter((e) => e.status === "Scheduled" && e.scheduled_time).map((e) => e.scheduled_time).sort()[0] || e.scheduled_time);
 			return t ? __("Scheduled for {0}", [t]) : "";
-		}), D = /* @__PURE__ */ I(""), O = Z(() => [{
+		}), E = /* @__PURE__ */ I(""), D = Z(() => [{
 			value: "",
 			label: __("All")
 		}, ...f.value.map((e) => ({
 			value: e.channel,
 			label: g(e.channel)
-		}))]), k = Z(() => D.value ? f.value.filter((e) => e.channel === D.value) : f.value);
+		}))]), O = Z(() => E.value ? f.value.filter((e) => e.channel === E.value) : f.value);
+		function k(e) {
+			return O.value.reduce((t, n) => t + (n[e] || 0), 0);
+		}
 		function A(e) {
-			return k.value.reduce((t, n) => t + (n[e] || 0), 0);
+			E.value = e, Ce();
 		}
-		function j(e) {
-			D.value = e, we();
-		}
-		let M = Z(() => k.value.some((e) => e.channel === "Email")), N = Z(() => M.value ? __("Opened") : __("Read")), P = Z(() => {
-			let e = A("recipient_count"), t = A("sent_count"), n = k.value.filter((e) => e.channel !== "Email"), r = n.reduce((e, t) => e + (t.delivered_count || 0), 0), i = n.reduce((e, t) => e + (t.sent_count || 0), 0), a = k.value.reduce((e, t) => e + (t.channel === "Email" ? t.opened_count || 0 : t.read_count || 0), 0), o = M.value ? t : r || t;
-			return A("clicked_count"), [
+		let j = Z(() => O.value.some((e) => e.channel === "Email")), M = Z(() => j.value ? __("Opened") : __("Read")), N = Z(() => {
+			let e = k("recipient_count"), t = k("sent_count"), n = O.value.filter((e) => e.channel !== "Email"), r = n.reduce((e, t) => e + (t.delivered_count || 0), 0), i = n.reduce((e, t) => e + (t.sent_count || 0), 0), a = O.value.reduce((e, t) => e + (t.channel === "Email" ? t.opened_count || 0 : t.read_count || 0), 0), o = j.value ? t : r || t;
+			return k("clicked_count"), [
 				{
 					label: __("Sent"),
 					value: t,
 					filter: "Sent",
-					pct: C(t, e),
-					note: __("{0}% of recipients", [C(t, e)])
+					pct: S(t, e),
+					note: __("{0}% of recipients", [S(t, e)])
 				},
 				...n.length ? [{
 					label: __("Delivered"),
 					value: r,
 					filter: "Delivered",
-					pct: C(r, i),
+					pct: S(r, i),
 					warn: i > 0 && r === 0,
-					note: i > 0 && r === 0 ? __("No delivery receipts yet") : __("{0}% of sent", [C(r, i)])
+					note: i > 0 && r === 0 ? __("No delivery receipts yet") : __("{0}% of sent", [S(r, i)])
 				}] : [],
 				{
-					label: N.value,
+					label: M.value,
 					value: a,
-					filter: M.value ? "Opened" : "Read",
-					pct: C(a, o),
-					note: o === t ? __("{0}% of sent", [C(a, o)]) : __("{0}% of delivered", [C(a, o)])
+					filter: j.value ? "Opened" : "Read",
+					pct: S(a, o),
+					note: o === t ? __("{0}% of sent", [S(a, o)]) : __("{0}% of delivered", [S(a, o)])
 				}
 			];
-		}), ee = Z(() => {
-			let e = A("sent_count"), t = A("recipient_count"), n = A("failed_count"), r = (t) => ({
-				pct: C(t, e),
-				note: __("{0}% of sent", [C(t, e)])
+		}), P = Z(() => {
+			let e = k("sent_count"), t = k("recipient_count"), n = k("failed_count"), r = (t) => ({
+				pct: S(t, e),
+				note: __("{0}% of sent", [S(t, e)])
 			});
 			return [
 				{
@@ -30585,25 +30582,25 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 					value: n,
 					bad: !0,
 					filter: "Failed",
-					pct: C(n, t),
-					note: __("{0}% of recipients", [C(n, t)])
+					pct: S(n, t),
+					note: __("{0}% of recipients", [S(n, t)])
 				},
 				{
 					label: __("Bounced"),
-					value: A("bounced_count"),
+					value: k("bounced_count"),
 					bad: !0,
 					filter: "Bounced",
-					...r(A("bounced_count"))
+					...r(k("bounced_count"))
 				},
 				{
 					label: __("Unsubscribed"),
-					value: A("unsubscribed_count"),
+					value: k("unsubscribed_count"),
 					bad: !0,
 					filter: "Unsubscribed",
-					...r(A("unsubscribed_count"))
+					...r(k("unsubscribed_count"))
 				}
 			];
-		}), te = {
+		}), ee = {
 			Sent: (e) => e.sent_count,
 			Delivered: (e) => e.channel === "Email" ? null : e.delivered_count,
 			Opened: (e) => e.channel === "Email" ? e.opened_count : e.read_count,
@@ -30612,9 +30609,9 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 			Bounced: (e) => e.bounced_count,
 			Unsubscribed: (e) => e.unsubscribed_count
 		};
-		function ne(e) {
-			let t = te[e];
-			return !t || k.value.length < 2 ? null : k.value.map((e) => {
+		function te(e) {
+			let t = ee[e];
+			return !t || O.value.length < 2 ? null : O.value.map((e) => {
 				let n = t(e);
 				return n === null ? {
 					channel: e.channel,
@@ -30626,19 +30623,19 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				};
 			});
 		}
-		let re = Z(() => [...P.value, ...ee.value].map((e) => ({
+		let ne = Z(() => [...N.value, ...P.value].map((e) => ({
 			...e,
-			split: ne(e.filter)
-		}))), ie = {
+			split: te(e.filter)
+		}))), re = {
 			4: "grid-cols-4",
 			5: "grid-cols-5",
 			6: "grid-cols-6",
 			7: "grid-cols-7"
 		};
-		function ae(e, t) {
+		function ie(e, t) {
 			return t ? `/desk/${e.toLowerCase().replace(/ /g, "-")}/${encodeURIComponent(t)}` : "";
 		}
-		function oe(e) {
+		function ae(e) {
 			return e.channel === "Email" ? [
 				{
 					label: __("Send from"),
@@ -30647,7 +30644,7 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				{
 					label: __("Template"),
 					value: e.email_template || "—",
-					href: ae("Email Template", e.email_template)
+					href: ie("Email Template", e.email_template)
 				},
 				{
 					label: __("Subject"),
@@ -30665,7 +30662,7 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				{
 					label: __("Template"),
 					value: e.whatsapp_template || "—",
-					href: ae("WhatsApp Templates", e.whatsapp_template)
+					href: ie("WhatsApp Templates", e.whatsapp_template)
 				},
 				...e.from_number ? [{
 					label: __("From number"),
@@ -30679,17 +30676,17 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				value: e.sms_template || "—"
 			}];
 		}
-		let se = {
+		let oe = {
 			recipient_name: __("Name"),
 			first_name: __("First name")
 		};
-		function ce(e) {
-			return e.fill_type === "Fixed text" ? e.value ? `"${e.value}"` : __("Empty text") : e.fill_type === "List column" ? se[e.field] || __("{0} column of the list", [e.field]) : e.field ? __("{0} field", [e.field]) : "—";
+		function se(e) {
+			return e.fill_type === "Fixed text" ? e.value ? `"${e.value}"` : __("Empty text") : e.fill_type === "List column" ? oe[e.field] || __("{0} column of the list", [e.field]) : e.field ? __("{0} field", [e.field]) : "—";
 		}
-		let le = Z(() => {
+		let ce = Z(() => {
 			let e = n.broadcast, t = (e.template_variable_map || []).filter((e) => e.variable), r = f.value.map((e) => ({
 				title: g(e.channel),
-				items: oe(e)
+				items: ae(e)
 			}));
 			return r.push({
 				title: __("Broadcast"),
@@ -30705,101 +30702,101 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 					value: __("Added by hand")
 				}, ...t.length ? t.map((e) => ({
 					label: `{{ ${e.variable} }}`,
-					value: ce(e)
+					value: se(e)
 				})) : [{
 					label: __("Variables"),
 					value: __("Not used")
 				}]]
 			}), r;
-		}), ue = /* @__PURE__ */ I([]), de = /* @__PURE__ */ I(0), fe = /* @__PURE__ */ I(""), pe = /* @__PURE__ */ I("");
-		function me(e) {
-			pe.value = pe.value === e ? "" : e, we();
+		}), le = /* @__PURE__ */ I([]), ue = /* @__PURE__ */ I(0), de = /* @__PURE__ */ I(""), fe = /* @__PURE__ */ I("");
+		function pe(e) {
+			fe.value = fe.value === e ? "" : e, Ce();
 		}
-		let he = Z(() => ({ "--channels": k.value.length || 1 }));
-		function ge(e, t) {
+		let me = Z(() => ({ "--channels": O.value.length || 1 }));
+		function he(e, t) {
 			return e.messages.filter((e) => e.channel === t);
 		}
-		function _e(e) {
-			return e.recipient_name || ve(e)[0];
+		function ge(e) {
+			return e.recipient_name || _e(e)[0];
 		}
-		function ve(e) {
+		function _e(e) {
 			let t = (e) => e.channel === "Email", n = [...e.messages.filter(t), ...e.messages.filter((e) => !t(e))];
 			return [...new Set(n.map((e) => e.address))];
 		}
-		let ye = /^\s*\[(\d+)\]|(?:^\s*|\()\(#(\d+)\)/;
-		function be(e) {
-			let t = e.failure_label && e.failure_reason?.match(ye);
+		let ve = /^\s*\[(\d+)\]|(?:^\s*|\()\(#(\d+)\)/;
+		function ye(e) {
+			let t = e.failure_label && e.failure_reason?.match(ve);
 			return t ? `${e.failure_label} ${__("(Error {0})", [t[1] || t[2]])}` : [.../* @__PURE__ */ new Set([e.failure_label, e.failure_reason])].filter(Boolean).join(" — ");
 		}
-		let xe = (e) => [
+		let be = (e) => [
 			"Failed",
 			"Bounced",
 			"Retrying"
 		].includes(e.status) && (e.failure_label || e.failure_reason) || "";
-		function Se(e) {
+		function xe(e) {
 			let t = e.channel === "Email" ? __("Click to view email and delivery") : "";
-			return [be(e), t].filter(Boolean).join("\n");
+			return [ye(e), t].filter(Boolean).join("\n");
 		}
-		function Ce(e) {
+		function Se(e) {
 			let t = e.opened_at || e.read_at, n = [];
 			return t && e.status !== "Read" && n.push(e.channel === "Email" ? __("Opened") : __("Read")), n.join(" · ");
 		}
-		async function we(e = !1) {
+		async function Ce(e = !1) {
 			e && (u.value = "more");
-			let t = fe.value, n = pe.value, r = D.value;
+			let t = de.value, n = fe.value, r = E.value;
 			try {
 				let i = await $(`${YV}.get_broadcast_recipients`, {
 					name: m.value,
 					search: t,
 					status: n,
 					channel: r,
-					start: e ? ue.value.length : 0,
+					start: e ? le.value.length : 0,
 					length: XV,
 					by_person: 1
 				});
-				if (t !== fe.value || n !== pe.value || r !== D.value) return;
-				ue.value = e ? [...ue.value, ...i?.rows || []] : i?.rows || [], de.value = i?.total || 0;
+				if (t !== de.value || n !== fe.value || r !== E.value) return;
+				le.value = e ? [...le.value, ...i?.rows || []] : i?.rows || [], ue.value = i?.total || 0, Pe.value = i?.no_retry || [];
 			} catch (e) {
 				bP.error(e.messages?.[0] || __("Could not load the recipients"));
 			} finally {
 				e && (u.value = "");
 			}
 		}
-		let Te = null;
+		let we = null;
 		z(() => [n.broadcast.status, n.broadcast.modified], () => {
-			we(), ke();
+			Ce(), Oe();
 		});
-		let Ee = /* @__PURE__ */ I({
+		let Te = /* @__PURE__ */ I({
 			total: 0,
 			by_reason: {},
 			rows: []
-		}), De = Z(() => {
-			if (!D.value) return Ee.value;
-			let e = (Ee.value.rows || []).filter((e) => e.channel === D.value), t = {};
+		}), Ee = Z(() => {
+			if (!E.value) return Te.value;
+			let e = (Te.value.rows || []).filter((e) => e.channel === E.value), t = {};
 			for (let n of e) t[n.reason] = (t[n.reason] || 0) + 1;
 			return {
 				total: e.length,
 				by_reason: t,
 				rows: e
 			};
-		}), Oe = /* @__PURE__ */ I(!1);
-		async function ke() {
+		}), De = /* @__PURE__ */ I(!1);
+		async function Oe() {
 			try {
-				Ee.value = await $(`${YV}.get_broadcast_skipped`, { name: m.value }) || Ee.value;
+				Te.value = await $(`${YV}.get_broadcast_skipped`, { name: m.value }) || Te.value;
 			} catch {}
 		}
-		ke(), z(fe, () => {
-			clearTimeout(Te), Te = setTimeout(() => we(), 300);
-		}), we();
-		let Ae = (e) => f.value.some((t) => e.includes(t.status)), je = Z(() => Ae(a) ? ZV : Ae(["Scheduled"]) ? QV : 0), Me = null;
-		z(je, (e) => {
-			clearInterval(Me), e && (Me = setInterval(() => {
-				r("reload"), fe.value || we();
+		Oe(), z(de, () => {
+			clearTimeout(we), we = setTimeout(() => Ce(), 300);
+		}), Ce();
+		let ke = (e) => f.value.some((t) => e.includes(t.status)), Ae = Z(() => ke(a) ? ZV : ke(["Scheduled"]) ? QV : 0), je = null;
+		z(Ae, (e) => {
+			clearInterval(je), e && (je = setInterval(() => {
+				r("reload"), de.value || Ce();
 			}, e));
 		}, { immediate: !0 }), Ko(() => {
-			Ie = !0, clearInterval(Me), clearTimeout(Te);
+			Le = !0, clearInterval(je), clearTimeout(we);
 		});
-		async function Ne() {
+		async function Me() {
 			u.value = "duplicate";
 			try {
 				let e = await $(`${YV}.clone_broadcast`, { name: m.value });
@@ -30813,25 +30810,28 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				u.value = "";
 			}
 		}
-		let Pe = [
+		let Ne = [
 			"INVALID_ADDRESS",
 			"SUPPRESSED_OPT_OUT",
 			"SUPPRESSED_INVALID"
-		];
+		], Pe = /* @__PURE__ */ I(null);
 		function Fe(e) {
-			if (e.status !== "Failed" || Pe.includes(e.error_code)) return !1;
+			return !!Pe.value && !Pe.value.includes(e);
+		}
+		function Ie(e) {
+			if (!Fe(e.channel) || e.status !== "Failed" || Ne.includes(e.error_code)) return !1;
 			let t = f.value.find((t) => t.channel === e.channel);
 			return !t || ["Failed", "Partially Failed"].includes(t.status);
 		}
-		let Ie = !1;
-		async function Le(e) {
+		let Le = !1;
+		async function Re(e) {
 			let t = Date.now() + eH, n = null;
-			for (; !Ie && Date.now() < t;) {
+			for (; !Le && Date.now() < t;) {
 				await new Promise((e) => setTimeout(e, 1e3)), n = await $(`${YV}.get_retry_result`, {
 					name: m.value,
 					recipient: e
 				});
-				for (let t of ue.value) {
+				for (let t of le.value) {
 					let r = t.messages.find((t) => t.name === e);
 					r && Object.assign(r, n);
 				}
@@ -30839,7 +30839,7 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 			}
 			return n;
 		}
-		async function Re(e) {
+		async function ze(e) {
 			let t = e.recipient_name || e.address;
 			u.value = `retry:${e.name}`;
 			try {
@@ -30852,9 +30852,9 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 						failure_label: "",
 						failure_reason: ""
 					});
-					let n = await Le(e.name);
-					if (Ie) return;
-					n?.status === "Failed" ? bP.error(__("Could not send to {0}: {1}", [t, be(n)])) : n?.status === "Retrying" ? bP.success(__("Retrying {0}", [t])) : bP.success(__("Sent to {0}", [t]));
+					let n = await Re(e.name);
+					if (Le) return;
+					n?.status === "Failed" ? bP.error(__("Could not send to {0}: {1}", [t, ye(n)])) : n?.status === "Retrying" ? bP.success(__("Retrying {0}", [t])) : bP.success(__("Sent to {0}", [t]));
 				} else bP.success(__("Retrying {0}", [t]));
 				r("reload");
 			} catch (e) {
@@ -30863,7 +30863,7 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				u.value = "";
 			}
 		}
-		async function ze(e, t) {
+		async function Be(e, t) {
 			u.value = "menu";
 			try {
 				await $(`${YV}.${e}`, { name: m.value }), bP.success(t), r("reload");
@@ -30873,28 +30873,28 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				u.value = "";
 			}
 		}
-		let Be = Z(() => n.broadcast.status === "Scheduled"), Ve = /* @__PURE__ */ I({
+		let Ve = Z(() => n.broadcast.status === "Scheduled"), He = /* @__PURE__ */ I({
 			open: !1,
 			time: "",
 			min: "",
 			error: ""
 		});
-		function He() {
-			let e = Ue();
-			Ve.value = {
+		function Ue() {
+			let e = We();
+			He.value = {
 				open: !0,
 				time: e,
 				min: uR(),
 				error: ""
 			};
 		}
-		function Ue() {
+		function We() {
 			return f.value.filter((e) => e.status === "Scheduled" && e.scheduled_time).map((e) => e.scheduled_time).sort()[0] || n.broadcast.scheduled_time || "";
 		}
-		async function We() {
-			let e = Ve.value.time;
+		async function Ge() {
+			let e = He.value.time;
 			if (!e || e <= uR()) {
-				Ve.value.error = __("Pick a time in the future");
+				He.value.error = __("Pick a time in the future");
 				return;
 			}
 			u.value = "reschedule";
@@ -30902,17 +30902,17 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				await $(`${YV}.reschedule_broadcast`, {
 					name: m.value,
 					scheduled_time: e
-				}), Ve.value.open = !1, bP.success(__("Broadcast rescheduled")), r("reload");
+				}), He.value.open = !1, bP.success(__("Broadcast rescheduled")), r("reload");
 			} catch (e) {
-				Ve.value.error = e.messages?.[0] || __("Could not reschedule the broadcast");
+				He.value.error = e.messages?.[0] || __("Could not reschedule the broadcast");
 			} finally {
 				u.value = "";
 			}
 		}
-		function Ge() {
+		function Ke() {
 			l({
-				title: Be.value ? __("Cancel the scheduled send?") : __("Cancel this broadcast?"),
-				message: Be.value ? __("Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.") : __("Messages not sent yet will not go out. This cannot be undone."),
+				title: Ve.value ? __("Cancel the scheduled send?") : __("Cancel this broadcast?"),
+				message: Ve.value ? __("Nothing will go out. This cannot be undone; you can duplicate the broadcast to send it later.") : __("Messages not sent yet will not go out. This cannot be undone."),
 				size: "sm",
 				actions: [{
 					label: __("Keep it"),
@@ -30922,12 +30922,12 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 					variant: "solid",
 					theme: "red",
 					onClick: ({ close: e }) => {
-						e(), ze("cancel_broadcast", __("Broadcast cancelled"));
+						e(), Be("cancel_broadcast", __("Broadcast cancelled"));
 					}
 				}]
 			});
 		}
-		function Ke() {
+		function qe() {
 			Az({
 				name: m.value,
 				label: n.broadcast.title || m.value,
@@ -30937,21 +30937,21 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				onDeleted: () => c.push({ name: "Broadcasts" })
 			});
 		}
-		let qe = Z(() => {
+		let Je = Z(() => {
 			let e = f.value.map((e) => e.status), t = [];
 			return e.some((e) => a.includes(e)) && t.push({
 				label: __("Pause"),
 				icon: "pause",
-				onClick: () => ze("pause_broadcast", __("Broadcast paused"))
+				onClick: () => Be("pause_broadcast", __("Broadcast paused"))
 			}), e.includes("Paused") && t.push({
 				label: __("Resume"),
 				icon: "play",
-				onClick: () => ze("resume_broadcast", __("Broadcast resumed"))
-			}), S("failed_count") > 0 && t.push({
+				onClick: () => Be("resume_broadcast", __("Broadcast resumed"))
+			}), f.value.some((e) => e.failed_count > 0 && Fe(e.channel)) && t.push({
 				label: __("Retry failed"),
 				icon: "rotate-cw",
-				onClick: () => ze("retry_failed_broadcast", __("Retrying the failed messages"))
-			}), !Be.value && e.some((e) => [
+				onClick: () => Be("retry_failed_broadcast", __("Retrying the failed messages"))
+			}), !Ve.value && e.some((e) => [
 				"Scheduled",
 				"Queued",
 				"In Progress",
@@ -30959,34 +30959,34 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 			].includes(e)) && t.push({
 				label: __("Cancel broadcast"),
 				icon: "x",
-				onClick: Ge
+				onClick: Ke
 			}), e.some((e) => a.includes(e)) || t.push({
 				label: __("Delete"),
 				icon: "trash-2",
 				theme: "red",
-				onClick: Ke
+				onClick: qe
 			}), t;
-		}), Je = /* @__PURE__ */ I(!1), Ye = /* @__PURE__ */ I("");
-		function Xe() {
-			Ye.value = n.broadcast.description || "", Je.value = !0;
+		}), Ye = /* @__PURE__ */ I(!1), Xe = /* @__PURE__ */ I("");
+		function Ze() {
+			Xe.value = n.broadcast.description || "", Ye.value = !0;
 		}
-		async function Ze() {
+		async function Qe() {
 			u.value = "note";
 			try {
 				await $("frappe.client.set_value", {
 					doctype: "Broadcast",
 					name: m.value,
 					fieldname: "description",
-					value: Ye.value.trim()
-				}), Je.value = !1, r("reload");
+					value: Xe.value.trim()
+				}), Ye.value = !1, r("reload");
 			} catch (e) {
 				bP.error(e.messages?.[0] || __("Could not save the note"));
 			} finally {
 				u.value = "";
 			}
 		}
-		function Qe(e) {
-			return (_e(e) || "?").trim().charAt(0).toUpperCase();
+		function $e(e) {
+			return (ge(e) || "?").trim().charAt(0).toUpperCase();
 		}
 		return (t, n) => {
 			let r = Wr("Button"), a = Wr("router-link");
@@ -30994,10 +30994,10 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 				X(Fu, null, {
 					"left-header": R(() => [X(L($F), { items: h.value }, null, 8, ["items"])]),
 					"right-header": R(() => [
-						Be.value ? (H(), U(Y, { key: 0 }, [X(r, {
+						Ve.value ? (H(), U(Y, { key: 0 }, [X(r, {
 							label: t.__("Reschedule"),
 							disabled: !!u.value,
-							onClick: He
+							onClick: Ue
 						}, {
 							prefix: R(() => [X(L(AB), { class: "size-4" })]),
 							_: 1
@@ -31005,7 +31005,7 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 							label: t.__("Cancel schedule"),
 							theme: "red",
 							disabled: !!u.value,
-							onClick: Ge
+							onClick: Ke
 						}, {
 							prefix: R(() => [X(L(Vu), { class: "size-4" })]),
 							_: 1
@@ -31013,7 +31013,7 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 						X(r, {
 							label: t.__("Duplicate"),
 							loading: u.value === "duplicate",
-							onClick: Ne
+							onClick: Me
 						}, {
 							prefix: R(() => [X(L(MB), { class: "size-4" })]),
 							_: 1
@@ -31025,9 +31025,9 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 							prefix: R(() => [X(L(XR), { class: "size-4" })]),
 							_: 1
 						}, 8, ["label"]),
-						qe.value.length ? (H(), W(L(RF), {
+						Je.value.length ? (H(), W(L(RF), {
 							key: 1,
-							options: qe.value,
+							options: Je.value,
 							placement: "right"
 						}, {
 							default: R(() => [X(r, { loading: u.value === "menu" }, {
@@ -31040,18 +31040,18 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 					_: 1
 				}),
 				G("div", FB, [G("div", IB, [
-					L(w) ? (H(), U(Y, { key: 0 }, [T.value ? (H(), W(ho, {
+					L(C) ? (H(), U(Y, { key: 0 }, [w.value ? (H(), W(ho, {
 						key: 0,
-						to: T.value
-					}, [E.value ? (H(), U("div", LB, [G("div", RB, [X(L(jB), { class: "size-3.5" }), xa(" " + F(E.value), 1)])])) : K("", !0)], 8, ["to"])) : K("", !0), E.value ? (H(), U("div", {
+						to: w.value
+					}, [T.value ? (H(), U("div", LB, [G("div", RB, [X(L(jB), { class: "size-3.5" }), xa(" " + F(T.value), 1)])])) : K("", !0)], 8, ["to"])) : K("", !0), T.value ? (H(), U("div", {
 						key: 1,
-						class: o(["flex items-center gap-1.5 text-base text-ink-gray-6", T.value && "lg:hidden"])
-					}, [X(L(jB), { class: "size-4" }), xa(" " + F(E.value), 1)], 2)) : K("", !0)], 64)) : (H(), U("div", zB, [G("div", BB, [G("h1", VB, F(e.broadcast.title), 1), X(L(sF), {
+						class: o(["flex items-center gap-1.5 text-base text-ink-gray-6", w.value && "lg:hidden"])
+					}, [X(L(jB), { class: "size-4" }), xa(" " + F(T.value), 1)], 2)) : K("", !0)], 64)) : (H(), U("div", zB, [G("div", BB, [G("h1", VB, F(e.broadcast.title), 1), X(L(sF), {
 						variant: "subtle",
 						size: "lg",
 						theme: _(e.broadcast.status),
 						label: L(dR)(e.broadcast.status)
-					}, null, 8, ["theme", "label"])]), G("div", HB, [E.value ? (H(), U("span", UB, [X(L(jB), { class: "size-4" }), xa(" " + F(E.value), 1)])) : K("", !0)])])),
+					}, null, 8, ["theme", "label"])]), G("div", HB, [T.value ? (H(), U("span", UB, [X(L(jB), { class: "size-4" }), xa(" " + F(T.value), 1)])) : K("", !0)])])),
 					(H(!0), U(Y, null, Yr(p.value, (e) => (H(), U("div", {
 						key: e,
 						class: "rounded-lg bg-surface-red-1 px-4 py-3 text-base text-ink-red-4"
@@ -31062,22 +31062,22 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 							class: "flex items-center gap-0.5 rounded-lg bg-surface-gray-2 p-0.5",
 							role: "group",
 							"aria-label": t.__("Channel")
-						}, [(H(!0), U(Y, null, Yr(O.value, (e) => (H(), U("button", {
+						}, [(H(!0), U(Y, null, Yr(D.value, (e) => (H(), U("button", {
 							key: e.value,
 							type: "button",
-							class: o(["rounded-md px-2.5 py-1 text-sm", D.value === e.value ? "bg-surface-base font-medium text-ink-gray-9 shadow-sm" : "text-ink-gray-6 hover:text-ink-gray-8"]),
-							"aria-pressed": D.value === e.value,
-							onClick: (t) => j(e.value)
+							class: o(["rounded-md px-2.5 py-1 text-sm", E.value === e.value ? "bg-surface-base font-medium text-ink-gray-9 shadow-sm" : "text-ink-gray-6 hover:text-ink-gray-8"]),
+							"aria-pressed": E.value === e.value,
+							onClick: (t) => A(e.value)
 						}, F(e.label), 11, JB))), 128))], 8, qB)) : K("", !0)]),
-						G("div", YB, [G("div", { class: o(["metrics grid", ie[re.value.length] || "grid-cols-5"]) }, [(H(!0), U(Y, null, Yr(re.value, (e) => (H(), U("div", {
+						G("div", YB, [G("div", { class: o(["metrics grid", re[ne.value.length] || "grid-cols-5"]) }, [(H(!0), U(Y, null, Yr(ne.value, (e) => (H(), U("div", {
 							key: e.label,
-							class: o(["flex min-w-0 flex-col gap-1 border-l border-t border-outline-gray-2 px-4 py-3.5", [e.filter && "cursor-pointer", e.filter && (pe.value === e.filter ? "bg-surface-gray-2" : "hover:bg-surface-gray-1")]]),
+							class: o(["flex min-w-0 flex-col gap-1 border-l border-t border-outline-gray-2 px-4 py-3.5", [e.filter && "cursor-pointer", e.filter && (fe.value === e.filter ? "bg-surface-gray-2" : "hover:bg-surface-gray-1")]]),
 							role: e.filter ? "button" : void 0,
 							tabindex: e.filter ? 0 : void 0,
-							"aria-pressed": e.filter ? pe.value === e.filter : void 0,
+							"aria-pressed": e.filter ? fe.value === e.filter : void 0,
 							title: e.filter ? t.__("Show who: {0}", [e.label]) : void 0,
-							onClick: (t) => e.filter && me(e.filter),
-							onKeydown: ru(tu((t) => e.filter && me(e.filter), ["prevent"]), ["enter"])
+							onClick: (t) => e.filter && pe(e.filter),
+							onKeydown: ru(tu((t) => e.filter && pe(e.filter), ["prevent"]), ["enter"])
 						}, [
 							G("span", ZB, F(e.label), 1),
 							G("span", QB, F(e.value), 1),
@@ -31097,18 +31097,18 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 								title: e.hint
 							}, F(e.value), 9, rV)]))), 128))])) : K("", !0)
 						], 42, XB))), 128))], 2)]),
-						De.value.total ? (H(), U("div", iV, [G("div", aV, [
-							G("span", oV, F(t.__("Skipped: {0}", [De.value.total])), 1),
-							(H(!0), U(Y, null, Yr(De.value.by_reason, (e, n) => (H(), U("span", {
+						Ee.value.total ? (H(), U("div", iV, [G("div", aV, [
+							G("span", oV, F(t.__("Skipped: {0}", [Ee.value.total])), 1),
+							(H(!0), U(Y, null, Yr(Ee.value.by_reason, (e, n) => (H(), U("span", {
 								key: n,
 								class: "text-ink-gray-6"
 							}, F(t.__(n)) + ": " + F(e), 1))), 128)),
 							G("button", {
 								type: "button",
 								class: "inline-flex !h-auto !min-h-0 items-center rounded !border-0 !bg-transparent !p-0 text-sm text-ink-blue-link hover:underline",
-								onClick: n[1] ||= (e) => Oe.value = !Oe.value
-							}, F(Oe.value ? t.__("Hide") : t.__("Show who")), 1)
-						]), Oe.value ? (H(), U("div", sV, [(H(!0), U(Y, null, Yr(De.value.rows, (e, n) => (H(), U("div", {
+								onClick: n[1] ||= (e) => De.value = !De.value
+							}, F(De.value ? t.__("Hide") : t.__("Show who")), 1)
+						]), De.value ? (H(), U("div", sV, [(H(!0), U(Y, null, Yr(Ee.value.rows, (e, n) => (H(), U("div", {
 							key: n,
 							class: "skipped-row grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1.3fr)] gap-3 px-3 py-2 text-sm"
 						}, [
@@ -31119,20 +31119,20 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 					]),
 					G("div", dV, [G("div", fV, [
 						G("div", pV, [
-							G("span", mV, [xa(F(t.__("Recipients")) + " ", 1), G("span", hV, "· " + F(de.value), 1)]),
-							pe.value ? (H(), W(r, {
+							G("span", mV, [xa(F(t.__("Recipients")) + " ", 1), G("span", hV, "· " + F(ue.value), 1)]),
+							fe.value ? (H(), W(r, {
 								key: 0,
 								class: "mr-auto",
-								label: t.__("Showing: {0}", [t.__(pe.value)]),
+								label: t.__("Showing: {0}", [t.__(fe.value)]),
 								title: t.__("Show everyone"),
-								onClick: n[2] ||= (e) => me(pe.value)
+								onClick: n[2] ||= (e) => pe(fe.value)
 							}, {
 								suffix: R(() => [X(L(Vu), { class: "size-3.5" })]),
 								_: 1
 							}, 8, ["label", "title"])) : K("", !0),
 							X(L(aT), {
-								modelValue: fe.value,
-								"onUpdate:modelValue": n[3] ||= (e) => fe.value = e,
+								modelValue: de.value,
+								"onUpdate:modelValue": n[3] ||= (e) => de.value = e,
 								class: "w-full sm:w-60",
 								placeholder: t.__("Search recipients")
 							}, {
@@ -31142,33 +31142,33 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 						]),
 						G("div", {
 							class: "person-row grid gap-4 border-b border-outline-gray-2 px-5 py-2 text-sm text-ink-gray-6",
-							style: i(he.value)
-						}, [G("span", gV, F(t.__("Contact")), 1), (H(!0), U(Y, null, Yr(k.value, (e) => (H(), U("span", { key: e.channel }, F(g(e.channel)), 1))), 128))], 4),
-						(H(!0), U(Y, null, Yr(ue.value, (e) => (H(), U("div", {
+							style: i(me.value)
+						}, [G("span", gV, F(t.__("Contact")), 1), (H(!0), U(Y, null, Yr(O.value, (e) => (H(), U("span", { key: e.channel }, F(g(e.channel)), 1))), 128))], 4),
+						(H(!0), U(Y, null, Yr(le.value, (e) => (H(), U("div", {
 							key: e.name,
-							style: i(he.value),
+							style: i(me.value),
 							class: "person-row grid items-center gap-4 border-b border-outline-gray-1 px-5 py-2.5 text-base last:border-b-0"
-						}, [G("span", _V, [G("span", vV, F(Qe(e)), 1), G("span", yV, [G("span", {
+						}, [G("span", _V, [G("span", vV, F($e(e)), 1), G("span", yV, [G("span", {
 							class: "truncate font-medium leading-5 text-ink-gray-9",
-							title: _e(e)
-						}, F(_e(e)), 9, bV), G("span", xV, [(H(!0), U(Y, null, Yr(ve(e), (e) => (H(), U("span", {
+							title: ge(e)
+						}, F(ge(e)), 9, bV), G("span", xV, [(H(!0), U(Y, null, Yr(_e(e), (e) => (H(), U("span", {
 							key: e,
 							class: "max-w-full truncate",
 							title: e
-						}, F(e), 9, SV))), 128))])])]), (H(!0), U(Y, null, Yr(k.value, (n) => (H(), U("span", {
+						}, F(e), 9, SV))), 128))])])]), (H(!0), U(Y, null, Yr(O.value, (n) => (H(), U("span", {
 							key: n.channel,
 							class: "flex min-w-0 flex-col gap-1"
-						}, [ge(e, n.channel).length ? K("", !0) : (H(), U("span", CV, "—")), (H(!0), U(Y, null, Yr(ge(e, n.channel), (e) => (H(), U(Y, { key: e.name }, [G("span", wV, [
+						}, [he(e, n.channel).length ? K("", !0) : (H(), U("span", CV, "—")), (H(!0), U(Y, null, Yr(he(e, n.channel), (e) => (H(), U(Y, { key: e.name }, [G("span", wV, [
 							X(L(KT), {
-								disabled: !Se(e),
+								disabled: !xe(e),
 								"hover-delay": 100
 							}, {
-								content: R(() => [G("span", DV, F(Se(e)), 1)]),
+								content: R(() => [G("span", DV, F(xe(e)), 1)]),
 								default: R(() => [e.channel === "Email" ? (H(), U("button", {
 									key: 0,
 									type: "button",
 									class: "inline-flex !h-auto !min-h-0 cursor-pointer rounded-full !border-0 !bg-transparent !p-0 hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4",
-									"aria-label": `${t.__(e.status)}. ${Se(e)}`,
+									"aria-label": `${t.__(e.status)}. ${xe(e)}`,
 									onClick: (t) => y(e)
 								}, [X(L(sF), {
 									variant: "subtle",
@@ -31176,10 +31176,10 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 									label: t.__(e.status)
 								}, null, 8, ["theme", "label"])], 8, TV)) : (H(), U("span", {
 									key: 1,
-									class: o(["inline-flex rounded-full", Se(e) && "cursor-help focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"]),
-									tabindex: Se(e) ? 0 : void 0,
-									"aria-label": Se(e) ? `${t.__(e.status)}. ${Se(e)}` : void 0,
-									role: Se(e) ? "note" : void 0
+									class: o(["inline-flex rounded-full", xe(e) && "cursor-help focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-4"]),
+									tabindex: xe(e) ? 0 : void 0,
+									"aria-label": xe(e) ? `${t.__(e.status)}. ${xe(e)}` : void 0,
+									role: xe(e) ? "note" : void 0
 								}, [X(L(sF), {
 									variant: "subtle",
 									theme: _(e.status),
@@ -31187,26 +31187,26 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 								}, null, 8, ["theme", "label"])], 10, EV))]),
 								_: 2
 							}, 1032, ["disabled"]),
-							Ce(e) ? (H(), U("span", OV, F(Ce(e)), 1)) : K("", !0),
-							Fe(e) || u.value === `retry:${e.name}` ? (H(), U("button", {
+							Se(e) ? (H(), U("span", OV, F(Se(e)), 1)) : K("", !0),
+							Ie(e) || u.value === `retry:${e.name}` ? (H(), U("button", {
 								key: 1,
 								type: "button",
 								class: o($V),
 								disabled: u.value === `retry:${e.name}`,
 								title: u.value === `retry:${e.name}` ? t.__("Retrying…") : t.__("Retry"),
 								"aria-label": t.__("Send to {0} again", [e.address]),
-								onClick: (t) => Re(e)
+								onClick: (t) => ze(e)
 							}, [X(L(NB), { class: o(["size-4", u.value === `retry:${e.name}` && "animate-spin"]) }, null, 8, ["class"])], 8, kV)) : K("", !0)
-						]), xe(e) ? (H(), U("span", AV, F(xe(e)), 1)) : K("", !0)], 64))), 128))]))), 128))], 4))), 128)),
-						ue.value.length ? K("", !0) : (H(), U("p", jV, F(fe.value || pe.value ? t.__("No one matches.") : t.__("No recipients yet.")), 1)),
-						ue.value.length < de.value ? (H(), U("div", MV, [X(r, {
+						]), be(e) ? (H(), U("span", AV, F(be(e)), 1)) : K("", !0)], 64))), 128))]))), 128))], 4))), 128)),
+						le.value.length ? K("", !0) : (H(), U("p", jV, F(de.value || fe.value ? t.__("No one matches.") : t.__("No recipients yet.")), 1)),
+						le.value.length < ue.value ? (H(), U("div", MV, [X(r, {
 							label: t.__("Show more"),
 							loading: u.value === "more",
-							onClick: n[4] ||= (e) => we(!0)
+							onClick: n[4] ||= (e) => Ce(!0)
 						}, null, 8, ["label", "loading"])])) : K("", !0)
 					]), G("div", NV, [
 						G("div", PV, [G("span", FV, F(t.__("Setup")), 1)]),
-						G("div", IV, [(H(!0), U(Y, null, Yr(le.value, (e) => (H(), U(Y, { key: e.title }, [le.value.length > 1 && e.title ? (H(), U("div", LV, F(e.title), 1)) : K("", !0), (H(!0), U(Y, null, Yr(e.items, (e) => (H(), U("div", {
+						G("div", IV, [(H(!0), U(Y, null, Yr(ce.value, (e) => (H(), U(Y, { key: e.title }, [ce.value.length > 1 && e.title ? (H(), U("div", LV, F(e.title), 1)) : K("", !0), (H(!0), U(Y, null, Yr(e.items, (e) => (H(), U("div", {
 							key: e.label,
 							class: "flex items-center justify-between gap-4 border-b border-outline-gray-1 py-2.5 text-base last:border-b-0"
 						}, [G("span", RV, F(e.label), 1), e.to ? (H(), W(a, {
@@ -31222,44 +31222,44 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 							target: "_blank",
 							class: "truncate text-right text-ink-gray-9 underline underline-offset-2"
 						}, F(e.value), 9, zV)) : (H(), U("span", BV, F(e.value), 1))]))), 128))], 64))), 128))]),
-						G("div", VV, [Je.value ? (H(), U("div", HV, [X(L(pN), {
-							modelValue: Ye.value,
-							"onUpdate:modelValue": n[5] ||= (e) => Ye.value = e,
+						G("div", VV, [Ye.value ? (H(), U("div", HV, [X(L(pN), {
+							modelValue: Xe.value,
+							"onUpdate:modelValue": n[5] ||= (e) => Xe.value = e,
 							type: "textarea",
 							rows: 3,
 							placeholder: t.__("Add a note")
 						}, null, 8, ["modelValue", "placeholder"]), G("div", UV, [X(r, {
 							label: t.__("Cancel"),
-							onClick: n[6] ||= (e) => Je.value = !1
+							onClick: n[6] ||= (e) => Ye.value = !1
 						}, null, 8, ["label"]), X(r, {
 							variant: "solid",
 							label: t.__("Save"),
 							loading: u.value === "note",
-							onClick: Ze
+							onClick: Qe
 						}, null, 8, ["label", "loading"])])])) : e.broadcast.description ? (H(), U("button", {
 							key: 1,
 							class: "w-full whitespace-pre-wrap rounded-lg bg-surface-gray-2 px-3 py-2 text-left text-base text-ink-gray-8",
 							title: t.__("Edit note"),
-							onClick: Xe
+							onClick: Ze
 						}, F(e.broadcast.description), 9, WV)) : (H(), U("button", {
 							key: 2,
 							class: "w-full rounded-lg border border-dashed border-outline-gray-3 py-2 text-base text-ink-gray-6 hover:bg-surface-gray-2",
-							onClick: Xe
+							onClick: Ze
 						}, " + " + F(t.__("Add a note")), 1))])
 					])])
 				])]),
 				X(L(bI), {
-					open: Ve.value.open,
-					"onUpdate:open": n[9] ||= (e) => Ve.value.open = e,
+					open: He.value.open,
+					"onUpdate:open": n[9] ||= (e) => He.value.open = e,
 					title: t.__("Reschedule"),
 					size: "sm"
 				}, {
 					default: R(() => [G("div", GV, [G("span", KV, F(t.__("Send it at")), 1), X(L(sN), {
-						modelValue: Ve.value.time,
-						"onUpdate:modelValue": n[7] ||= (e) => Ve.value.time = e,
+						modelValue: He.value.time,
+						"onUpdate:modelValue": n[7] ||= (e) => He.value.time = e,
 						placeholder: t.__("Pick date and time"),
-						min: Ve.value.min,
-						error: Ve.value.error || void 0
+						min: He.value.min,
+						error: He.value.error || void 0
 					}, null, 8, [
 						"modelValue",
 						"placeholder",
@@ -31268,12 +31268,12 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 					])])]),
 					actions: R(() => [G("div", qV, [X(r, {
 						label: t.__("Keep current time"),
-						onClick: n[8] ||= (e) => Ve.value.open = !1
+						onClick: n[8] ||= (e) => He.value.open = !1
 					}, null, 8, ["label"]), X(r, {
 						variant: "solid",
 						label: t.__("Reschedule"),
 						loading: u.value === "reschedule",
-						onClick: We
+						onClick: Ge
 					}, null, 8, ["label", "loading"])])]),
 					_: 1
 				}, 8, ["open", "title"]),
@@ -31287,9 +31287,9 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 						label: g(e.channel)
 					})),
 					initial: {
-						channel: D.value,
-						status: pe.value,
-						search: fe.value
+						channel: E.value,
+						status: fe.value,
+						search: de.value
 					}
 				}, null, 8, [
 					"open",
@@ -31323,7 +31323,7 @@ var FB = { class: "flex-1 overflow-y-auto" }, IB = { class: "flex flex-col gap-4
 			], 64);
 		};
 	}
-}, [["__scopeId", "data-v-77673b56"]]);
+}, [["__scopeId", "data-v-5c563e0b"]]);
 //#endregion
 //#region virtual:frappe-ui-lucide/badge-check
 Q();
